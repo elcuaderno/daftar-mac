@@ -1,0 +1,301 @@
+import Foundation
+
+/// How the lists of tasks are made: which group of the Today page a task is
+/// in, how a long group is cut into projects, and which rows are sub-tasks
+/// of another row. Pure, so the page, the menu bar, the badges and the
+/// digest all count the same tasks.
+public enum TaskLists {
+    /// The open tasks of the Today page.
+    public struct Groups: Sendable, Equatable {
+        /// A `📅` due day that has passed: a deadline that was missed.
+        public var overdue: [VaultTask] = []
+        /// A `⏳` scheduled day that has passed, with no due day: a plan
+        /// that slipped, which is not a missed deadline.
+        public var slipped: [VaultTask] = []
+        public var today: [VaultTask] = []
+        public var upcoming: [VaultTask] = []
+        /// Every task under way, by its status's type, dated or not: a
+        /// dated one is in its day's group too.
+        public var inProgress: [VaultTask] = []
+        /// Open tasks that say why they wait (`[reason:: …]`) and have no
+        /// day ahead: kept out of Slipped, since no one can do them now.
+        public var waiting: [VaultTask] = []
+        /// Tasks done in the seven days that end today.
+        public var doneThisWeek = 0
+
+        public init() {}
+    }
+
+    /// Whether [path] is in one of [folders], the vault's `tasks.folders`.
+    /// With no folder named, every note is.
+    public static func inFolders(_ path: String, _ folders: [String]) -> Bool {
+        if folders.isEmpty { return true }
+        return folders.contains { folder in
+            let prefix = folder.hasSuffix("/") ? folder : folder + "/"
+            return path.hasPrefix(prefix) || path == folder || path == folder + ".md"
+        }
+    }
+
+    /// A box in a note that is no task file, with no day: a checklist
+    /// item of that note, which the lists leave out unless asked.
+    public static func isChecklist(_ task: VaultTask, folders: [String]) -> Bool {
+        task.task.day == nil && !inFolders(task.path, folders)
+    }
+
+    /// The groups of [tasks] for [today], with the days up to [days] ahead
+    /// as upcoming. Each group is in the board's order: by day, then by
+    /// priority, then by where the task is.
+    public static func groups(_ tasks: some Sequence<VaultTask>, today: Day, days: Int = 7, statuses: TaskStatuses = .current,
+                              folders: [String] = []) -> Groups {
+        let horizon = today.adding(days: days), weekAgo = today.adding(days: -6)
+        var groups = Groups()
+        for task in tasks {
+            let type = statuses.type(task.task.status)
+            if statuses.isClosed(task.task.status) {
+                if type == .done, let done = task.task.done.flatMap(Day.init), done >= weekAgo, done <= today { groups.doneThisWeek += 1 }
+                continue
+            }
+            let doing = type == .inProgress
+            guard let text = task.task.day, let day = Day(text) else {
+                if isChecklist(task, folders: folders) { continue }
+                if doing { groups.inProgress.append(task) } else if task.task.reason != nil { groups.waiting.append(task) }
+                continue
+            }
+            if doing { groups.inProgress.append(task) }
+            if day < today {
+                if task.task.due != nil {
+                    groups.overdue.append(task)
+                } else if task.task.reason != nil && !doing {
+                    groups.waiting.append(task)
+                } else {
+                    groups.slipped.append(task)
+                }
+            } else if day == today {
+                groups.today.append(task)
+            } else if day <= horizon {
+                groups.upcoming.append(task)
+            }
+        }
+        groups.overdue = TaskBoard.sortedOpen(groups.overdue)
+        groups.slipped = TaskBoard.sortedOpen(groups.slipped)
+        groups.today = TaskBoard.sortedOpen(groups.today)
+        groups.upcoming = TaskBoard.sortedOpen(groups.upcoming)
+        groups.inProgress = TaskBoard.sortedOpen(groups.inProgress)
+        groups.waiting = TaskBoard.sortedOpen(groups.waiting)
+        return groups
+    }
+
+    /// How many of a task's sub-tasks are done.
+    public struct Progress: Sendable, Equatable, Hashable {
+        public var done: Int
+        public var total: Int
+    }
+
+    /// One row of a list: a task, with the sub-tasks of it that are in the
+    /// same list folded under it.
+    public struct Row: Sendable, Equatable, Identifiable {
+        public var task: VaultTask
+        /// Its sub-tasks in this list, at any depth, in the note's order.
+        public var children: [VaultTask] = []
+        /// Its direct sub-tasks in the note, done and all; nil with none.
+        public var progress: Progress?
+        /// The text of the task it is a sub-task of, when that task is not
+        /// a row of this list: what says where an orphan belongs.
+        public var parent: String?
+        public var id: String { task.id }
+    }
+
+    /// The rows of one project of one note.
+    public struct Section: Sendable, Equatable, Identifiable {
+        public var path: String
+        /// The project's heading; empty for tasks above every heading.
+        public var project: String
+        public var rows: [Row]
+        public var id: String { path + "\u{1}" + project }
+        /// The tasks in it, sub-tasks counted.
+        public var count: Int { rows.reduce(0) { $0 + 1 + $1.children.count } }
+    }
+
+    /// [tasks] cut into projects, in the order each project first comes in
+    /// [tasks], with sub-tasks under their parents. [siblings] gives every
+    /// task of a note, closed ones too: the progress is counted from them.
+    public static func sections(_ tasks: [VaultTask], statuses: TaskStatuses = .current, siblings: (String) -> [ParsedTask]) -> [Section] {
+        let listed = Set(tasks.map(\.id))
+        var notes: [String: [Int: ParsedTask]] = [:]
+        func note(_ path: String) -> [Int: ParsedTask] {
+            if let known = notes[path] { return known }
+            let made = Dictionary(siblings(path).map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
+            notes[path] = made
+            return made
+        }
+        var sections: [Section] = []
+        var sectionAt: [String: Int] = [:]
+        var rowAt: [String: (section: Int, row: Int)] = [:]
+        // Parents before their sub-tasks, whatever the list's order: a sub-task is put under a row that is there.
+        var later: [VaultTask] = []
+        func top(_ task: VaultTask) -> String? {
+            let lines = note(task.path)
+            var found: String?
+            var line = task.task.parent
+            var steps = 0
+            while let at = line, let parent = lines[at], steps < 32 {
+                let id = "\(task.path):\(at)"
+                if listed.contains(id) { found = id }
+                line = parent.parent
+                steps += 1
+            }
+            return found
+        }
+        for task in tasks {
+            if top(task) != nil {
+                later.append(task)
+                continue
+            }
+            let key = task.path + "\u{1}" + task.task.group
+            let at: Int
+            if let known = sectionAt[key] {
+                at = known
+            } else {
+                at = sections.count
+                sectionAt[key] = at
+                sections.append(Section(path: task.path, project: task.task.group, rows: []))
+            }
+            let lines = note(task.path)
+            var row = Row(task: task)
+            let own = lines.values.filter { $0.parent == task.task.line && statuses.type($0.status) != .cancelled && statuses.type($0.status) != .nonTask }
+            if !own.isEmpty { row.progress = Progress(done: own.count { statuses.type($0.status) == .done }, total: own.count) }
+            if let parent = task.task.parent, let above = lines[parent] { row.parent = above.text }
+            rowAt[task.id] = (at, sections[at].rows.count)
+            sections[at].rows.append(row)
+        }
+        for task in later.sorted(by: { ($0.path, $0.task.line) < ($1.path, $1.task.line) }) {
+            guard let id = top(task), let place = rowAt[id] else { continue }
+            sections[place.section].rows[place.row].children.append(task)
+        }
+        return sections
+    }
+
+    /// The text of a `tasks.folders` value as the folders it names.
+    public static func folders(_ values: [String]) -> [String] {
+        values.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }.filter { !$0.isEmpty }
+    }
+}
+
+/// A day next to today in a few letters: what a row says in place of
+/// `2026-10-14`, which the eye has to work out.
+public enum RelativeDay {
+    static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+    /// "today", "tomorrow", "Thu" for a day of the coming week, "12 Dec"
+    /// after it; "yesterday", "5 days late" for a due day that passed and
+    /// "5 days ago" for any other.
+    public static func label(_ day: Day, today: Day, due: Bool = false) -> String {
+        let days = today.days(to: day)
+        switch days {
+        case 0: return "today"
+        case 1: return "tomorrow"
+        case -1: return "yesterday"
+        case 2...6: return weekdays[day.weekdayFromMonday]
+        case 7...:
+            let text = "\(day.day) \(months[day.month - 1])"
+            return day.year == today.year ? text : "\(text) \(day.year)"
+        default: return span(-days) + (due ? " late" : " ago")
+        }
+    }
+
+    /// "5 days", "3 weeks", "4 months": coarser as it grows.
+    public static func span(_ days: Int) -> String {
+        if days < 14 { return Spoken.count(days, "day") }
+        if days < 70 { return Spoken.count(days / 7, "week") }
+        return Spoken.count(days / 30, "month")
+    }
+}
+
+/// A task's sentence as the parts a row draws: Markdown's marks are for the
+/// note's source, and a list shows what they mean.
+public enum TaskText {
+    public enum Run: Sendable, Equatable {
+        case plain(String)
+        case bold(String)
+        case italic(String)
+        case code(String)
+        case highlight(String)
+        case tag(String)
+        /// A wikilink: what it shows, and its target as written (`Note#Heading`).
+        case link(label: String, target: String)
+        /// A Markdown link to the web or to a note.
+        case web(label: String, address: String)
+
+        /// The letters the run shows.
+        public var text: String {
+            switch self {
+            case .plain(let text), .bold(let text), .italic(let text), .code(let text), .highlight(let text), .tag(let text): text
+            case .link(let label, _), .web(let label, _): label
+            }
+        }
+    }
+
+    nonisolated(unsafe) private static let pattern =
+        /`([^`]+)`|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]|\[([^\]]+)\]\(<?([^)\s>]+)>?\)|\*\*([^*]+)\*\*|==(?:[🔴🟠🟡🟢🔵🟣])?([^=]+)==|\b_([^_\s][^_]*)_\b|(^|\s)(#[\p{L}][\p{L}\p{N}_\/-]*)/
+
+    public static func runs(_ text: String) -> [Run] {
+        // No mark, no pattern: most task lines are plain.
+        guard text.utf8.contains(where: { $0 == 0x60 || $0 == 0x5B || $0 == 0x2A || $0 == 0x3D || $0 == 0x5F || $0 == 0x23 }) else {
+            return text.isEmpty ? [] : [.plain(text)]
+        }
+        var runs: [Run] = []
+        var at = text.startIndex
+        func plain(_ part: Substring) {
+            guard !part.isEmpty else { return }
+            if case .plain(let before) = runs.last {
+                runs[runs.count - 1] = .plain(before + part)
+            } else {
+                runs.append(.plain(String(part)))
+            }
+        }
+        for match in text.matches(of: pattern) {
+            plain(text[at..<match.range.lowerBound])
+            at = match.range.upperBound
+            if let code = match.1 {
+                runs.append(.code(String(code)))
+            } else if let target = match.2 {
+                runs.append(.link(label: match.3.map(String.init) ?? label(of: String(target)), target: String(target)))
+            } else if let label = match.4, let address = match.5 {
+                runs.append(.web(label: String(label), address: String(address)))
+            } else if let bold = match.6 {
+                runs.append(.bold(String(bold)))
+            } else if let highlight = match.7 {
+                runs.append(.highlight(String(highlight)))
+            } else if let italic = match.8 {
+                runs.append(.italic(String(italic)))
+            } else if let tag = match.10 {
+                plain(match.9 ?? "")
+                runs.append(.tag(String(tag)))
+            }
+        }
+        plain(text[at...])
+        return runs
+    }
+
+    /// What `[[Folder/Note#Heading]]` shows with no label: `Note › Heading`.
+    public static func label(of target: String) -> String {
+        let parts = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+        let note = parts[0].split(separator: "/").last.map(String.init) ?? ""
+        let heading = parts.count > 1 ? String(parts[1]) : ""
+        return [note, heading].filter { !$0.isEmpty }.joined(separator: " › ")
+    }
+
+    /// The text with no marks at all: for a notification or a tooltip.
+    public static func plain(_ text: String) -> String { runs(text).map(\.text).joined() }
+
+    /// The notes a task names, each once, in order: a row offers them as
+    /// places to go, since the task says what and its note says how.
+    public static func links(_ text: String) -> [(label: String, target: String)] {
+        var seen = Set<String>()
+        return runs(text).compactMap { run in
+            guard case .link(let label, let target) = run, seen.insert(target).inserted else { return nil }
+            return (label, target)
+        }
+    }
+}

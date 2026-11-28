@@ -62,6 +62,18 @@ public struct ParsedTask: Sendable, Equatable, Hashable {
     public var priority: String?
     /// Indented under another item.
     public var nested: Bool
+    /// The project it is filed under: the nearest heading of level 1 or 2
+    /// above it, so a task under `### Later` in `## Kit` is still Kit's.
+    /// Empty when no such heading is above it.
+    public var project: String = ""
+    /// The width of the white space before its bullet, a tab as four.
+    public var indent: Int = 0
+    /// The line of the task it is a sub-task of: the nearest task above it
+    /// in the same list that is indented less. Nil for a task of its own.
+    public var parent: Int? = nil
+
+    /// What a list groups it by: its project, else its nearest heading.
+    public var group: String { project.isEmpty ? section : project }
 
     /// Still to do: open or in progress, by the vault's statuses.
     public var isOpen: Bool { isOpen(in: .current) }
@@ -137,6 +149,9 @@ public enum NoteParser {
         var fenceMarker: String?
         var inComment = false
         var section = ""
+        var project = ""
+        // The tasks a following line may be a sub-task of, the outermost first.
+        var above: [(indent: Int, line: Int)] = []
         for index in front.lineCount..<lines.count {
             let raw = lines[index]
             // Each pattern runs only on a line that has the marks it needs:
@@ -161,6 +176,8 @@ public enum NoteParser {
             if let (level, text) = heading(line) {
                 note.headings.append(Heading(level: level, text: text, line: index))
                 section = text
+                if level <= 2 { project = text }
+                above.removeAll(keepingCapacity: true)
             }
             let code = InlineCode.removed(from: line)
             for match in code.hasMark("[[") ? code.matches(of: wikilink) : [] {
@@ -174,8 +191,16 @@ public enum NoteParser {
             for match in code.mayHoldTag ? code.matches(of: tag) : [] where !match.1.allSatisfy({ $0.isNumber || $0 == "/" || $0 == "-" }) {
                 note.tags.append(String(match.1))
             }
-            if let task = TaskLine.parse(line, line: index, section: section) {
+            if var task = TaskLine.parse(line, line: index, section: section) {
+                task.project = project
+                // A sub-task's parent is the nearest task above it that is indented less.
+                while let last = above.last, last.indent >= task.indent { above.removeLast() }
+                task.parent = above.last?.line
+                above.append((task.indent, index))
                 note.tasks.append(task)
+            } else if !above.isEmpty, let first = line.utf8.first, first != 0x20, first != 0x09, first != 0x3E {
+                // A line at the margin that is no task ends the list: what follows is no sub-task of it.
+                above.removeAll(keepingCapacity: true)
             }
             plain.append(line)
         }

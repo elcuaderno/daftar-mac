@@ -228,7 +228,7 @@ public enum TaskLine {
             created: date("➕"), scheduled: date("⏳"), due: date("📅"), start: date("🛫"),
             done: date(done), cancelled: date(cancelledMark), recurring: date(recur),
             priority: split.meta.first { TaskMetadata.symbols[$0.emoji] == "priority" }?.emoji,
-            nested: !indent.isEmpty)
+            nested: !indent.isEmpty, indent: indent.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) })
     }
 
     /// The line after a click on its checkbox: an open task is completed, and
