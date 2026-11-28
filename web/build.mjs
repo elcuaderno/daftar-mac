@@ -54,6 +54,8 @@ const statuses = [
   ["X", "square-check-big", "--done-color"],
   ["-", "square-x", "--done-color"],
   ["/", "square-dot", "--accent"],
+  // In Review, as the vault names `[r]`: under way, as the editor draws it, and not the unknown status's dashed box.
+  ["r", "square-dot", "--purple"],
   [">", "square-arrow-right", "--blue"],
   ["<", "calendar-clock", "--blue"],
   ["!", "circle-alert", "--red"],

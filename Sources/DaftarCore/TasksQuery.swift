@@ -644,6 +644,8 @@ public struct TaskQueryAnswer: Sendable {
         public var due: String?
         public var scheduled: String?
         public var done: String?
+        public var priority: String?
+        public var recurring: String?
     }
 
     public var rows: [Row] = []
@@ -664,7 +666,7 @@ public struct TaskQueryAnswer: Sendable {
                 path: task.path, line: task.task.line, status: task.task.status, text: task.task.text,
                 groups: query.groups(of: QueryTask(task, statuses: statuses)), closed: statuses.isClosed(task.task.status),
                 statusName: status.isDefault ? nil : status.name, reason: task.task.reason, due: task.task.due,
-                scheduled: task.task.scheduled, done: task.task.done)
+                scheduled: task.task.scheduled, done: task.task.done, priority: task.task.priority, recurring: task.task.recurring)
         }
     }
 }

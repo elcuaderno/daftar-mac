@@ -283,6 +283,9 @@ async function fillQueries(root) {
         task.due && closed && chip("is-past", "📅", task.due),
         task.scheduled && chip("is-scheduled", "⏳", task.scheduled),
         task.done && chip("is-done", "✅", task.done),
+        // That it repeats and its priority, as a note's own task line shows them.
+        task.recurring && taskChip({ rule: escape(task.recurring) }),
+        task.priority && taskChip({ priority: task.priority }),
       ].filter(Boolean).join("");
       parts.push(
         `<li class="task-list-item${checked ? " is-checked" : ""}" data-task="${escape(task.status)}" dir="auto">` +
@@ -294,7 +297,8 @@ async function fillQueries(root) {
             ? ` <span class="task-reason"><span class="task-reason-mark" aria-hidden="true">💬</span> ${renderInline(task.reason, { path: task.path, links: result.links })}</span>`
             : "") +
           (dates ? ` <span class="query-dates">${dates}</span>` : "") +
-          ` <a class="internal-link query-source" href="#" data-path="${escape(task.path)}">${escape(task.title)}</a></li>`,
+          // The note's name opens the note at this task, not at its top.
+          ` <a class="internal-link query-source" href="#" data-path="${escape(task.path)}" data-line="${task.line}">${escape(task.title)}</a></li>`,
       );
     }
     if (result.tasks.length === 0) parts.push(`<div class="query-empty">No tasks match.</div>`);
@@ -2121,6 +2125,10 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     closePreview();
     const path = link.dataset.path;
+    if (link.classList.contains("query-source") && link.dataset.line !== undefined && !event.metaKey && !event.altKey) {
+      post({ kind: "openTask", path, line: Number(link.dataset.line) });
+      return;
+    }
     if (path === current.path && link.dataset.anchor) {
       window.daftar.scrollTo(link.dataset.anchor);
       return;

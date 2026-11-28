@@ -332,6 +332,7 @@ struct NotePaneView: View {
                     }
                 },
                 onOpenBeside: { path, anchor in model.openInOtherPane(path, heading: anchor, from: pane, store: store) },
+                onOpenTask: { path, line in model.open(path, line: line, in: pane, store: store) },
                 onTag: { model.searchTag($0) },
                 onEditTask: { model.taskEdit = TaskRef(path: $0, line: $1) },
                 onCreate: { target, from in

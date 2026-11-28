@@ -56,6 +56,8 @@ struct ReaderView: NSViewRepresentable {
     var onOpen: (_ path: String, _ anchor: String?, _ newWindow: Bool) -> Void
     /// ⌥-click on a link: the note opens in the other pane.
     var onOpenBeside: ((_ path: String, _ anchor: String?) -> Void)?
+    /// A click on the note's name beside a query's task: the note opens at that task's line.
+    var onOpenTask: ((_ path: String, _ line: Int) -> Void)?
     var onTag: (String) -> Void
     var onEditTask: (String, Int) -> Void = { _, _ in }
     /// A click on a link to a note that is not there yet: make it.
@@ -495,6 +497,12 @@ struct ReaderView: NSViewRepresentable {
             switch kind {
             case "ready":
                 pageReady()
+            case "openTask":
+                // Only a task a query of this show answered with, as for a tick.
+                guard let request = shown, let line = body["line"] as? Int, let path = body["path"] as? String,
+                    trust.mayName(task: path, line: line, shown: request.path)
+                else { return }
+                if let onOpenTask = parent.onOpenTask { onOpenTask(path, line) } else { parent.onOpen(path, nil, false) }
             case "toggleTask":
                 guard let request = shown, let line = body["line"] as? Int,
                     let status = (body["status"] as? String)?.first
@@ -654,6 +662,8 @@ extension ReaderView.Coordinator {
                 row["due"] = task.due
                 row["scheduled"] = task.scheduled
                 row["done"] = task.done
+                row["priority"] = task.priority
+                row["recurring"] = task.recurring
                 return row
             }
             let trusted = answer.rows.map { PageTrust.Task(path: $0.path, line: $0.line) }
