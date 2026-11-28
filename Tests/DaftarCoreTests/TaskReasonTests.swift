@@ -117,14 +117,19 @@ import Testing
         #expect(set("- [x] Ship ✅ 2026-10-20", "X", nil) == ["- [X] Ship ✅ 2026-10-20"])
     }
 
-    @Test func aBoardColumnKeepsACardOfItsType() {
-        #expect(TaskBoard.moved("- [r] Ship", to: .status("/"), today: today, statuses: statuses) == nil)
+    @Test func aStatusUnderWayHasItsOwnColumn() {
+        // Each status under way has a column, so a drop writes that column's own symbol.
+        #expect(TaskBoard.moved("- [r] Ship", to: .status("/"), today: today, statuses: statuses) == ["- [/] Ship"])
+        #expect(TaskBoard.moved("- [/] Ship", to: .status("r"), today: today, statuses: statuses) == ["- [r] Ship"])
+        #expect(TaskBoard.moved("- [r] Ship", to: .status("r"), today: today, statuses: statuses) == nil)
         #expect(TaskBoard.moved("- [ ] Ship [reason:: x]", to: .status("/"), today: today, statuses: statuses) == ["- [/] Ship"])
         #expect(TaskBoard.moved("- [r] Ship", to: .status("-", reason: "dropped"), today: today, statuses: statuses)
             == ["- [-] Ship [reason:: dropped] ❌ 2026-10-28"])
         let review = VaultTask(path: "Work.md", task: TaskLine.parse("- [r] Ship", line: 0, section: "")!)
         let columns = TaskBoard.columns([review], by: .status, today: today, statuses: statuses)
-        #expect(columns[1].tasks.map(\.task.text) == ["Ship"])
+        #expect(columns.map(\.id) == ["todo", "doing", "status:r", "done", "cancelled"])
+        #expect(columns[1].tasks.isEmpty && columns[2].tasks.map(\.task.text) == ["Ship"])
+        #expect(columns[2].title == "In Review" && columns[2].drop == .status("r"))
     }
 
     @Test func theFormSetsANewStatusAsAMenuDoes() throws {

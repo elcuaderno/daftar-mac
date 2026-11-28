@@ -12,6 +12,8 @@ struct BoardView: View {
     @ViewState private var file: String?
     @ViewState private var query = ""
     @ViewState private var allClosed = false
+    /// The boxes with no date in notes outside `tasks.folders`: left out until asked for.
+    @ViewState private var checklists = false
     @ViewState private var target: String?
     /// The filtered tasks and the notes that hold tasks, kept until the
     /// vault or a filter changes: a drag over a column or a change of the
@@ -28,6 +30,8 @@ struct BoardView: View {
         var revision: Int
         var file: String?
         var query: String
+        /// The task folders the checklist items are told by; none when they are shown.
+        var folders: [String] = []
     }
 
     private struct ColumnsKey: Equatable {
@@ -42,7 +46,7 @@ struct BoardView: View {
         let tasks = shown
         let statuses = store.index.statuses
         let today = Day.today()
-        let key = ColumnsKey(shown: ShownKey(revision: store.revision, file: file, query: query), grouping: grouping, allClosed: allClosed, today: today, statuses: statuses)
+        let key = ColumnsKey(shown: shownKey, grouping: grouping, allClosed: allClosed, today: today, statuses: statuses)
         let (columns, open) = columnsMemo.value(for: key) {
             (TaskBoard.columns(tasks, by: grouping, today: today, closedWithin: allClosed ? nil : 14, statuses: statuses), tasks.filter { $0.task.isOpen(in: statuses) }.count)
         }
@@ -70,13 +74,20 @@ struct BoardView: View {
 
     /// The tasks the filters let through.
     private var shown: [VaultTask] {
-        shownMemo.value(for: ShownKey(revision: store.revision, file: file, query: query)) {
-            Self.shown(store.index.tasks, excluded: store.excluded, file: file, query: query)
+        let key = shownKey
+        return shownMemo.value(for: key) {
+            Self.shown(store.index.tasks, excluded: store.excluded, file: file, query: query, folders: key.folders)
         }
     }
 
-    /// [tasks] without the hidden notes', of [file] when one is chosen, with [query] in their words.
-    static func shown(_ tasks: [VaultTask], excluded: ExcludedFiles, file: String?, query: String) -> [VaultTask] {
+    /// A note chosen in the filter shows all its boxes: the person asked for that note.
+    private var shownKey: ShownKey {
+        ShownKey(revision: store.revision, file: file, query: query, folders: checklists || file != nil ? [] : store.settings.taskFolders)
+    }
+
+    /// [tasks] without the hidden notes', of [file] when one is chosen, with [query] in their words,
+    /// and without the checklist items of notes outside [folders] (`TaskLists.isChecklist`).
+    static func shown(_ tasks: [VaultTask], excluded: ExcludedFiles, file: String?, query: String, folders: [String] = []) -> [VaultTask] {
         let needle = Slugs.fold(query.trimmingCharacters(in: .whitespaces))
         // A note is hidden or not once, not once for each of its tasks.
         var hidden: [String: Bool] = [:]
@@ -85,6 +96,7 @@ struct BoardView: View {
             let out = hidden[task.path] ?? excluded.contains(task.path)
             hidden[task.path] = out
             if out { return false }
+            if !folders.isEmpty, TaskLists.isChecklist(task, folders: folders) { return false }
             return needle.isEmpty || Slugs.fold(task.task.text + " " + (task.task.reason ?? "") + " " + task.task.section + " " + task.path).contains(needle)
         }
     }
@@ -110,7 +122,9 @@ struct BoardView: View {
         case "doing", "week": Palette.blue
         case "done": Palette.green
         case "overdue": Palette.red
-        case "tomorrow": Palette.yellow
+        case "slipped": Palette.yellow
+        case "tomorrow": Palette.chartreuse
+        case let id where id.hasPrefix("status:"): Palette.purple
         case "later": Palette.purple
         case "cancelled", "none": Palette.muted
         default: Palette.named(NSPalette.tagColor(column.title))
@@ -137,6 +151,7 @@ struct BoardView: View {
                     Label("Status", systemImage: "circle.dashed").tag(TaskBoard.Grouping.status)
                     Label("Day", systemImage: "calendar").tag(TaskBoard.Grouping.day)
                     Label("File", systemImage: "doc.text").tag(TaskBoard.Grouping.file)
+                    Label("Project", systemImage: "number").tag(TaskBoard.Grouping.project)
                 }
                 .pickerStyle(.segmented).fixedSize().labelsHidden()
                 Menu {
@@ -150,6 +165,11 @@ struct BoardView: View {
                 }
                 .fixedSize()
                 .glassEffect(.regular.interactive(), in: .capsule)
+                if !store.settings.taskFolders.isEmpty, file == nil {
+                    Toggle(isOn: $checklists) { Label("Checklists", systemImage: "list.bullet.indent") }
+                        .toggleStyle(.button)
+                        .help("Show the boxes with no date in notes outside \(store.settings.taskFolders.joined(separator: ", ")) too")
+                }
                 if grouping == .status {
                     Toggle(isOn: $allClosed) { Label("All closed", systemImage: "archivebox") }
                         .toggleStyle(.button)
@@ -232,7 +252,7 @@ struct BoardView: View {
                 }
                 .buttonStyle(.plain)
                 .help(task.task.isOpen ? "Complete" : "Open again")
-                Text(TaskRow.plain(task.task.text))
+                Text(TaskRow.styled(task.task.text))
                     .strikethrough(!task.task.isOpen, color: .secondary)
                     .foregroundStyle(task.task.isOpen ? .primary : .secondary)
                     .lineLimit(4)
@@ -243,17 +263,16 @@ struct BoardView: View {
             if let reason = task.task.reason { TaskReasonLabel(reason: reason).padding(.leading, 24) }
             HStack(spacing: 5) {
                 Text(Vault.title(of: task.path)).foregroundStyle(Palette.aqua)
-                if !task.task.section.isEmpty { Text("› \(task.task.section)").foregroundStyle(.secondary) }
+                if !task.task.group.isEmpty { Text("› \(task.task.group)").foregroundStyle(.secondary) }
                 Spacer(minLength: 0)
-                if task.task.recurring != nil { Image(systemName: "repeat").foregroundStyle(.secondary) }
-                if let priority = task.task.priority, let mark = TaskRow.priority[priority] {
-                    Image(systemName: mark.symbol).foregroundStyle(mark.color)
-                }
-                if let day = task.task.day {
-                    Label(day, systemImage: task.task.due != nil ? "calendar" : "hourglass")
-                        .foregroundStyle(dayColor(day, open: task.task.isOpen))
-                        .padding(.horizontal, 5)
-                        .background(dayColor(day, open: task.task.isOpen).opacity(0.14), in: Capsule())
+                TaskMarks(task: task.task)
+                // A closed card says when it closed; an open one, when it is for.
+                if !task.task.isOpen, let closed = task.task.done ?? task.task.cancelled, let day = Day(closed) {
+                    Label(RelativeDay.label(day, today: .today()), systemImage: task.task.done != nil ? "checkmark" : "xmark")
+                        .foregroundStyle(Palette.muted)
+                        .help("\(task.task.done != nil ? "Done" : "Cancelled") \(closed)")
+                } else {
+                    TaskDayPills(task: task.task, closed: !task.task.isOpen)
                 }
             }
             .font(.caption).lineLimit(1)
@@ -330,12 +349,6 @@ struct BoardView: View {
         case .nonTask: "minus.square"
         case .todo: "square"
         }
-    }
-
-    private func dayColor(_ text: String, open: Bool) -> Color {
-        guard open, let day = Day(text) else { return Palette.muted }
-        let today = Day.today()
-        return day < today ? Palette.red : day == today ? Palette.accent : Palette.blue
     }
 }
 

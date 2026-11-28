@@ -6,7 +6,7 @@ import Foundation
 /// for a recurring one, the next occurrence.
 public enum TaskBoard {
     public enum Grouping: String, CaseIterable, Sendable {
-        case status, day, file
+        case status, day, file, project
     }
 
     /// What a column writes on a task dropped on it.
@@ -31,8 +31,9 @@ public enum TaskBoard {
 
     /// The board of [tasks]. Done and cancelled tasks show when they closed
     /// within [closedWithin] days, or all of them when it is nil. A status
-    /// goes to the column of its type, so `[r]` "In Review" is In Progress;
-    /// a non-task is on no column.
+    /// goes to the column of its type, but a status under way that the
+    /// vault named itself has a column of its own after In Progress, so
+    /// `[r]` "In Review" is seen apart from `[/]`; a non-task is on no column.
     public static func columns(_ tasks: [VaultTask], by grouping: Grouping, today: Day, closedWithin: Int? = 14,
                                statuses: TaskStatuses = .current) -> [Column] {
         switch grouping {
@@ -43,9 +44,13 @@ public enum TaskBoard {
                 return date.flatMap(Day.init).map { $0 >= since } ?? false
             }
             var todo: [VaultTask] = [], doing: [VaultTask] = [], done: [VaultTask] = [], cancelled: [VaultTask] = []
+            // The vault's own statuses under way, in the order it lists them.
+            let own = statuses.all.filter { $0.type == .inProgress && !$0.isDefault }
+            var named: [Character: [VaultTask]] = [:]
             for task in tasks {
                 switch statuses.type(task.task.status) {
-                case .inProgress: doing.append(task)
+                case .inProgress:
+                    if own.contains(where: { $0.symbol == task.task.status }) { named[task.task.status, default: []].append(task) } else { doing.append(task) }
                 case .done: if recent(task.task.done) { done.append(task) }
                 case .cancelled: if recent(task.task.cancelled) { cancelled.append(task) }
                 case .nonTask: break
@@ -55,6 +60,9 @@ public enum TaskBoard {
             return [
                 Column(id: "todo", title: "To Do", tasks: sortedOpen(todo), drop: .status(" ")),
                 Column(id: "doing", title: "In Progress", tasks: sortedOpen(doing), drop: .status("/")),
+            ] + own.map {
+                Column(id: "status:\($0.symbol)", title: $0.name, tasks: sortedOpen(named[$0.symbol] ?? []), drop: .status($0.symbol))
+            } + [
                 Column(id: "done", title: "Done", tasks: sortedClosed(done, by: \.done), drop: .status("x")),
                 Column(id: "cancelled", title: "Cancelled", tasks: sortedClosed(cancelled, by: \.cancelled), drop: .status("-")),
             ]
@@ -64,7 +72,8 @@ public enum TaskBoard {
             for task in tasks where task.task.isOpen(in: statuses) {
                 let key: String
                 if let text = task.task.day, let day = Day(text) {
-                    key = day < today ? "overdue" : day == today ? "today" : day == tomorrow ? "tomorrow" : day <= week ? "week" : "later"
+                    // Only a due day that passed is overdue; a scheduled one is a plan that slipped.
+                    key = day < today ? (task.task.due != nil ? "overdue" : "slipped") : day == today ? "today" : day == tomorrow ? "tomorrow" : day <= week ? "week" : "later"
                 } else {
                     key = "none"
                 }
@@ -72,6 +81,7 @@ public enum TaskBoard {
             }
             let all: [(String, String, Drop?)] = [
                 ("overdue", "Overdue", nil),
+                ("slipped", "Slipped", nil),
                 ("today", "Today", .due(today.description)),
                 ("tomorrow", "Tomorrow", .due(tomorrow.description)),
                 ("week", "Next 7 Days", .due(week.description)),
@@ -85,6 +95,20 @@ public enum TaskBoard {
             let titled = byFile.keys.map { (path: $0, title: Vault.title(of: $0)) }
             return titled.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }.map {
                 Column(id: $0.path, title: $0.title, tasks: sortedOpen(byFile[$0.path]!), drop: nil)
+            }
+        case .project:
+            // A column for each project of each note, the notes by title and a note's projects as it writes them.
+            let open = tasks.filter { $0.task.isOpen(in: statuses) }
+            let byProject = Dictionary(grouping: open) { $0.path + "\u{1}" + $0.task.group }
+            let keyed = byProject.map { key, tasks in
+                (key: key, title: Vault.title(of: tasks[0].path), project: tasks[0].task.group, first: tasks.map(\.task.line).min() ?? 0, tasks: tasks)
+            }
+            return keyed.sorted { a, b in
+                let order = a.title.localizedStandardCompare(b.title)
+                if order != .orderedSame { return order == .orderedAscending }
+                return (a.first, a.key) < (b.first, b.key)
+            }.map {
+                Column(id: $0.key, title: $0.project.isEmpty ? $0.title : "\($0.title) › \($0.project)", tasks: sortedOpen($0.tasks), drop: nil)
             }
         }
     }
@@ -137,12 +161,15 @@ public enum TaskBoard {
 
     /// The lines a task line becomes when it is dropped on [drop]; nil when
     /// it is not a task, or nothing changes. A card already of the column's
-    /// type keeps its own symbol: `[r]` dropped on In Progress stays `[r]`.
+    /// type keeps its own symbol (`[>]` dropped on To Do stays `[>]`), but
+    /// not under way, where each status has its own column: `[r]` dropped
+    /// on In Progress becomes `[/]`.
     public static func moved(_ raw: String, to drop: Drop, today: Day, statuses: TaskStatuses = .current) -> [String]? {
         guard var fields = TaskLine.fields(raw) else { return nil }
         switch drop {
         case .status(let status, let reason):
-            let target = statuses.type(status) == statuses.type(fields.status) ? fields.status : status
+            let type = statuses.type(status)
+            let target = type == statuses.type(fields.status) && type != .inProgress ? fields.status : status
             return TaskLine.settingStatus(raw, to: target, reason: reason, today: today, statuses: statuses)
         case .due(let day):
             // A card is filed by its due date, else its scheduled one (`ParsedTask.day`): the

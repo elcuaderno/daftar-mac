@@ -31,13 +31,23 @@ import Testing
 
     @Test func dayColumns() {
         let tasks = [
-            task("- [ ] Late 📅 2026-10-20"), task("- [ ] Now ⏳ 2026-10-25"), task("- [ ] Next 📅 2026-10-26"),
+            task("- [ ] Late 📅 2026-10-20"), task("- [ ] Planned ⏳ 2026-10-20"), task("- [ ] Now ⏳ 2026-10-25"), task("- [ ] Next 📅 2026-10-26"),
             task("- [ ] Soon 📅 2026-11-01"), task("- [ ] Far 📅 2026-12-01"), task("- [ ] Whenever"), task("- [x] Done 📅 2026-10-25"),
         ]
         let columns = TaskBoard.columns(tasks, by: .day, today: today)
-        #expect(columns.map { $0.tasks.map(\.task.text) } == [["Late"], ["Now"], ["Next"], ["Soon"], ["Far"], ["Whenever"]])
-        #expect(columns[0].drop == nil && columns[4].drop == nil)
-        #expect(columns[1].drop == .due("2026-10-25") && columns[5].drop == .due(nil))
+        #expect(columns.map { $0.tasks.map(\.task.text) } == [["Late"], ["Planned"], ["Now"], ["Next"], ["Soon"], ["Far"], ["Whenever"]])
+        // Only a due day that passed is overdue: a scheduled one slipped.
+        #expect(columns.map(\.id) == ["overdue", "slipped", "today", "tomorrow", "week", "later", "none"])
+        #expect(columns[0].drop == nil && columns[1].drop == nil && columns[5].drop == nil)
+        #expect(columns[2].drop == .due("2026-10-25") && columns[6].drop == .due(nil))
+    }
+
+    @Test func projectColumnsAreANotesProjectsInItsOrder() {
+        let work = NoteParser.parse("## Trip\n- [ ] book\n### Later\n- [ ] pack\n## Kit\n- [ ] buy\n- [x] done\n").tasks.map { VaultTask(path: "Tasks/Work.md", task: $0) }
+        let home = NoteParser.parse("- [ ] call\n").tasks.map { VaultTask(path: "Tasks/Home.md", task: $0) }
+        let columns = TaskBoard.columns(work + home, by: .project, today: today)
+        #expect(columns.map(\.title) == ["Home", "Work › Trip", "Work › Kit"])
+        #expect(columns[1].tasks.map(\.task.text) == ["book", "pack"])
     }
 
     @Test func fileColumns() {
