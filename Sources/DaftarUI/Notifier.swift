@@ -90,11 +90,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             let keep = { (tasks: [VaultTask]) in
                 TasksQuery.filtered(tasks, by: settings.digestFilter, today: day, statuses: store.index.statuses)
             }
-            let due = keep(groups.today), overdue = keep(groups.overdue)
-            if !due.isEmpty || !overdue.isEmpty {
+            let due = keep(groups.today), overdue = keep(groups.overdue), slipped = keep(groups.slipped)
+            if !due.isEmpty || !overdue.isEmpty || !slipped.isEmpty {
                 var lines = due.prefix(5).map { "• " + TaskRow.plain($0.task.text) }
                 if due.count > 5 { lines.append("and \(due.count - 5) more") }
                 if !overdue.isEmpty { lines.append("\(overdue.count) overdue") }
+                if !slipped.isEmpty { lines.append("\(slipped.count) slipped") }
                 out.append(Planned(
                     id: digestId, title: due.isEmpty ? "Nothing due today" : "\(due.count) due today", body: lines.joined(separator: "\n"),
                     userInfo: ["open": "today"], at: minute(at)))

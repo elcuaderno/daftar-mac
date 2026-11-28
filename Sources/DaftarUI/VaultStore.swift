@@ -1557,20 +1557,16 @@ final class VaultStore {
         }.filter { $0.day >= start && $0.day < end }
     }
 
-    struct TaskGroups {
-        var overdue: [VaultTask] = []
-        var today: [VaultTask] = []
-        var upcoming: [VaultTask] = []
-        var inProgress: [VaultTask] = []
-    }
+    typealias TaskGroups = TaskLists.Groups
 
-    /// Open tasks by the day they belong to: due, else scheduled. Kept for
-    /// the index, the hidden files and the day it was made for: the Today
-    /// page and the sidebar's badges ask at every drawing.
+    /// Open tasks by the day they belong to: due, else scheduled
+    /// (`TaskLists.groups`). Kept for the index, the hidden files, the task
+    /// folders and the day it was made for: the Today page and the
+    /// sidebar's badges ask at every drawing.
     func taskGroups(today: Day = .today(), days: Int = 7) -> TaskGroups {
-        let key = TaskGroupsKey(generation: indexGeneration, hidden: hiddenRevision, today: today, days: days)
+        let key = TaskGroupsKey(generation: indexGeneration, hidden: hiddenRevision, today: today, days: days, folders: settings.taskFolders)
         if let memo = taskGroupsMemo, memo.key == key { return memo.groups }
-        let groups = Self.taskGroups(index, excluded: excluded, today: today, days: days)
+        let groups = Self.taskGroups(index, excluded: excluded, today: today, days: days, folders: settings.taskFolders)
         taskGroupsMemo = (key, groups)
         return groups
     }
@@ -1580,48 +1576,21 @@ final class VaultStore {
         var hidden: Int
         var today: Day
         var days: Int
+        var folders: [String]
     }
 
     @ObservationIgnored private var taskGroupsMemo: (key: TaskGroupsKey, groups: TaskGroups)?
 
-    nonisolated static func taskGroups(_ index: VaultIndex, excluded: ExcludedFiles, today: Day, days: Int) -> TaskGroups {
-        let horizon = today.adding(days: days)
-        let statuses = index.statuses
-        // Each task with its sort key, worked out before the sort: its day, its note, its line.
-        typealias Keyed = (day: String, task: VaultTask)
-        var overdue: [Keyed] = [], due: [Keyed] = [], upcoming: [Keyed] = [], inProgress: [Keyed] = []
-        for note in index.notes.values where !note.parsed.tasks.isEmpty && !excluded.contains(note.path) {
-            for task in note.parsed.tasks where task.isOpen(in: statuses) {
-                guard let text = task.day, let day = Day(text) else {
-                    if statuses.type(task.status) == .inProgress { inProgress.append(("", VaultTask(path: note.path, task: task))) }
-                    continue
-                }
-                if day < today { overdue.append((text, VaultTask(path: note.path, task: task))) }
-                else if day == today { due.append((text, VaultTask(path: note.path, task: task))) }
-                else if day <= horizon { upcoming.append((text, VaultTask(path: note.path, task: task))) }
-            }
-        }
-        func sorted(_ tasks: [Keyed]) -> [VaultTask] {
-            // `2026-10-25` as 20261025, which sorts as the text does: a day
-            // written otherwise is compared as text, as before.
-            let numbers = tasks.map { keyed -> Int in
-                guard keyed.day.utf8.count == 10, let day = Day(keyed.day) else { return -1 }
-                return day.year * 10_000 + day.month * 100 + day.day
-            }
-            let numeric = !numbers.contains(-1)
-            let order = tasks.indices.sorted { i, j in
-                if numeric {
-                    if numbers[i] != numbers[j] { return numbers[i] < numbers[j] }
-                } else if tasks[i].day != tasks[j].day {
-                    return tasks[i].day < tasks[j].day
-                }
-                let a = tasks[i].task, b = tasks[j].task
-                if a.path != b.path { return a.path < b.path }
-                return a.task.line < b.task.line
-            }
-            return order.map { tasks[$0].task }
-        }
-        return TaskGroups(overdue: sorted(overdue), today: sorted(due), upcoming: sorted(upcoming), inProgress: sorted(inProgress))
+    nonisolated static func taskGroups(_ index: VaultIndex, excluded: ExcludedFiles, today: Day, days: Int, folders: [String] = []) -> TaskGroups {
+        let tasks = index.notes.values.lazy
+            .filter { !$0.parsed.tasks.isEmpty && !excluded.contains($0.path) }
+            .flatMap { note in note.parsed.tasks.lazy.map { VaultTask(path: note.path, task: $0) } }
+        return TaskLists.groups(tasks, today: today, days: days, statuses: index.statuses, folders: folders)
+    }
+
+    /// A list of tasks cut into projects, with sub-tasks under their parents (`TaskLists.sections`).
+    func taskSections(_ tasks: [VaultTask]) -> [TaskLists.Section] {
+        TaskLists.sections(tasks, statuses: index.statuses) { index.notes[$0]?.parsed.tasks ?? [] }
     }
 
     /// Every file for the switcher, best first (`QuickSwitcher`): every

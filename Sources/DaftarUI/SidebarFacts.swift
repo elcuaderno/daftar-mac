@@ -69,7 +69,7 @@ final class SidebarFacts {
         // the hidden files, the statuses or the day may have changed.
         let excluded = store.excluded
         let basis = Basis(
-            tasks: index.tasksRevision, statuses: index.statuses, day: .today(),
+            tasks: index.tasksRevision, statuses: index.statuses, day: .today(), folders: store.settings.taskFolders,
             excluded: [excluded.prefixes, excluded.patterns.map(\.pattern), excluded.names.sorted()])
         guard self.basis != basis else { return }
         self.basis = basis
@@ -83,6 +83,7 @@ final class SidebarFacts {
         var tasks: Int
         var statuses: TaskStatuses
         var day: Day
+        var folders: [String]
         var excluded: [[String]]
     }
 

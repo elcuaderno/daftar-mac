@@ -381,6 +381,10 @@ public struct ConfigFile: Sendable, Equatable {
         [tasks]
         # A new task's ⏳ scheduled date, in days after today; 0 adds none.
         default_scheduled = 0
+        # The folders whose notes are task files, as `folders = ["Tasks"]`. A box
+        # with no date in any other note is a checklist item of that note: Today
+        # and the board leave it out unless asked. None named: every note counts.
+        folders = []
 
         [jobs]
         # The job_stage values that wait on the company, and those that end a process.

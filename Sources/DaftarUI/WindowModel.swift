@@ -470,7 +470,7 @@ final class WindowModel {
         pane.editing = editing
     }
 
-    /// `daftar://open?path=Folder/Note.md[&mode=edit]`, which the
+    /// `daftar://open?path=Folder/Note.md[&line=12][&mode=edit]`, which the
     /// notifications use, `daftar://open?path=today` (or `board`, `drill`, `jobs`),
     /// `daftar://terminal`, and `daftar://new-task?text=…` (New Daftar Task
     /// from another app), which only fills the form.
@@ -490,7 +490,8 @@ final class WindowModel {
             page = named
             return
         }
-        open(path, store: store)
+        // `&line=12`, zero-based as the index counts: the task a row of the menu bar was.
+        open(path, line: items.first { $0.name == "line" }?.value.flatMap(Int.init), store: store)
         editing = items.contains { $0.name == "mode" && $0.value == "edit" }
     }
 

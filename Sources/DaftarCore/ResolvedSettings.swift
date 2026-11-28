@@ -103,6 +103,7 @@ public struct ResolvedSettings: Sendable, Equatable {
         // `docs/specs/more-vault-settings.md`.
         "calendar.working_day": .text,
         "tasks.default_scheduled": .int(0...365),
+        "tasks.folders": .strings,
         "notifications.digest_filter": .strings,
         "jobs.waiting": .strings,
         "jobs.closed": .strings,

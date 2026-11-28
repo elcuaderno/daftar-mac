@@ -745,10 +745,14 @@ struct MenuBarView: View {
             }
             ForEach(upcoming) { MeetingRow(meeting: $0) }
             Divider()
-            Text("\(groups.today.count) due today · \(groups.overdue.count) overdue")
+            Text(Self.summary(groups))
                 .font(.callout).foregroundStyle(.secondary)
+            // What has a deadline first: a missed one, then today's.
+            ForEach(groups.overdue.prefix(4)) { task in
+                TaskRow(task: task, color: Palette.red) { show(task.path, line: task.task.line) }
+            }
             ForEach(groups.today.prefix(8)) { task in
-                TaskRow(task: task) { show(task.path) }
+                TaskRow(task: task) { show(task.path, line: task.task.line) }
             }
             Divider()
             Button("Quick Capture…") { QuickCaptureController.shared.show() }
@@ -766,11 +770,19 @@ struct MenuBarView: View {
         .tint(Palette.accent)
     }
 
-    private func show(_ path: String) {
+    /// "3 due today · 1 overdue · 12 slipped", the parts that are none left out after the first.
+    static func summary(_ groups: VaultStore.TaskGroups) -> String {
+        var parts = ["\(groups.today.count) due today"]
+        if !groups.overdue.isEmpty { parts.append("\(groups.overdue.count) overdue") }
+        if !groups.slipped.isEmpty { parts.append("\(groups.slipped.count) slipped") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func show(_ path: String, line: Int? = nil) {
         NSApp.activate()
         if NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) == false { openWindow(id: "main") }
         let value = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path
-        if let url = URL(string: "daftar://open?path=" + value) { NSWorkspace.shared.open(url) }
+        if let url = URL(string: "daftar://open?path=" + value + (line.map { "&line=\($0)" } ?? "")) { NSWorkspace.shared.open(url) }
     }
 }
 

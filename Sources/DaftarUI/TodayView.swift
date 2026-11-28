@@ -32,7 +32,12 @@ struct TodayView: View {
                         if let free = day?.free { Chip(text: "free \(free)", symbol: "clock", color: Palette.green) }
                         Chip(text: "\(groups.today.count) due", symbol: "sun.max.fill", color: Palette.accent)
                         if !groups.overdue.isEmpty { Chip(text: "\(groups.overdue.count) overdue", symbol: "exclamationmark.circle.fill", color: Palette.red) }
+                        if !groups.slipped.isEmpty { Chip(text: "\(groups.slipped.count) slipped", symbol: "hourglass", color: Palette.yellow) }
                         if !groups.inProgress.isEmpty { Chip(text: "\(groups.inProgress.count) in progress", symbol: "circle.lefthalf.filled", color: Palette.purple) }
+                        if groups.doneThisWeek > 0 {
+                            Chip(text: "\(groups.doneThisWeek) done this week", symbol: "checkmark.circle.fill", color: Palette.green)
+                                .help("Tasks done in the seven days that end today")
+                        }
                         if store.drill.counts.due > 0 {
                             Button { model.showsDrill = true } label: {
                                 Chip(text: Spoken.count(store.drill.counts.due, "card") + " due", symbol: "rectangle.on.rectangle.angled", color: Palette.green)
@@ -83,10 +88,17 @@ struct TodayView: View {
                     }
                 }
 
-                taskCard("Overdue", "exclamationmark.circle.fill", groups.overdue, Palette.red)
-                taskCard("Due today", "sun.max.fill", groups.today, Palette.accent)
-                taskCard("In progress", "circle.lefthalf.filled", groups.inProgress, Palette.purple)
-                taskCard("Next 7 days", "calendar.badge.clock", groups.upcoming, Palette.aqua)
+                // What is under way first, then what has a deadline, then the plans that slipped.
+                TaskListCard(title: "In progress", symbol: "circle.lefthalf.filled", tasks: groups.inProgress, color: Palette.purple, model: model)
+                TaskListCard(title: "Overdue", symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: false)
+                TaskListCard(title: "Due today", symbol: "sun.max.fill", tasks: groups.today, color: Palette.accent, model: model, folds: false)
+                TaskListCard(
+                    title: "Slipped", symbol: "hourglass", tasks: groups.slipped, color: Palette.yellow, model: model,
+                    note: "Scheduled for a day that has passed, with no due date.")
+                TaskListCard(
+                    title: "Waiting", symbol: "pause.circle.fill", tasks: groups.waiting, color: Palette.muted, model: model,
+                    note: "Open, with a reason, and no day ahead.")
+                TaskListCard(title: "Next 7 days", symbol: "calendar.badge.clock", tasks: groups.upcoming, color: Palette.aqua, model: model)
             }
             .padding(32)
             .frame(maxWidth: 760, alignment: .leading)
@@ -109,28 +121,6 @@ struct TodayView: View {
                 .help("Open \(event.title)")
         } else {
             chip.help(event.local)
-        }
-    }
-
-    @ViewBuilder
-    private func taskCard(_ title: String, _ symbol: String, _ tasks: [VaultTask], _ color: Color) -> some View {
-        if !tasks.isEmpty {
-            Card(title: title, symbol: symbol, color: color, count: tasks.count) {
-                // Lazy: only the rows on screen are made. Two hundred overdue
-                // tasks made the page 135 MB the first time it showed.
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    ForEach(tasks) { task in
-                        TaskRow(task: task, color: color) { model.open(task.path, line: task.task.line, store: store) }
-                            .contextMenu {
-                                Button("Edit Task…") { model.taskEdit = TaskRef(path: task.path, line: task.task.line) }
-                                StatusMenu(task: task, model: model)
-                                Button("Cancel Task…") { model.taskCancel = TaskCancel(task: task) }
-                                PostponeMenu(task: task)
-                                Button("Open the Note") { model.open(task.path, line: task.task.line, store: store) }
-                            }
-                    }
-                }
-            }
         }
     }
 }
@@ -492,72 +482,6 @@ struct MeetingRow: View {
         guard let start = meeting.start, let end = meeting.end else { return "All day" }
         return "\(start.formatted(date: .omitted, time: .shortened))–\(end.formatted(date: .omitted, time: .shortened))"
     }
-}
-
-struct TaskRow: View {
-    var task: VaultTask
-    var color: Color = Palette.accent
-    var open: () -> Void
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Button {
-                store.toggleTask(path: task.path, line: task.task.line, status: task.task.status)
-            } label: {
-                // The phone's squares: open, and in progress with a dot.
-                Image(systemName: store.index.statuses.type(task.task.status) == .inProgress ? "square.inset.filled" : "square")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(color)
-            }
-            .buttonStyle(.plain)
-            .help("Complete")
-            // A checkbox drawn as a square: VoiceOver hears a toggle with its task.
-            .accessibilityLabel(Self.plain(task.task.text))
-            .accessibilityValue(Spoken.status(task.task.status))
-            .accessibilityAddTraits(.isToggle)
-            .accessibilityHint("Completes the task")
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(Self.plain(task.task.text))
-                            .lineLimit(2)
-                            .multilineTextAlignment(TextDirection.startsRtl(task.task.text) ? .trailing : .leading)
-                            .frame(maxWidth: .infinity, alignment: TextDirection.startsRtl(task.task.text) ? .trailing : .leading)
-                        TaskStatusBadge(status: task.task.status)
-                    }
-                    if let reason = task.task.reason { TaskReasonLabel(reason: reason) }
-                    HStack(spacing: 4) {
-                        Text(Vault.title(of: task.path)).foregroundStyle(Palette.aqua)
-                        if !task.task.section.isEmpty { Text("› \(task.task.section)").foregroundStyle(.secondary) }
-                        if let day = task.task.day {
-                            Label(day, systemImage: task.task.due != nil ? "calendar" : "hourglass")
-                                .foregroundStyle(color)
-                                .padding(.horizontal, 5)
-                                .background(color.opacity(0.12), in: Capsule())
-                        }
-                        if let priority = task.task.priority, let mark = Self.priority[priority] {
-                            Image(systemName: mark.symbol).foregroundStyle(mark.color)
-                        }
-                    }
-                    .font(.caption).lineLimit(1)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Spoken.task(task.task, note: Vault.title(of: task.path), today: .today()))
-            .accessibilityHint("Opens the note at the task")
-        }
-    }
-
-    /// The Tasks plugin's priority emoji, as a coloured mark.
-    static let priority: [String: (symbol: String, color: Color)] = [
-        "🔺": ("chevron.up.2", Palette.red), "⏫": ("chevron.up.2", Palette.red), "🔼": ("chevron.up", Palette.accent),
-        "🔽": ("chevron.down", Palette.blue), "⏬": ("chevron.down.2", Palette.blue),
-    ]
-
-    /// `[[Target|label]]` as its label, for a one-line list.
-    static func plain(_ text: String) -> String { Spoken.plain(text) }
 }
 
 /// A holiday or a feast on the Today page: how far it is, its title and

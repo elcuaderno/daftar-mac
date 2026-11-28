@@ -106,6 +106,8 @@ final class AppSettings {
     private(set) var workingDay = Timeline.workingDay
     /// `tasks.default_scheduled`: the days after today a new task's ⏳ starts at; 0 for none.
     private(set) var defaultScheduled = 0
+    /// `tasks.folders`: the folders whose notes are task files; none for every note.
+    private(set) var taskFolders: [String] = []
     /// The job search's stages, `jobs.waiting` and `jobs.closed`.
     private(set) var jobKeys = JobKeys()
     /// `[folders."<folder>"]`: a note's direction, folding and template by its folder.
@@ -353,6 +355,8 @@ final class AppSettings {
         if working != workingDay { workingDay = working }
         let scheduled = resolved.int("tasks.default_scheduled").map { max(0, min(365, $0)) } ?? 0
         if scheduled != defaultScheduled { defaultScheduled = scheduled }
+        let taskFolders = TaskLists.folders(resolved.strings("tasks.folders") ?? [])
+        if taskFolders != self.taskFolders { self.taskFolders = taskFolders }
         let keys = JobKeys(settings: resolved)
         if keys != jobKeys { jobKeys = keys }
         let folders = FolderRules(resolved)
