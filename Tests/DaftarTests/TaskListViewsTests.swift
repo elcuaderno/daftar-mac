@@ -1,0 +1,107 @@
+import AppKit
+import DaftarCore
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import DaftarUI
+
+/// Where `TaskListViewsTests.picture` writes Today and the board, when asked:
+/// `DAFTAR_TASKS_PICTURE=/tmp/tasks swift test --filter TaskListViewsTests/picture`
+/// writes `/tmp/tasks-today.png`, drawn by the view itself with no window
+/// on screen. The board is not drawn this way: its columns are glass in a
+/// scroll view, which an off-screen snapshot leaves white.
+private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PICTURE"]
+
+/// The lists of tasks as the views draw them, on a made-up vault: projects
+/// that fold, sub-tasks under their parents, a plan that slipped apart
+/// from a deadline that was missed.
+@MainActor
+@Suite(.serialized) struct TaskListViewsTests {
+    let root: URL
+    let store: VaultStore
+
+    init() throws {
+        root = FileManager.default.temporaryDirectory.appending(path: "daftar-tasklists-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root.appending(path: "Tasks"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appending(path: "Learning"), withIntermediateDirectories: true)
+        let today = Day.today()
+        func day(_ offset: Int) -> String { today.adding(days: offset).description }
+        try """
+            [tasks]
+            folders = ["Tasks"]
+
+            [tasks.statuses.in_review]
+            symbol = "r"
+            name = "In Review"
+            type = "IN_PROGRESS"
+            """.write(to: root.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
+        var work = "## Kit\n"
+        work += "- [ ] Order the **shelf** brackets — see [[Shelf Plan]] ⏳ \(day(-40))\n"
+        work += "    - [x] Measure the wall ✅ \(day(-41))\n"
+        work += "    - [ ] Pick the `M6` anchors ⏳ \(day(-39))\n"
+        work += "    - [ ] Book the drill ⏳ \(day(-38))\n"
+        work += "- [/] Paint the frame ⏳ \(day(-3))\n"
+        work += "- [r] Review the wiring diagram [reason:: Sara reads it] ⏳ \(day(2))\n"
+        work += "- [ ] Wait for the glass [reason:: blocked on the supplier] ⏳ \(day(-12))\n"
+        work += "## Trip\n"
+        work += "- [ ] Renew the passport 🔺 📅 \(day(-5))\n"
+        work += "- [ ] Book the train ⏫ 📅 \(day(0)) 🔁 every month\n"
+        work += "- [ ] Call the hotel about the late arrival, the parking place for two nights, the breakfast hours on Sunday and whether the room has a desk that two people can work at ⏳ \(day(0))\n"
+        for index in 0..<9 { work += "- [ ] Pack item \(index) ⏳ \(day(-20 + index))\n" }
+        work += "## Garden\n"
+        for index in 0..<8 { work += "- [ ] Plant row \(index) ⏳ \(day(-30 + index))\n" }
+        work += "- [ ] Buy seeds 📅 \(day(4))\n- [x] Dig ✅ \(day(-1))\n"
+        try work.write(to: root.appending(path: "Tasks/Home.md"), atomically: true, encoding: .utf8)
+        try "## Reading\n- [ ] Chapter one\n- [/] Chapter two\n".write(to: root.appending(path: "Learning/Go.md"), atomically: true, encoding: .utf8)
+        try "# Shelf Plan\n".write(to: root.appending(path: "Shelf Plan.md"), atomically: true, encoding: .utf8)
+        store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        store.openSynchronously(root)
+    }
+
+    @Test func theGroupsOfTheVaultAreTheCoresWithTheVaultsTaskFolders() {
+        let groups = store.taskGroups()
+        #expect(store.settings.taskFolders == ["Tasks"])
+        #expect(groups.overdue.map(\.task.text) == ["Renew the passport"])
+        #expect(groups.today.count == 2 && groups.slipped.count == 21)
+        #expect(groups.waiting.map(\.task.text) == ["Wait for the glass"])
+        // The box under way in a learning note is that note's checklist, not a task of the day.
+        #expect(groups.inProgress.map(\.task.text) == ["Paint the frame", "Review the wiring diagram"])
+        #expect(groups.doneThisWeek == 1)
+        let sections = store.taskSections(groups.slipped)
+        #expect(sections.map(\.project) == ["Kit", "Garden", "Trip"])
+        #expect(sections[0].rows[0].children.count == 2)
+        #expect(sections[0].rows[0].progress.map { [$0.done, $0.total] } == [1, 3])
+    }
+
+    @Test func theBoardLeavesChecklistItemsOutUntilAsked() {
+        let all = BoardView.shown(store.index.tasks, excluded: store.excluded, file: nil, query: "")
+        let tasks = BoardView.shown(store.index.tasks, excluded: store.excluded, file: nil, query: "", folders: store.settings.taskFolders)
+        #expect(all.count == tasks.count + 2)
+        #expect(!tasks.contains { $0.path.hasPrefix("Learning/") })
+        let columns = TaskBoard.columns(tasks, by: .status, today: .today(), statuses: store.index.statuses)
+        #expect(columns.map(\.title) == ["To Do", "In Progress", "In Review", "Done", "Cancelled"])
+    }
+
+    @Test func picture() async throws {
+        guard let tasksPicture else { return }
+        try await draw(TodayView(model: WindowModel()), size: CGSize(width: 900, height: 2200), to: "\(tasksPicture)-today.png")
+    }
+
+    private func draw<V: View>(_ view: V, size: CGSize, to path: String) async throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        let hosting = NSHostingView(rootView: view.environment(store).frame(width: size.width, height: size.height).background(Palette.background))
+        window.contentView = hosting
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(900))
+        hosting.layoutSubtreeIfNeeded()
+        let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: path))
+    }
+}
