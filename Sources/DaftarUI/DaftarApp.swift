@@ -99,7 +99,7 @@ struct AppCommands: Commands {
             Divider()
             Button("Find…") { window?.find(.showFindInterface) }
                 .keyboardShortcut("f")
-                .disabled(window?.showsText != true)
+                .disabled(window?.showsText != true && window?.showsBoard != true)
             Button("Search in Vault") { window?.searchRequests += 1 }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(window == nil || store.root == nil)

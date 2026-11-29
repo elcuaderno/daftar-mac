@@ -34,6 +34,8 @@ final class WindowModel {
     /// The vault [board] was read for, and what its file holds (`followBoard`).
     @ObservationIgnored var boardRoot: URL?
     @ObservationIgnored var boardKept: BoardState?
+    /// Asks the board to put the keys in its filter field (⌘F while it is shown).
+    var boardFind = 0
     /// The note panes: one, or two side by side after Split Right. The
     /// note, its mode and its history are each pane's own.
     private(set) var panes: [NotePane]
@@ -505,8 +507,12 @@ final class WindowModel {
         query = "#" + tag
     }
 
-    /// Edit › Find: the editor's own find bar, or the reader's.
+    /// Edit › Find: the editor's own find bar, or the reader's; on the board, its filter field.
     func find(_ action: NSTextFinder.Action) {
+        if showsBoard {
+            if action == .showFindInterface { boardFind += 1 }
+            return
+        }
         guard showsText else { return }
         if editing {
             let item = NSMenuItem()

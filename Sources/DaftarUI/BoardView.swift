@@ -13,6 +13,14 @@ struct BoardView: View {
     @ViewState private var refused: String?
     /// The card that has the keys, by its task's id.
     @FocusState private var focusedCard: String?
+    /// The card the keys go to next: its column scrolls to it first, since
+    /// a card a lazy column has not built yet cannot take the keys.
+    @ViewState private var goal: String?
+    /// The card that had the keys last, for Escape in the filter field.
+    @ViewState private var lastCard: String?
+    /// A card moved by ⇧← or ⇧→: it takes the keys again in its new column once the note is read again.
+    @ViewState private var moving: String?
+    @FocusState private var filterFocused: Bool
     /// The filtered tasks and the notes that hold tasks, kept until the
     /// vault or a filter changes: a drag over a column or a change of the
     /// grouping draws the board again and must not walk every task again.
@@ -65,29 +73,101 @@ struct BoardView: View {
         }
         VStack(spacing: 0) {
             BoardHeader(count: open, files: files, grouping: $model.board.grouping, file: Binding { file } set: { model.board.file = $0 },
-                query: $model.board.query, allClosed: $model.board.allClosed, checklists: $model.board.checklists)
+                query: $model.board.query, allClosed: $model.board.allClosed, checklists: $model.board.checklists, filterFocus: $filterFocused) {
+                // Back to the card that had the keys, or the first one when it is gone.
+                let shown = TaskBoard.visible(columns)
+                reach(shown.contains { $0.tasks.contains { $0.id == lastCard } } ? lastCard : TaskBoard.step(from: nil, .down, in: shown))
+            }
             if columns.allSatisfy(\.tasks.isEmpty) {
                 empty(file: file, hidesChecklists: !shownKey.folders.isEmpty)
             } else {
                 // An empty column that takes no drop is not drawn: by day that is often Overdue, Slipped and Later.
-                let columns = TaskBoard.visible(columns)
-                GeometryReader { room in
-                    let width = Self.columnWidth(in: room.size.width, columns: columns.count)
-                    BoardScroll(.horizontal) {
-                        HStack(alignment: .top, spacing: Self.gap) {
-                            ForEach(columns) {
-                                BoardColumnView(column: $0, tasks: tasks, columns: columns, width: width, model: model, target: $target, refused: $refused, focus: $focusedCard)
-                            }
-                        }
-                        .padding(Self.margin)
-                    }
-                }
+                lanes(TaskBoard.visible(columns), tasks: tasks)
             }
         }
         .background(Palette.background)
         .onAppear { model.followBoard(of: store) }
         .onChange(of: store.root) { model.followBoard(of: store) }
         .onChange(of: model.board.kept) { model.keepBoard(of: store) }
+        .onChange(of: model.boardFind) { filterFocused = true }
+        .onChange(of: focusedCard) { if let focusedCard { lastCard = focusedCard } }
+        .onChange(of: store.revision) {
+            guard let moving else { return }
+            self.moving = nil
+            reach(moving)
+        }
+    }
+
+    /// The columns side by side, sharing the window, scrolled sideways to the card the keys go to.
+    private func lanes(_ columns: [TaskBoard.Column], tasks: [VaultTask]) -> some View {
+        GeometryReader { room in
+            let width = Self.columnWidth(in: room.size.width, columns: columns.count)
+            ScrollViewReader { scroll in
+                BoardScroll(.horizontal) {
+                    HStack(alignment: .top, spacing: Self.gap) {
+                        ForEach(columns) { column in lane(column, columns: columns, tasks: tasks, width: width) }
+                    }
+                    .padding(Self.margin)
+                }
+                .onChange(of: goal) {
+                    if let goal, let column = columns.first(where: { $0.tasks.contains { $0.id == goal } }) { scroll.scrollTo(column.id) }
+                }
+            }
+        }
+    }
+
+    private func lane(_ column: TaskBoard.Column, columns: [TaskBoard.Column], tasks: [VaultTask], width: CGFloat) -> BoardColumnView {
+        BoardColumnView(column: column, tasks: tasks, columns: columns, width: width, model: model, target: $target, refused: $refused, focus: $focusedCard, goal: goal) {
+            key($0, on: $1, in: column, columns: columns)
+        }
+    }
+
+    // MARK: Keys
+
+    /// A key pressed on [task], a card of [column]: the arrows (and h, j,
+    /// k, l) go from card to card, ⇧← and ⇧→ move it to the next column
+    /// that takes it, as a drop does.
+    private func key(_ press: KeyPress, on task: VaultTask, in column: TaskBoard.Column, columns: [TaskBoard.Column]) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.command, .control, .option]), let direction = Self.direction(of: press) else { return .ignored }
+        if press.modifiers.contains(.shift) {
+            guard let next = TaskBoard.neighbourDrop(of: column.id, direction, in: columns) else { return .ignored }
+            moving = task.id
+            BoardMoves.move(task, to: next.drop, model: model, store: store)
+            return .handled
+        }
+        if let next = TaskBoard.step(from: task.id, direction, in: columns), next != task.id { reach(next) }
+        return .handled
+    }
+
+    /// The way an arrow key, or one of the reading keys h, j, k and l, goes.
+    static func direction(of press: KeyPress) -> TaskBoard.Direction? {
+        switch press.key {
+        case .upArrow: return .up
+        case .downArrow: return .down
+        case .leftArrow: return .left
+        case .rightArrow: return .right
+        default: break
+        }
+        switch press.characters.lowercased() {
+        case "k": return .up
+        case "j": return .down
+        case "h": return .left
+        case "l": return .right
+        default: return nil
+        }
+    }
+
+    /// Gives the card [id] the keys: its column scrolls to it, and the card
+    /// is focused a turn later, once the column has built it.
+    private func reach(_ id: String?) {
+        guard let id else { return }
+        goal = id
+        DispatchQueue.main.async {
+            DispatchQueue.main.async {
+                focusedCard = id
+                goal = nil
+            }
+        }
     }
 
     // MARK: Layout

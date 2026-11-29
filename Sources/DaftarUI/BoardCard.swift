@@ -3,7 +3,8 @@ import SwiftUI
 
 /// One task on the board: its box, its words, its note and its days. A
 /// click takes the keys to the card, a double click or Return opens the
-/// note at the task, and the card is dragged to a column. Colour is kept
+/// note at the task, and the card is dragged to a column. With the keys,
+/// the arrows go to the next card and ⇧← ⇧→ move it, E edits it. Colour is kept
 /// for what differs from card to card: the status, the priority, a day
 /// that passed.
 struct BoardCard: View {
@@ -15,6 +16,8 @@ struct BoardCard: View {
     var focus: FocusState<String?>.Binding
     /// Drawn as under the pointer, for a picture: the pointer itself sets `hovered`.
     var lit = false
+    /// A key the card does not take itself: the arrows, for the board.
+    var onKey: (KeyPress) -> KeyPress.Result = { _ in .ignored }
     @Environment(VaultStore.self) private var store
     /// The pointer is over this card. The card's own, so that a pointer
     /// crossing the board draws two cards again and not the board.
@@ -79,14 +82,7 @@ struct BoardCard: View {
         // One click is not yet a wish to leave the board: it gives the card the keys. Two open the note.
         .onTapGesture { focus.wrappedValue = task.id }
         .simultaneousGesture(TapGesture(count: 2).onEnded(open))
-        .onKeyPress(.return) {
-            open()
-            return .handled
-        }
-        .onKeyPress(.space) {
-            toggle()
-            return .handled
-        }
+        .onKeyPress(phases: .down, action: key)
         // For VoiceOver the card is one element: the task in words, with
         // what the mouse does as its actions.
         .accessibilityElement(children: .ignore)
@@ -143,6 +139,20 @@ struct BoardCard: View {
                 if let drop = column.drop { BoardMoves.move(task, to: drop, model: model, store: store) }
             }
         }
+    }
+
+    /// Return opens the note, ⌘Return and E edit the task, Space ticks it;
+    /// the rest goes to the board.
+    private func key(_ press: KeyPress) -> KeyPress.Result {
+        let plain = press.modifiers.isDisjoint(with: [.command, .control, .option, .shift])
+        switch press.key {
+        case .return where press.modifiers.contains(.command): edit()
+        case .return where plain: open()
+        case .space where plain: toggle()
+        case _ where plain && press.characters == "e": edit()
+        default: return onKey(press)
+        }
+        return .handled
     }
 
     private func open() { model.open(task.path, line: task.task.line, store: store) }

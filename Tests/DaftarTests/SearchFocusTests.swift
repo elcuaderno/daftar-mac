@@ -50,4 +50,20 @@ import Testing
         #expect(focused())
         #expect((other.firstResponder as? NSView) == nil)
     }
+
+    /// ⌘F on the board asks for its filter field, and leaves the reader's find alone.
+    @Test func findOnTheBoardAsksForItsFilter() {
+        let model = WindowModel()
+        model.showsBoard = true
+        let reader = model.readerFind
+        model.find(.showFindInterface)
+        #expect(model.boardFind == 1)
+        // Find Next has nothing to go to on the board.
+        model.find(.nextMatch)
+        #expect(model.boardFind == 1)
+        #expect(model.readerFind == reader)
+        model.showsBoard = false
+        model.find(.showFindInterface)
+        #expect(model.boardFind == 1)
+    }
 }

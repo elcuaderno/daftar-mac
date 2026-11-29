@@ -264,6 +264,62 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(BoardView.fileMenu([], folders: ["Tasks"]) == BoardView.FileMenu())
     }
 
+    /// The board is driven from the keys: ⌘F puts them in the filter, where
+    /// a letter is a letter and no card's key; Escape empties it and gives
+    /// the keys to the first card, E edits the card with the keys, J goes
+    /// down a column and L to the next one.
+    @Test func theBoardTakesTheKeys() async throws {
+        _ = NSApplication.shared
+        let model = board()
+        model.showsBoard = true
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1400, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: BoardView(model: model).environment(\.boardPlain, true).environment(store).frame(width: 1400, height: 800))
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        func type(_ characters: String, code: UInt16 = 0) async throws {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+            window.sendEvent(event)
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        let columns = TaskBoard.visible(TaskBoard.columns(store.index.tasks.filter { $0.path.hasPrefix("Tasks/") }, by: .status, today: .today(), statuses: store.index.statuses))
+        let ref = { (task: VaultTask) in TaskRef(path: task.path, line: task.task.line) }
+
+        model.find(.showFindInterface)
+        #expect(model.boardFind == 1)
+        try await Task.sleep(for: .milliseconds(300))
+        try await type("e", code: 14)
+        #expect(model.board.query == "e", "the letter went to the filter")
+        #expect(model.taskEdit == nil, "no card took the letter")
+        try await type("\u{1b}", code: 53)
+        #expect(model.board.query.isEmpty)
+        try await type("e", code: 14)
+        #expect(model.taskEdit == ref(columns[0].tasks[0]))
+        model.taskEdit = nil
+        try await type("j", code: 38)
+        try await type("e", code: 14)
+        #expect(model.taskEdit == ref(columns[0].tasks[1]))
+        model.taskEdit = nil
+        try await type("l", code: 37)
+        try await type("e", code: 14)
+        #expect(model.taskEdit == ref(columns[1].tasks[0]))
+        // ⇧→ moves the card to the next column that takes it, as a drop there would write it.
+        let moved = columns[1].tasks[0], next = try #require(TaskBoard.neighbourDrop(of: columns[1].id, .right, in: columns))
+        guard case .status(let symbol, _) = next.drop else { Issue.record("\(next.drop)"); return }
+        let shift = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift, .numericPad, .function], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124))
+        window.sendEvent(shift)
+        let file = root.appending(path: moved.path)
+        for _ in 0..<40 where !(try String(contentsOf: file, encoding: .utf8)).contains("- [\(symbol)] \(moved.task.text)") {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")[moved.task.line].hasPrefix("- [\(symbol)] \(moved.task.text)"))
+    }
+
     /// The header's controls are all inside the window at any width: they fold into menus, and none is cut off.
     @Test func theHeaderFitsANarrowWindow() async throws {
         for width in [1200.0, 760, 480] {

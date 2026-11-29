@@ -151,6 +151,46 @@ public enum TaskBoard {
         return columns.filter { $0.drop != nil && $0.id != own }
     }
 
+    /// A way an arrow key goes on the board.
+    public enum Direction: Sendable, Hashable {
+        case up, down, left, right
+    }
+
+    /// The card an arrow key goes to from the card [id] in [columns]: up and
+    /// down within its column, held at its ends; left and right to the
+    /// nearest column that holds a card, at the same row or that column's
+    /// last; nowhere past the board's edge. With no card, or one no column
+    /// holds (filtered away), the first card of the first column that has one.
+    public static func step(from id: String?, _ direction: Direction, in columns: [Column]) -> String? {
+        let first = columns.first { !$0.tasks.isEmpty }?.tasks.first?.id
+        guard let id, let c = columns.firstIndex(where: { $0.tasks.contains { $0.id == id } }),
+              let row = columns[c].tasks.firstIndex(where: { $0.id == id }) else { return first }
+        let tasks = columns[c].tasks
+        switch direction {
+        case .up: return tasks[max(row - 1, 0)].id
+        case .down: return tasks[min(row + 1, tasks.count - 1)].id
+        case .left, .right:
+            let others = direction == .left ? Array(columns[..<c].reversed()) : Array(columns[(c + 1)...])
+            guard let next = others.first(where: { !$0.tasks.isEmpty }) else { return id }
+            return next.tasks[min(row, next.tasks.count - 1)].id
+        }
+    }
+
+    /// The column a card of the column [id] moves to with ⇧← or ⇧→: the
+    /// nearest one that way that takes a drop, and what it writes. Nil at
+    /// the board's edge, and in a grouping no drop changes.
+    public static func neighbourDrop(of id: Column.ID, _ direction: Direction, in columns: [Column]) -> (column: Column, drop: Drop)? {
+        guard let c = columns.firstIndex(where: { $0.id == id }) else { return nil }
+        let others: [Column]
+        switch direction {
+        case .left: others = columns[..<c].reversed()
+        case .right: others = Array(columns[(c + 1)...])
+        case .up, .down: return nil
+        }
+        guard let next = others.first(where: { $0.drop != nil }), let drop = next.drop else { return nil }
+        return (next, drop)
+    }
+
     /// [tasks] in the order of [open], with each task's day and rank worked
     /// out once before the sort: the comparator made them again for every
     /// comparison, a third of a second for a column of 35,000 tasks.

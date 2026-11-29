@@ -19,6 +19,10 @@ struct BoardColumnView: View {
     @Binding var refused: String?
     /// The card that has the keys.
     var focus: FocusState<String?>.Binding
+    /// The card the keys are going to: the column scrolls to it when it is one of its own.
+    var goal: String?
+    /// A key pressed on one of the column's cards.
+    var onKey: (KeyPress, VaultTask) -> KeyPress.Result = { _, _ in .ignored }
     @Environment(VaultStore.self) private var store
     @Environment(\.boardPlain) private var plain
 
@@ -51,21 +55,26 @@ struct BoardColumnView: View {
                     .padding(.horizontal, 6)
                     .transition(.opacity)
             }
-            BoardScroll(.vertical) {
-                LazyVStack(spacing: 8) {
-                    // A picture of the board is of its first cards: it has no scroll view to hold the rest.
-                    ForEach(plain ? Array(column.tasks.prefix(BoardScroll<EmptyView>.plainCards)) : column.tasks) {
-                        BoardCard(task: $0, targets: targets, model: model, focus: focus)
+            ScrollViewReader { scroll in
+                BoardScroll(.vertical) {
+                    LazyVStack(spacing: 8) {
+                        // A picture of the board is of its first cards: it has no scroll view to hold the rest.
+                        ForEach(plain ? Array(column.tasks.prefix(BoardScroll<EmptyView>.plainCards)) : column.tasks) { task in
+                            BoardCard(task: task, targets: targets, model: model, focus: focus) { onKey($0, task) }
+                        }
+                    }
+                    .padding(.bottom, 8)
+                    // An empty column is still a place to drop a card on, and says so.
+                    .overlay(alignment: .top) {
+                        if column.tasks.isEmpty, column.drop != nil { BoardDropHint(color: color, lit: lit) }
                     }
                 }
-                .padding(.bottom, 8)
-                // An empty column is still a place to drop a card on, and says so.
-                .overlay(alignment: .top) {
-                    if column.tasks.isEmpty, column.drop != nil { BoardDropHint(color: color, lit: lit) }
+                .scrollIndicators(.never)
+                .opacity(refusing ? 0.45 : 1)
+                .onChange(of: goal) {
+                    if let goal, column.tasks.contains(where: { $0.id == goal }) { scroll.scrollTo(goal) }
                 }
             }
-            .scrollIndicators(.never)
-            .opacity(refusing ? 0.45 : 1)
         }
         .padding(8)
         .frame(width: width)

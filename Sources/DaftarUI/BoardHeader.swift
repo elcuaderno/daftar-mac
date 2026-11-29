@@ -15,6 +15,10 @@ struct BoardHeader: View {
     @Binding var query: String
     @Binding var allClosed: Bool
     @Binding var checklists: Bool
+    /// The filter field has the keys: ⌘F puts them there.
+    var filterFocus: FocusState<Bool>.Binding
+    /// Escape in the filter field, after it emptied it: the keys go back to the board.
+    var onEscape: () -> Void = {}
     @Environment(VaultStore.self) private var store
 
     /// How the controls stand, the widest first.
@@ -179,6 +183,11 @@ struct BoardHeader: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField("Filter", text: $query).textFieldStyle(.plain).frame(minWidth: 110, idealWidth: 150, maxWidth: 220)
                 .accessibilityLabel("Filter tasks")
+                .focused(filterFocus)
+                .onExitCommand {
+                    query = ""
+                    onEscape()
+                }
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
