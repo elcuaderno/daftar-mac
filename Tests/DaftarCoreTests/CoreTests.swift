@@ -828,6 +828,35 @@ import Testing
         #expect(EditorCommands.emptyCalloutBody(in: "> [!note] Title", afterLineEndingAt: 15) == nil)
     }
 
+    /// ⌘↩ over several lines goes the way of the first line with text.
+    @Test func toggleOverLinesGoesTheFirstLinesWay() {
+        let day = Day("2026-10-05")!
+        let statuses = TaskStatuses.defaults
+        func toggled(_ lines: [String]) -> [String] { EditorCommands.toggleTasks(lines, today: day, statuses: statuses) }
+        // No task first: every line that is none becomes one, a task stays, an empty line stays.
+        #expect(toggled(["plain", "", "- item", "    1. numbered", "- [ ] open", "- [x] done ✅ 2026-10-01"])
+            == ["- [ ] plain", "", "- [ ] item", "    1. [ ] numbered", "- [ ] open", "- [x] done ✅ 2026-10-01"])
+        // An open task first: every open task is ticked, and no other line changes.
+        #expect(toggled(["- [ ] a", "- [/] under way", "- [x] b ✅ 2026-10-01", "text"])
+            == ["- [x] a ✅ 2026-10-05", "- [x] under way ✅ 2026-10-05", "- [x] b ✅ 2026-10-01", "text"])
+        // A closed task first: every closed one opens again without its day.
+        #expect(toggled(["- [x] a ✅ 2026-10-01", "- [ ] b", "- [-] c ❌ 2026-10-02"]) == ["- [ ] a", "- [ ] b", "- [ ] c"])
+        // A task that repeats leaves its next line, as one line's key does.
+        #expect(toggled(["- [ ] water 🔁 every day 📅 2026-10-05", "- [ ] b"]).count == 3)
+        // One line is the one line's key.
+        #expect(toggled(["- [ ] a"]) == ["- [x] a ✅ 2026-10-05"] && toggled(["text"]) == ["- [ ] text"])
+        #expect(toggled(["", "  "]) == ["", "  "])
+    }
+
+    @Test func headingsOverLinesGoTheFirstLinesWay() {
+        #expect(EditorCommands.headings(["one", "", "## two", "### three"], level: 2) == ["## one", "", "## two", "## three"])
+        // The first line has the level already: all become plain text.
+        #expect(EditorCommands.headings(["## one", "two", "### three"], level: 2) == ["one", "two", "three"])
+        #expect(EditorCommands.headings(["# one", "two"], level: 0) == ["one", "two"])
+        #expect(EditorCommands.headings(["", " "], level: 3) == ["", " "])
+        #expect(EditorCommands.headings(["one"], level: 1) == ["# one"])
+    }
+
     @Test func toggleMakesTasks() {
         let day = Day("2026-10-05")!
         #expect(EditorCommands.toggleTask("    - item", today: day) == ["    - [ ] item"])

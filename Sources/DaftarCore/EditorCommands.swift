@@ -110,6 +110,26 @@ public enum EditorCommands {
         return [indent + "- [ ] " + text]
     }
 
+    /// ⌘↩ over several lines: every line goes the way the first one with
+    /// text goes, so a mixed selection ends up all tasks, all ticked or all
+    /// open, never half of each. A first line that is no task makes a task
+    /// of every line that is none; an open first task ticks every open
+    /// task; a closed one opens every closed task again. An empty line and
+    /// a line the key has nothing to do for stay as they are. One line is
+    /// `toggleTask` itself.
+    public static func toggleTasks(_ lines: [String], today: Day, statuses: TaskStatuses = .current) -> [String] {
+        func blank(_ line: String) -> Bool { line.allSatisfy(\.isWhitespace) }
+        guard lines.count > 1 else { return lines.flatMap { toggleTask($0, today: today) } }
+        guard let first = lines.first(where: { !blank($0) }) else { return lines }
+        func closed(_ line: String) -> Bool? { TaskLine.fields(line).map { statuses.isClosed($0.status) } }
+        let way = closed(first)
+        return lines.flatMap { line -> [String] in
+            guard !blank(line) else { return [line] }
+            // Only a line in the first line's state takes the key.
+            return closed(line) == way ? TaskLine.toggled(line, today: today.description, statuses: statuses) ?? toggleTask(line, today: today) : [line]
+        }
+    }
+
     /// The name Obsidian gives a pasted image, in the attachment folder.
     public static func pastedImageName(at date: Date = Date(), ext: String = "png") -> String {
         let format = DateFormatter()
@@ -410,5 +430,21 @@ extension EditorCommands {
         let text = current.map { String(line[$0.range.upperBound...]) } ?? line
         if level == 0 || current.map({ $0.2.count == level }) == true { return text }
         return String(repeating: "#", count: level) + " " + text
+    }
+
+    /// ⌥⌘1 to ⌥⌘6 over several lines: every line with text becomes a
+    /// heading of [level], or plain text when the first of them is one of
+    /// that level already (or for level 0), so the lines never end up half
+    /// headings. One line is `heading` itself.
+    public static func headings(_ lines: [String], level: Int) -> [String] {
+        func blank(_ line: String) -> Bool { line.allSatisfy(\.isWhitespace) }
+        func has(_ line: String) -> Bool { line.firstMatch(of: headingMarks).map { $0.2.count == level } == true }
+        guard let first = lines.first(where: { !blank($0) }) else { return lines }
+        let plain = level == 0 || has(first)
+        return lines.map { line in
+            if blank(line) { return line }
+            if plain { return heading(line, level: 0) }
+            return has(line) ? line : heading(line, level: level)
+        }
     }
 }
