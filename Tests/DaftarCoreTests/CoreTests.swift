@@ -686,6 +686,9 @@ import Testing
         #expect(iconic.icon(for: "Work/Acme", folder: true)?.name == "lucide-building")
         #expect(iconic.icon(for: "Work/Acme/Team", folder: true) == nil)
         #expect(iconic.icon(for: "Work/Acme", folder: false) == nil)
+        // An icon of its own is the path's, never a rule's.
+        #expect(iconic.own("Banking")?.name == "lucide-piggy-bank")
+        #expect(iconic.own("Work/Acme") == nil && iconic.own("Nowhere") == nil)
     }
 }
 
