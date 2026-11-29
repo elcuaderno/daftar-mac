@@ -20,21 +20,9 @@ struct TagRenameSheet: View {
     var body: some View {
         let notes = store.notes(tagged: target.tag)
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 14) {
-                Image(systemName: "number")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(LinearGradient(colors: [color, Palette.purple], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .shadow(color: color.opacity(0.45), radius: 8, y: 3)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Rename #\(target.tag)").font(.title2.weight(.semibold))
-                    Text(notes.count == 1 ? "1 note has this tag" : "\(notes.count) notes have this tag or one under it")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-            }
+            SheetHeader(
+                symbol: "number", colors: [color, Palette.purple], title: "Rename #\(target.tag)",
+                subtitle: notes.count == 1 ? "1 note has this tag" : "\(notes.count) notes have this tag or one under it")
             TextField("New name", text: $name)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)

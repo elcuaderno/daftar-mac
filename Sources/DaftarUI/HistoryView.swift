@@ -59,19 +59,10 @@ struct HistorySheet: View {
     private var path: String? { model.showsText ? model.path : nil }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
-                .background(LinearGradient(colors: [Palette.aqua, Palette.blue], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("History").font(.title3.weight(.semibold))
-                Text(path.map(Vault.title(of:)) ?? "No note").font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
+        SheetHeader(
+            symbol: "clock.arrow.circlepath", colors: [Palette.aqua, Palette.blue], title: "History",
+            subtitle: path.map(Vault.title(of:)) ?? "No note"
+        ) {
             if !revisions.isEmpty {
                 Text(revisions.count == 1 ? "1 commit" : "\(revisions.count) commits").font(.caption).foregroundStyle(.secondary)
             }
@@ -132,7 +123,7 @@ struct HistorySheet: View {
                 ScrollView {
                     Text(new).font(Font(Fonts.code(size: 12))).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
                 }
-                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+                .insetPanel()
             } else if let old {
                 let lines = LineDiff.lines(from: old, to: new)
                 let counts = LineDiff.counts(lines)
@@ -234,7 +225,7 @@ private struct DiffLines: View {
             }
             .padding(.vertical, 6)
         }
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+        .insetPanel()
     }
 
     private func row(_ line: LineDiff.Line) -> some View {

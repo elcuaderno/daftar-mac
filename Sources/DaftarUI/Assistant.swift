@@ -154,21 +154,10 @@ struct AssistantSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "apple.intelligence")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .symbolEffect(.pulse, isActive: assistant.working && !Motion.reduced)
-                .accessibilityHidden(true)
-                .frame(width: 42, height: 42)
-                .background(
-                    LinearGradient(colors: [Palette.blue, Palette.purple, Palette.pink, Palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Apple Intelligence").font(.title3.weight(.semibold))
-                Text(model.path.map(Vault.title(of:)) ?? "No note").font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
+        SheetHeader(
+            symbol: "apple.intelligence", colors: [Palette.blue, Palette.purple, Palette.pink, Palette.accent], title: "Apple Intelligence",
+            subtitle: model.path.map(Vault.title(of:)) ?? "No note", pulsing: assistant.working
+        ) {
             Label("On this Mac", systemImage: "lock.fill").font(.caption).foregroundStyle(.secondary)
                 .help("The note is read by the model on this Mac only; nothing is sent to a server.")
         }
@@ -197,7 +186,7 @@ struct AssistantSheet: View {
             .padding(14)
         }
         .frame(maxHeight: .infinity)
-        .glassEffect(.regular.tint(Palette.purple.opacity(0.08)), in: .rect(cornerRadius: 14))
+        .glassEffect(.regular.tint(Palette.purple.opacity(0.08)), in: .rect(cornerRadius: Metrics.radiusLarge, style: .continuous))
     }
 
     /// The answer's bold, italics and code, with its lines kept.

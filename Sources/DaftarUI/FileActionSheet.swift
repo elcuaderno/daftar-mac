@@ -21,13 +21,7 @@ struct FileActionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 14) {
-                badge
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.title2.weight(.semibold))
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                }
-            }
+            SheetHeader(symbol: symbol, colors: [color, secondColor], title: title, subtitle: subtitle)
             content
             if let note = linkNote {
                 Label(note, systemImage: "link").font(.callout).foregroundStyle(color)
@@ -52,18 +46,6 @@ struct FileActionSheet: View {
     }
 
     // MARK: Look
-
-    private var badge: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 22, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 48, height: 48)
-            .background(
-                LinearGradient(colors: [color, secondColor], startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .shadow(color: color.opacity(0.45), radius: 8, y: 3)
-            .accessibilityHidden(true)
-    }
 
     private var symbol: String {
         switch action {
@@ -155,8 +137,8 @@ struct FileActionSheet: View {
             Text(text.split(whereSeparator: \.isNewline).prefix(4).joined(separator: "\n"))
                 .font(.callout).foregroundStyle(.secondary).lineLimit(4)
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.pink.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(Palette.pink).frame(width: 3) }
+                .background(Palette.pink.opacity(0.08), in: .rect(cornerRadius: Metrics.radius, style: .continuous))
+                .overlay(alignment: .leading) { Capsule().fill(Palette.pink).frame(width: 3).padding(.vertical, 4) }
             Text("The selection becomes a link to the new note.").font(.caption).foregroundStyle(.secondary)
         default:
             TextField("Name", text: $name)
@@ -203,7 +185,7 @@ struct FileActionSheet: View {
                         }
                         .foregroundStyle(chosen ? .white : .primary)
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(chosen ? color : .clear, in: RoundedRectangle(cornerRadius: 7))
+                        .background(chosen ? color : .clear, in: .rect(cornerRadius: Metrics.radiusSmall, style: .continuous))
                         .contentShape(Rectangle())
                         .onTapGesture { folder = candidate }
                         .onTapGesture(count: 2) {
@@ -219,7 +201,7 @@ struct FileActionSheet: View {
             }
             .frame(height: 240)
             .accessibilityLabel("Folders")
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+            .insetPanel()
         }
     }
 

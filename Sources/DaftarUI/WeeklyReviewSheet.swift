@@ -36,20 +36,11 @@ struct WeeklyReviewSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "calendar.badge.checkmark")
-                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(LinearGradient(colors: [Palette.aqua, Palette.blue], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Weekly Review").font(.title3.weight(.semibold))
-                    Text("A preview of \(preview.path), not in the vault yet").font(.callout).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
-                }
-                Spacer()
-                Button("Close", role: .cancel) { dismiss() }
+            SheetHeader(
+                symbol: "calendar.badge.checkmark", colors: [Palette.aqua, Palette.blue], title: "Weekly Review",
+                subtitle: "A preview of \(preview.path), not in the vault yet"
+            ) {
+                Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction).buttonStyle(.glass)
                 Button(saving ? "Saving…" : "Save to \(WeeklyReview.folder)/") { save() }
                     .keyboardShortcut("s")

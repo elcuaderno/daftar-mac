@@ -22,20 +22,9 @@ struct HeadingRenameSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
-                Image(systemName: "number.square")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(LinearGradient(colors: [Palette.heading(heading.level), Palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Rename Heading").font(.title2.weight(.semibold))
-                    Text("\(String(repeating: "#", count: heading.level)) \(heading.text) in \(Vault.title(of: target.path))")
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
+            SheetHeader(
+                symbol: "number.square", colors: [Palette.heading(heading.level), Palette.accent], title: "Rename Heading",
+                subtitle: "\(String(repeating: "#", count: heading.level)) \(heading.text) in \(Vault.title(of: target.path))")
             TextField("New name", text: $name)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
@@ -134,7 +123,7 @@ struct HeadingLinksBanner: View {
                 }
                 .padding(12)
                 .frame(maxWidth: 640)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Metrics.radiusLarge, style: .continuous))
                 .padding(16)
                 .accessibilityElement(children: .contain)
                 .onAppear { announce(Self.question(notes, of: change.path)) }
@@ -189,7 +178,7 @@ struct HeadingEditList: View {
                             DiffRow(kind: .removed, old: edit.line + 1, new: nil, text: Text(edit.before))
                             DiffRow(kind: .added, old: nil, new: edit.line + 1, text: Text(edit.after))
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous))
                         .padding(.leading, 22)
                     }
                 }
@@ -197,6 +186,6 @@ struct HeadingEditList: View {
             .padding(10)
         }
         .frame(maxWidth: .infinity)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+        .insetPanel()
     }
 }
