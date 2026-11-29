@@ -248,6 +248,50 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(!day.contains { $0.name.hasPrefix("Later, ") } && day.contains { $0.name.hasPrefix("Overdue, 1 task") } && day.contains { $0.name.hasPrefix("Tomorrow, ") })
     }
 
+    /// The note filter lists the notes whose tasks the board shows, with their open tasks, and the checklist notes apart.
+    @Test func theNoteFilterListsTaskNotesFirst() {
+        let menu = BoardView.fileMenu(store.index.tasks, folders: store.settings.taskFolders, excluded: store.excluded, statuses: store.index.statuses)
+        #expect(menu.primary == [BoardView.FileMenu.Row(path: "Tasks/Home.md", title: "Home", open: 27)])
+        #expect(menu.other == [BoardView.FileMenu.Row(path: "Learning/Go.md", title: "Go", open: 2)])
+        #expect(menu.paths == ["Tasks/Home.md", "Learning/Go.md"])
+        // With no task folders named there are no checklists: every note is a task note, by title.
+        let all = BoardView.fileMenu(store.index.tasks, folders: [], statuses: store.index.statuses)
+        #expect(all.primary.map(\.title) == ["Go", "Home"] && all.other.isEmpty)
+        // A dated box makes a note outside the folders a task note; a closed one is not counted as open.
+        let dated = VaultTask(path: "Learning/Rust.md", task: NoteParser.parse("- [x] Read 📅 2026-10-01\n").tasks[0])
+        let more = BoardView.fileMenu(store.index.tasks + [dated], folders: ["Tasks"], statuses: store.index.statuses)
+        #expect(more.primary.map(\.path) == ["Tasks/Home.md", "Learning/Rust.md"] && more.primary[1].open == 0)
+        #expect(BoardView.fileMenu([], folders: ["Tasks"]) == BoardView.FileMenu())
+    }
+
+    /// The header's controls are all inside the window at any width: they fold into menus, and none is cut off.
+    @Test func theHeaderFitsANarrowWindow() async throws {
+        for width in [1200.0, 760, 480] {
+            let size = CGSize(width: width, height: 600)
+            let found = try await frames(BoardView(model: board()).environment(\.boardPlain, true), size: size)
+            let filter = try #require(found.first { $0.name == "Filter tasks" }, "no filter at \(width)")
+            #expect(filter.frame.minX >= 0 && filter.frame.maxX <= size.width && filter.frame.width >= 109, "the filter is at \(filter.frame) of \(width)")
+            let names = Set(found.map(\.name))
+            #expect(names.contains("27 open tasks"), "\(names)")
+            // Wide: the switches by name. Narrow: one menu holds them.
+            #expect(names.contains(width == 480 ? "View options" : "Checklists"), "\(names) at \(width)")
+            for control in found where ["Group by", "Notes", "Checklists", "All closed", "View options", "27 open tasks"].contains(control.name) {
+                #expect(control.frame.minX >= 0 && control.frame.maxX <= size.width, "\(control.name) is at \(control.frame) of \(width)")
+            }
+        }
+    }
+
+    @Test func headerPicture() async throws {
+        guard let tasksPicture else { return }
+        let chosen = board()
+        chosen.board.file = "Tasks/Home.md"
+        chosen.board.query = "plant"
+        for (width, model) in [(1200.0, board()), (760, board()), (480, board()), (900, chosen), (480, chosen)] {
+            try await draw(BoardView(model: model).environment(\.boardPlain, true), size: CGSize(width: width, height: 220),
+                to: "\(tasksPicture)-header-\(Int(width))\(model === chosen ? "-note" : "").png")
+        }
+    }
+
     @Test func anEmptyBoardSaysWhy() async throws {
         typealias Message = BoardView.EmptyMessage
         #expect(BoardView.emptyMessage(query: "zebra", file: nil, checklistsHidden: true, vaultHasTasks: true).action == .checklists)

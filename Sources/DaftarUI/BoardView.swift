@@ -17,7 +17,7 @@ struct BoardView: View {
     /// vault or a filter changes: a drag over a column or a change of the
     /// grouping draws the board again and must not walk every task again.
     @ViewState private var shownMemo = Memo<ShownKey, [VaultTask]>()
-    @ViewState private var filesMemo = Memo<Int, [String]>()
+    @ViewState private var filesMemo = Memo<FilesKey, FileMenu>()
     /// The columns and the count of open tasks, kept until the tasks, a
     /// filter, the grouping or the day change: a card dragged over a
     /// column draws the board again, and the columns of 53,000 tasks took
@@ -30,6 +30,12 @@ struct BoardView: View {
         var query: String
         /// The task folders the checklist items are told by; none when they are shown.
         var folders: [String] = []
+    }
+
+    private struct FilesKey: Equatable {
+        var revision: Int
+        var folders: [String]
+        var statuses: TaskStatuses
     }
 
     private struct ColumnsKey: Equatable {
@@ -45,7 +51,7 @@ struct BoardView: View {
         // this view goes each time a card's note is opened.
         let board = model.board
         let files = files
-        let file = Self.file(board.file, among: files)
+        let file = Self.file(board.file, among: files.paths)
         // A note chosen in the filter shows all its boxes: the person asked for that note.
         let shownKey = ShownKey(revision: store.revision, file: file, query: board.query, folders: board.checklists || file != nil ? [] : store.settings.taskFolders)
         let tasks = shownMemo.value(for: shownKey) {
@@ -175,8 +181,55 @@ struct BoardView: View {
     }
 
     /// The notes that hold tasks, for the filter.
-    private var files: [String] {
-        filesMemo.value(for: store.revision) { Self.files(store.index.tasks.map(\.path)) }
+    private var files: FileMenu {
+        let statuses = store.index.statuses, folders = store.settings.taskFolders
+        return filesMemo.value(for: FilesKey(revision: store.revision, folders: folders, statuses: statuses)) {
+            Self.fileMenu(store.index.tasks, folders: folders, excluded: store.excluded, statuses: statuses)
+        }
+    }
+
+    /// The notes of the note filter: the ones whose tasks the board shows
+    /// first, each with how many of its tasks are open, and the notes that
+    /// hold only checklist items apart, for when Checklists is on.
+    struct FileMenu: Equatable {
+        struct Row: Equatable, Identifiable {
+            var path: String
+            var title: String
+            /// The open tasks of the note.
+            var open: Int
+            var id: String { path }
+        }
+
+        var primary: [Row] = []
+        var other: [Row] = []
+
+        /// Every note that can be chosen.
+        var paths: [String] { (primary + other).map(\.path) }
+    }
+
+    /// The note filter's rows from [tasks]: a note with a task that is no
+    /// checklist item by [folders] (`TaskLists.isChecklist`) is `primary`,
+    /// one with only checklist items is `other`; with no folders set every
+    /// note is primary. Each by its title, and no hidden note.
+    static func fileMenu(_ tasks: [VaultTask], folders: [String], excluded: ExcludedFiles? = nil, statuses: TaskStatuses = .current) -> FileMenu {
+        var found: [String: (open: Int, real: Bool)] = [:]
+        for task in tasks {
+            var note = found[task.path] ?? (0, false)
+            if task.task.isOpen(in: statuses) { note.open += 1 }
+            if !note.real, folders.isEmpty || !TaskLists.isChecklist(task, folders: folders) { note.real = true }
+            found[task.path] = note
+        }
+        var menu = FileMenu()
+        // The titles are worked out before the sort, not in it.
+        let rows = found.filter { excluded?.contains($0.key) != true }.map { (row: FileMenu.Row(path: $0.key, title: Vault.title(of: $0.key), open: $0.value.open), real: $0.value.real) }
+            .sorted { a, b in
+                let order = a.row.title.localizedStandardCompare(b.row.title)
+                return order == .orderedSame ? a.row.path < b.row.path : order == .orderedAscending
+            }
+        for row in rows {
+            if row.real { menu.primary.append(row.row) } else { menu.other.append(row.row) }
+        }
+        return menu
     }
 
     /// [paths] once each, by their titles: the titles are worked out before the sort, not in it.
