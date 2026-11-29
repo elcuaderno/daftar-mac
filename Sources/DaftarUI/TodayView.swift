@@ -2,112 +2,203 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// Today: the meetings from the phone's week note, the free time between
-/// them, and the tasks that are due.
+/// Today: what has to be done now, on the day's timeline of meetings and
+/// free time, then what slipped and what is ahead. The order and the chips
+/// are `TodayLayout`'s, in core.
 struct TodayView: View {
     @Bindable var model: WindowModel
-    @Environment(VaultStore.self) private var store
 
     var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                TodayPage(model: model) { section in
+                    withMotion(.snappy) { proxy.scrollTo(section, anchor: .top) }
+                }
+                .padding(32)
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+/// The page itself, with no scroll view around it: a test draws it off
+/// screen, where a scroll view comes out blank.
+struct TodayPage: View {
+    @Bindable var model: WindowModel
+    /// Brings a card of the page into view: a chip's click.
+    var jump: (TodayLayout.Section) -> Void = { _ in }
+    @Environment(VaultStore.self) private var store
+
+    /// What the page is drawn from, read once a drawing.
+    private struct Facts {
+        var today: Day
+        var day: CalendarDay?
+        var yesterday: CalendarDay?
+        var groups: VaultStore.TaskGroups
+        var coming: [CalendarEvents.Happening]
+        /// "Tomorrow starts at 09:30: Standup", when tomorrow has a timed meeting.
+        var tomorrow: String?
+        var counts: TodayLayout.Counts
+    }
+
+    private var facts: Facts {
         let today = Day.today()
         // The day before too: a meeting late in it can run past midnight.
         let days = store.calendarDays(from: today.adding(days: -1), count: 3)
         let day = days.first { $0.day == today }
-        let yesterday = days.first { $0.day == today.adding(days: -1) }
-        let tomorrow = days.first { $0.day == today.adding(days: 1) }
         let groups = store.taskGroups(today: today)
         let coming = store.calendarEvents(from: today, to: today.adding(days: Self.holidayDays))
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                        .font(.largeTitle.bold())
-                        .foregroundStyle(LinearGradient(colors: [Palette.accent, Palette.pink, Palette.purple], startPoint: .leading, endPoint: .trailing))
-                    if store.settings.persianCalendar {
-                        Text(Jalali.long(today)).font(.title3).foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 8) {
-                        let meetings = day?.meetings.count ?? 0
-                        Chip(text: "\(meetings) \(meetings == 1 ? "meeting" : "meetings")", symbol: "calendar", color: Palette.blue)
-                        if let free = day?.free { Chip(text: "free \(free)", symbol: "clock", color: Palette.green) }
-                        Chip(text: "\(groups.today.count) due", symbol: "sun.max.fill", color: Palette.accent)
-                        if !groups.overdue.isEmpty { Chip(text: "\(groups.overdue.count) overdue", symbol: "exclamationmark.circle.fill", color: Palette.red) }
-                        if !groups.slipped.isEmpty { Chip(text: "\(groups.slipped.count) slipped", symbol: "hourglass", color: Palette.yellow) }
-                        if !groups.inProgress.isEmpty { Chip(text: "\(groups.inProgress.count) in progress", symbol: "circle.lefthalf.filled", color: Palette.purple) }
-                        if groups.doneThisWeek > 0 {
-                            Chip(text: "\(groups.doneThisWeek) done this week", symbol: "checkmark.circle.fill", color: Palette.green)
-                                .help("Tasks done in the seven days that end today")
-                        }
-                        if store.drill.counts.due > 0 {
-                            Button { model.showsDrill = true } label: {
-                                Chip(text: Spoken.count(store.drill.counts.due, "card") + " due", symbol: "rectangle.on.rectangle.angled", color: Palette.green)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Review the cards due (⇧⌘R)")
-                            .accessibilityHint("Opens Review Cards")
-                        }
-                        ForEach(coming.filter { $0.day == today }) { happening in
-                            eventChip(happening.event)
-                        }
+        let now = Date()
+        var counts = TodayLayout.Counts(groups)
+        counts.timeline = day != nil || groups.today.contains { TaskTime.parse($0.task.text) != nil }
+        counts.meetings = day?.meetings.count ?? 0
+        counts.joinable = day?.meetings.count { meeting in
+            meeting.join.map(Vault.leavesTheApp) == true && (meeting.end ?? .distantFuture) > now
+        } ?? 0
+        counts.free = day?.free
+        counts.holidays = coming.count
+        counts.cards = store.drill.counts.due
+        let first = days.first { $0.day == today.adding(days: 1) }?.meetings.first { !$0.allDay }
+        return Facts(
+            today: today, day: day, yesterday: days.first { $0.day == today.adding(days: -1) }, groups: groups, coming: coming,
+            tomorrow: first.map { "Tomorrow starts at \($0.start!.formatted(date: .omitted, time: .shortened)): \($0.title)" }, counts: counts)
+    }
+
+    var body: some View {
+        let facts = facts
+        let sections = TodayLayout.sections(facts.counts)
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(LinearGradient(colors: [Palette.accent, Palette.pink, Palette.purple], startPoint: .leading, endPoint: .trailing))
+                if store.settings.persianCalendar {
+                    Text(Jalali.long(facts.today)).font(.title3).foregroundStyle(.secondary)
+                }
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(TodayLayout.chips(facts.counts)) { chip($0) }
+                    ForEach(facts.coming.filter { $0.day == facts.today }) { happening in
+                        eventChip(happening.event)
                     }
                 }
-
-                if day != nil || groups.today.contains(where: { TaskTime.parse($0.task.text) != nil }) {
-                    TimelineCard(
-                        model: model, day: today, meetings: (yesterday?.meetings ?? []) + (day?.meetings ?? []),
-                        tasks: groups.today)
-                }
-
-                Card(title: "Meetings", symbol: "calendar", color: Palette.blue) {
-                    if let day {
-                        if day.meetings.isEmpty {
-                            Text("No meetings today.").foregroundStyle(.secondary)
-                        }
-                        ForEach(day.meetings) { MeetingRow(meeting: $0) }
-                    } else {
-                        Text("There is no week note for today in \(CalendarWeek.folder)/. Daftar on the phone writes it.")
-                            .foregroundStyle(.secondary)
-                    }
-                    if let first = tomorrow?.meetings.first(where: { !$0.allDay }) {
-                        Divider()
-                        Text("Tomorrow starts at \(first.start!.formatted(date: .omitted, time: .shortened)): \(first.title)")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-
-                NextJobEventCard(model: model)
-                ReviewCard(model: model)
-
-                if !coming.isEmpty {
-                    Card(title: "Holidays and feasts", symbol: "star.fill", color: Palette.red) {
-                        ForEach(coming) { happening in
-                            EventRow(happening: happening, today: today, note: store.note(of: happening.event)) {
-                                model.open($0, store: store)
-                            }
-                        }
-                    }
-                }
-
-                // What is under way first, then what has a deadline, then the plans that slipped.
-                TaskListCard(title: "In progress", symbol: "circle.lefthalf.filled", tasks: groups.inProgress, color: Palette.purple, model: model)
-                TaskListCard(title: "Overdue", symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: false)
-                TaskListCard(title: "Due today", symbol: "sun.max.fill", tasks: groups.today, color: Palette.accent, model: model, folds: false)
-                TaskListCard(
-                    title: "Slipped", symbol: "hourglass", tasks: groups.slipped, color: Palette.yellow, model: model,
-                    note: "Scheduled for a day that has passed, with no due date.")
-                TaskListCard(
-                    title: "Waiting", symbol: "pause.circle.fill", tasks: groups.waiting, color: Palette.muted, model: model,
-                    note: "Open, with a reason, and no day ahead.")
-                TaskListCard(title: "Next 7 days", symbol: "calendar.badge.clock", tasks: groups.upcoming, color: Palette.aqua, model: model)
             }
-            .padding(32)
-            .frame(maxWidth: 760, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            ForEach(sections, id: \.self) { section in
+                part(section, facts, meetingsListed: sections.contains(.meetings))
+                    .id(section)
+            }
         }
     }
 
     /// The days of `calendar.place` the card lists, from today on.
     static let holidayDays = 45
+
+    @ViewBuilder
+    private func part(_ section: TodayLayout.Section, _ facts: Facts, meetingsListed: Bool) -> some View {
+        let groups = facts.groups
+        switch section {
+        case .timeline:
+            TimelineCard(
+                model: model, day: facts.today, meetings: (facts.yesterday?.meetings ?? []) + (facts.day?.meetings ?? []),
+                tasks: groups.today, footnote: meetingsListed ? nil : facts.tomorrow)
+        case .calm:
+            Card(title: "Nothing due today", symbol: "checkmark", color: Palette.green) {
+                Text(TodayLayout.next(groups, today: facts.today)).foregroundStyle(.secondary)
+            }
+        case .overdue:
+            TaskListCard(title: "Overdue", symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: false)
+        case .today:
+            TaskListCard(title: "Due today", symbol: "sun.max.fill", tasks: groups.today, color: Palette.accent, model: model, folds: false)
+        case .inProgress:
+            TaskListCard(title: "In progress", symbol: "circle.lefthalf.filled", tasks: groups.inProgress, color: Palette.purple, model: model)
+        case .meetings:
+            Card(title: "Meetings", symbol: "calendar", color: Palette.blue) {
+                if let day = facts.day {
+                    if day.meetings.isEmpty {
+                        Text("No meetings today.").foregroundStyle(.secondary)
+                    }
+                    ForEach(day.meetings) { MeetingRow(meeting: $0) }
+                } else {
+                    Text("There is no week note for today in \(CalendarWeek.folder)/. Daftar on the phone writes it.")
+                        .foregroundStyle(.secondary)
+                }
+                if let tomorrow = facts.tomorrow {
+                    Divider()
+                    Text(tomorrow).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        case .slipped:
+            TaskListCard(
+                title: "Slipped", symbol: "hourglass", tasks: groups.slipped, color: Palette.yellow, model: model,
+                note: "Scheduled for a day that has passed, with no due date.")
+        case .waiting:
+            TaskListCard(
+                title: "Waiting", symbol: "pause.circle.fill", tasks: groups.waiting, color: Palette.muted, model: model,
+                note: "Open, with a reason, and no day ahead.")
+        case .upcoming:
+            TaskListCard(title: "Next 7 days", symbol: "calendar.badge.clock", tasks: groups.upcoming, color: Palette.aqua, model: model)
+        case .jobs:
+            NextJobEventCard(model: model)
+        case .review:
+            ReviewCard(model: model)
+        case .holidays:
+            HolidaysCard(model: model, coming: facts.coming, today: facts.today)
+        }
+    }
+
+    /// A chip's icon and colour, and the name of the card it goes to.
+    static func look(_ kind: TodayLayout.Chip.Kind) -> (symbol: String, color: Color) {
+        switch kind {
+        case .meetings: ("calendar", Palette.blue)
+        case .free: ("clock", Palette.green)
+        case .due: ("sun.max.fill", Palette.accent)
+        case .nothingDue: ("checkmark.circle.fill", Palette.green)
+        case .overdue: ("exclamationmark.circle.fill", Palette.red)
+        case .slipped: ("hourglass", Palette.yellow)
+        case .inProgress: ("circle.lefthalf.filled", Palette.purple)
+        case .done: ("checkmark.circle.fill", Palette.green)
+        case .cards: ("rectangle.on.rectangle.angled", Palette.green)
+        }
+    }
+
+    static func title(_ section: TodayLayout.Section) -> String {
+        switch section {
+        case .timeline: "Timeline"
+        case .calm: "Nothing due today"
+        case .overdue: "Overdue"
+        case .today: "Due today"
+        case .inProgress: "In progress"
+        case .meetings: "Meetings"
+        case .slipped: "Slipped"
+        case .waiting: "Waiting"
+        case .upcoming: "Next 7 days"
+        case .jobs: "Next in the job search"
+        case .review: "Weekly review"
+        case .holidays: "Holidays and feasts"
+        }
+    }
+
+    /// A chip of the summary: one that names a card of the page goes to it.
+    @ViewBuilder
+    private func chip(_ chip: TodayLayout.Chip) -> some View {
+        let look = Self.look(chip.kind)
+        let drawn = Chip(text: chip.text, symbol: look.symbol, color: look.color)
+        if chip.kind == .cards {
+            Button { model.showsDrill = true } label: { drawn }
+                .buttonStyle(.plain)
+                .help("Review the cards due (⇧⌘R)")
+                .accessibilityHint("Opens Review Cards")
+        } else if let target = chip.target {
+            Button { jump(target) } label: { drawn }
+                .buttonStyle(.plain)
+                .help("Go to \(Self.title(target))")
+                .accessibilityHint("Goes to \(Self.title(target))")
+        } else if chip.kind == .done {
+            drawn.help("Tasks done in the seven days that end today")
+        } else {
+            drawn
+        }
+    }
 
     /// A chip for an event of today, red for a holiday; a click opens its
     /// note when the vault has one.
@@ -121,6 +212,72 @@ struct TodayView: View {
                 .help("Open \(event.title)")
         } else {
             chip.help(event.local)
+        }
+    }
+}
+
+/// The holidays and feasts ahead: the next three, and the rest when asked.
+struct HolidaysCard: View {
+    var model: WindowModel
+    var coming: [CalendarEvents.Happening]
+    var today: Day
+    @Environment(VaultStore.self) private var store
+    @ViewState private var whole = false
+
+    var body: some View {
+        let cut = TodayLayout.holidays(coming, whole: whole)
+        Card(title: "Holidays and feasts", symbol: "star.fill", color: Palette.red) {
+            ForEach(cut.shown) { happening in
+                EventRow(happening: happening, today: today, note: store.note(of: happening.event)) {
+                    model.open($0, store: store)
+                }
+            }
+            if coming.count > TodayLayout.holidaysShown {
+                Button { withMotion(.snappy) { whole.toggle() } } label: {
+                    Label(whole ? "Show fewer" : "Show all \(coming.count)", systemImage: whole ? "chevron.up" : "chevron.down")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(whole ? "Shows the next three only" : "Shows every holiday of the next \(TodayPage.holidayDays) days")
+            }
+        }
+    }
+}
+
+/// A row that wraps: each child at its own size, on the next line when the
+/// row is full. The places are `Flow`'s, in core.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    var lineSpacing: CGFloat = 8
+
+    private func sizes(_ subviews: Subviews, width: CGFloat) -> [CGSize] {
+        subviews.map { view in
+            let own = view.sizeThatFits(.unspecified)
+            let fitted = own.width > width ? view.sizeThatFits(ProposedViewSize(width: width, height: nil)) : own
+            // Whole points: a chip at a fraction of a point has its border cut at the edge.
+            return CGSize(width: fitted.width.rounded(.up), height: fitted.height.rounded(.up))
+        }
+    }
+
+    private func place(_ sizes: [CGSize], width: CGFloat) -> Flow.Placement {
+        Flow.place(sizes.map { Flow.Size(width: $0.width, height: $0.height) }, width: width, spacing: spacing, lineSpacing: lineSpacing)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let placed = place(sizes(subviews, width: width), width: width)
+        return CGSize(width: placed.size.width, height: placed.size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = sizes(subviews, width: bounds.width)
+        let placed = place(sizes, width: bounds.width)
+        for (index, view) in subviews.enumerated() {
+            let origin = placed.origins[index]
+            view.place(
+                at: CGPoint(x: bounds.minX + origin.width, y: bounds.minY + origin.height), anchor: .topLeading,
+                proposal: ProposedViewSize(sizes[index]))
         }
     }
 }
@@ -191,6 +348,8 @@ struct TimelineCard: View {
     var day: Day
     var meetings: [Meeting]
     var tasks: [VaultTask]
+    /// A line under the axis: when tomorrow starts, on a page with no list of meetings to say it.
+    var footnote: String?
     @Environment(VaultStore.self) private var store
 
     /// The height of one line of a box's text: the shortest box.
@@ -215,6 +374,9 @@ struct TimelineCard: View {
                 }
                 axis(timeline)
                     .padding(.vertical, 8)
+                if let footnote {
+                    Text(footnote).font(.callout).foregroundStyle(.secondary)
+                }
             }
         }
     }

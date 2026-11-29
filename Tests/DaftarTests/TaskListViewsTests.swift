@@ -8,9 +8,11 @@ import Testing
 
 /// Where `TaskListViewsTests.picture` writes Today and the board, when asked:
 /// `DAFTAR_TASKS_PICTURE=/tmp/tasks swift test --filter TaskListViewsTests/picture`
-/// writes `/tmp/tasks-today.png`, drawn by the view itself with no window
-/// on screen. The board is not drawn this way: its columns are glass in a
-/// scroll view, which an off-screen snapshot leaves white.
+/// writes `/tmp/tasks-today.png` and `/tmp/tasks-empty.png` (a vault with
+/// no task), drawn by the view itself with no window on screen: the page
+/// with no scroll view around it, which an off-screen snapshot leaves
+/// blank. The board is not drawn this way: its columns are glass in a
+/// scroll view.
 private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PICTURE"]
 
 /// The lists of tasks as the views draw them, on a made-up vault: projects
@@ -85,10 +87,28 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
 
     @Test func picture() async throws {
         guard let tasksPicture else { return }
-        try await draw(TodayView(model: WindowModel()), size: CGSize(width: 900, height: 2200), to: "\(tasksPicture)-today.png")
+        try await draw(page, size: CGSize(width: 824, height: 2600), to: "\(tasksPicture)-today.png")
+        let empty = try Self.emptyVault()
+        try await draw(page, size: CGSize(width: 824, height: 500), to: "\(tasksPicture)-empty.png", store: empty)
     }
 
-    private func draw<V: View>(_ view: V, size: CGSize, to path: String) async throws {
+    /// The page as the window lays it out, with no scroll view.
+    private var page: some View {
+        TodayPage(model: WindowModel()).padding(32).frame(maxWidth: 760, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// A vault with one note and no task.
+    static func emptyVault() throws -> VaultStore {
+        let root = FileManager.default.temporaryDirectory.appending(path: "daftar-tasklists-empty-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "# Nothing\n".write(to: root.appending(path: "Note.md"), atomically: true, encoding: .utf8)
+        let store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        store.openSynchronously(root)
+        return store
+    }
+
+    private func draw<V: View>(_ view: V, size: CGSize, to path: String, store: VaultStore? = nil) async throws {
+        let store = store ?? self.store
         _ = NSApplication.shared
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
