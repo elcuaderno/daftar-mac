@@ -921,7 +921,16 @@ const folds = {
     // A fold the person set is theirs: a find that opened it does not shut it again.
     finder.opened.folds.delete(key);
     this.apply();
-    if (save) post({ kind: "folds", folds: [...this.shut] });
+    if (save) post({ kind: "folds", folds: this.kept() });
+  },
+
+  /**
+   * The folds the person keeps for the note: those shut on the page, and
+   * those a find opened only to show a match, which are still the person's
+   * shut sections. Every fold the app is told of is this list.
+   */
+  kept() {
+    return [...new Set([...this.shut, ...finder.opened.folds])];
   },
 
   /** All shut, or all open. */
@@ -951,7 +960,7 @@ const folds = {
     if (opened.length === 0) return [];
     for (const key of opened) this.shut.delete(key);
     this.apply();
-    if (save) post({ kind: "folds", folds: [...this.shut] });
+    if (save) post({ kind: "folds", folds: this.kept() });
     return opened;
   },
 
@@ -1963,6 +1972,10 @@ window.daftar = {
       // The reading cursor: on the line the editor was at, on the same block
       // when the note is shown again, or at the top in a note just opened.
       folds.shut = new Set(note.folds ?? []);
+      // The folds come from the app again: what a find opened on the page
+      // before is gone with it, and is never shut on this drawing's note.
+      finder.opened.folds.clear();
+      finder.opened.details.clear();
       linkDetected(main, note.detected);
       timing.mark("detected");
       decorate(main);

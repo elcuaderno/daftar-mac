@@ -246,6 +246,32 @@ import WebKit
         #expect(try await run(web, Self.shut) == "Trip|Seats|Hotel")
     }
 
+    @Test func aFoldThePersonSetsDuringAFindKeepsTheSectionsTheFindOpenedShut() async throws {
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        _ = try await run(web, "daftar.findCommand('open'); 1")
+        _ = try await run(web, Self.type("zeppelin"))
+        #expect(try await wait(web, "\(Self.count) === '1 of 1'"))
+        #expect(try await run(web, Self.shut) == "Hotel")
+        // The person opens "Hotel": the app is told of that, and the sections
+        // the find opened only to show its match are still the person's shut ones.
+        _ = try await run(web, "document.querySelector('#note > h2[data-heading=\"Hotel\"] > .fold-toggle').click(); 1")
+        for _ in 0..<20 where store.places.keptFolds("Trip.md") == nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(store.places.keptFolds("Trip.md").map(Set.init) == ["1:Trip", "2:Flights [[Hotel]]", "3:Seats"])
+    }
+
+    @Test func whatAFindOpenedIsNeverShutInTheNextNote() async throws {
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        _ = try await run(web, "daftar.findCommand('open'); 1")
+        _ = try await run(web, Self.type("zeppelin"))
+        #expect(try await wait(web, "\(Self.count) === '1 of 1'"))
+        // Another note with a "Trip" heading is drawn, open, with the bar still open.
+        _ = try await run(web, "daftar.show({ path: 'Other.md', text: '# Trip\\n\\nNothing here.\\n\\n## Hotel\\n\\nA bed.\\n', folds: [], folded: false }); 1")
+        #expect(try await wait(web, "\(Self.count) === 'No match' && document.querySelector('#note h1')?.dataset.heading === 'Trip'"))
+        #expect(try await run(web, Self.shut) == "")
+    }
+
     // MARK: - An embed says where it is from
 
     @Test func anEmbedNamesItsNoteOpensItAndIsNeverAnEmptyBox() async throws {
