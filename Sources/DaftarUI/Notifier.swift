@@ -22,14 +22,31 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private static let meetingPrefix = "meeting."
     private static let digestId = "digest"
     private static let rulePrefix = "rule."
+    /// An alert asked for again an hour later: planned by the person, not by the vault, so a new plan neither takes it away nor counts it.
+    nonisolated static let snoozePrefix = "snooze."
     nonisolated private static let joinAction = "join"
+    nonisolated static let openTodayAction = "openToday"
+    nonisolated static let snoozeAction = "snooze"
+    nonisolated static let doneAction = "done"
+    /// The digest and a rule's list of tasks: Open Today and Remind Me in an Hour.
+    static let tasksCategory = "tasks"
+    /// A rule's alert about one task: Mark Done too.
+    static let taskCategory = "task"
+
+    /// A store that has loaded, for an action taken on a banner: set at each plan.
+    private weak var store: VaultStore?
 
     func start() {
         guard let center else { return }
         center.delegate = self
         let join = UNNotificationAction(identifier: Self.joinAction, title: "Join", options: [.foreground])
+        let open = UNNotificationAction(identifier: Self.openTodayAction, title: "Open Today", options: [.foreground])
+        let snooze = UNNotificationAction(identifier: Self.snoozeAction, title: "Remind Me in an Hour", options: [])
+        let done = UNNotificationAction(identifier: Self.doneAction, title: "Mark Done", options: [])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: "meeting", actions: [join], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.tasksCategory, actions: [open, snooze], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.taskCategory, actions: [done, open, snooze], intentIdentifiers: []),
         ])
         Task {
             authorized = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
@@ -90,15 +107,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             let keep = { (tasks: [VaultTask]) in
                 TasksQuery.filtered(tasks, by: settings.digestFilter, today: day, statuses: store.index.statuses)
             }
-            let due = keep(groups.today), overdue = keep(groups.overdue), slipped = keep(groups.slipped)
-            if !due.isEmpty || !overdue.isEmpty || !slipped.isEmpty {
-                var lines = due.prefix(5).map { "• " + TaskRow.plain($0.task.text) }
-                if due.count > 5 { lines.append("and \(due.count - 5) more") }
-                if !overdue.isEmpty { lines.append("\(overdue.count) overdue") }
-                if !slipped.isEmpty { lines.append("\(slipped.count) slipped") }
+            if let digest = TaskLists.digest(due: keep(groups.today), overdue: keep(groups.overdue), slipped: keep(groups.slipped)) {
                 out.append(Planned(
-                    id: digestId, title: due.isEmpty ? "Nothing due today" : "\(due.count) due today", body: lines.joined(separator: "\n"),
-                    userInfo: ["open": "today"], at: minute(at)))
+                    id: digestId, title: digest.title, body: digest.body, category: tasksCategory, userInfo: ["open": "today"], at: minute(at)))
             }
         }
         for rule in settings.notificationRules {
@@ -109,13 +120,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 out.append(Planned(
                     id: rule.alertId, title: rule.alertTitle, body: rule.body(day), userInfo: ["open": rule.note], sound: true, at: minute(at)))
             case .query:
-                var found: [String] = []
+                var found: [VaultTask] = []
                 guard let (at, _) = rule.next(now: now, due: { day in
-                    found = rule.tasks(in: store.index, today: day).map { TaskRow.plain($0.task.text) }
+                    found = rule.tasks(in: store.index, today: day)
                     return !found.isEmpty
                 }) else { continue }
+                // One task: the banner can tick it, by the place and the line it had.
+                let one = found.count == 1 ? found.first : nil
                 out.append(Planned(
-                    id: rule.alertId, title: rule.alertTitle, body: rule.body(tasks: found), userInfo: ["open": "today"], sound: true, at: minute(at)))
+                    id: rule.alertId, title: rule.alertTitle, body: rule.body(tasks: found.map { TaskRow.plain($0.task.text) }),
+                    category: one == nil ? tasksCategory : taskCategory, userInfo: ["open": "today"].merging(one.map(doneInfo) ?? [:]) { $1 },
+                    sound: true, at: minute(at)))
             case .quiet:
                 let changed = lastChange(of: rule.note, in: store)
                 var quiet = 0
@@ -147,15 +162,68 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard let center else { return }
         if !authorized { authorized = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false }
         guard authorized else { return }
+        self.store = store
         let wanted = Self.plan(store: store)
-        let pending = await center.pendingNotificationRequests().map(\.identifier).filter {
-            $0.hasPrefix(Self.meetingPrefix) || $0 == Self.digestId || $0.hasPrefix(Self.rulePrefix)
-        }
+        let pending = await center.pendingNotificationRequests().map(\.identifier).filter(Self.isPlanned)
         if wanted == planned, Set(pending) == Set(wanted.map(\.id)) { return }
         planned = nil
         center.removePendingNotificationRequests(withIdentifiers: pending)
         for request in wanted { try? await center.add(request.request) }
         planned = wanted
+    }
+
+    /// Whether the request [id] is one a plan makes, and so one a new plan
+    /// replaces. A snoozed alert (`snoozePrefix`) is not: it stays until it
+    /// rings, and its id is not compared with the plan.
+    static func isPlanned(_ id: String) -> Bool {
+        id.hasPrefix(meetingPrefix) || id == digestId || id.hasPrefix(rulePrefix)
+    }
+
+    /// The id an alert snoozed from [id] is asked for again under: one for
+    /// each alert, so a second snooze replaces the first.
+    nonisolated static func snoozedId(_ id: String) -> String {
+        id.hasPrefix(snoozePrefix) ? id : snoozePrefix + id
+    }
+
+    /// What Mark Done needs to find [task] again: its note, line, status and text.
+    static func doneInfo(_ task: VaultTask) -> [String: String] {
+        ["path": task.path, "line": String(task.task.line), "status": String(task.task.status), "text": task.task.text]
+    }
+
+    /// Mark Done on a banner: ticks the task [info] names, only while the
+    /// index has that task at that line, with that status and text; the
+    /// store's toggle then reads the file again and refuses a line that
+    /// changed. False when nothing was asked of the store.
+    @discardableResult
+    static func markDone(_ info: [String: String], store: VaultStore) -> Bool {
+        guard let path = info["path"], let line = info["line"].flatMap(Int.init), let status = info["status"]?.first, let text = info["text"],
+            let task = store.index.notes[path]?.parsed.tasks.first(where: { $0.line == line }),
+            task.status == status, task.text == text
+        else {
+            store.notice = "That task changed since the alert. Nothing was written."
+            return false
+        }
+        store.toggleTask(path: path, line: line, status: status)
+        return true
+    }
+
+    /// The store once a vault has loaded, waited for as Services waits: a
+    /// banner's action may start the app.
+    private func loadedStore(waiting limit: Duration = .seconds(60)) async -> VaultStore? {
+        let end = ContinuousClock.now + limit
+        while ContinuousClock.now < end {
+            if let store = store ?? QuickCaptureController.shared.store, store.root != nil, !store.loading { return store }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return nil
+    }
+
+    /// Remind Me in an Hour: the same alert, asked for again in an hour.
+    nonisolated private static func snooze(_ request: UNNotificationRequest, in center: UNUserNotificationCenter) async {
+        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else { return }
+        let again = UNNotificationRequest(
+            identifier: Self.snoozedId(request.identifier), content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
+        try? await center.add(again)
     }
 
     /// The next time the digest is due, and the day it is about.
@@ -174,6 +242,19 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        switch response.actionIdentifier {
+        case Self.snoozeAction:
+            await Self.snooze(response.notification.request, in: center)
+            return
+        case Self.doneAction:
+            let plain = info.reduce(into: [String: String]()) { if let key = $1.key as? String, let value = $1.value as? String { $0[key] = value } }
+            if let store = await loadedStore() { await MainActor.run { _ = Self.markDone(plain, store: store) } }
+            return
+        case Self.openTodayAction:
+            if let url = Self.openURL("today") { await MainActor.run { _ = NSWorkspace.shared.open(url) } }
+            return
+        default: break
+        }
         if let join = info["join"] as? String, let url = URL(string: join), Vault.leavesTheApp(url),
             response.actionIdentifier == Self.joinAction || response.actionIdentifier == UNNotificationDefaultActionIdentifier
         {

@@ -310,4 +310,26 @@ import Testing
         // Nothing open, no slice.
         #expect(TaskLists.menu(TaskLists.Groups()).isEmpty)
     }
+
+    @Test func theDigestIsTitledByWhatPressesMostAndNamesTheTasks() throws {
+        func made(_ prefix: String, _ count: Int) -> [VaultTask] {
+            tasks((0..<count).map { "- [ ] \(prefix) \($0)" }.joined(separator: "\n"))
+        }
+        #expect(TaskLists.digest(due: [], overdue: [], slipped: []) == nil)
+        // Nothing due but some overdue: the alert says so, never "Nothing due today".
+        var digest = try #require(TaskLists.digest(due: [], overdue: made("late", 3), slipped: made("slip", 2)))
+        #expect(digest.title == "3 overdue, 2 slipped")
+        #expect(digest.body == "• late 0 (overdue)\n• late 1 (overdue)\n• late 2 (overdue)")
+        digest = try #require(TaskLists.digest(due: [], overdue: made("late", 5), slipped: []))
+        #expect(digest.title == "5 overdue" && digest.body.hasSuffix("• late 2 (overdue)\n2 more overdue"))
+        digest = try #require(TaskLists.digest(due: [], overdue: [], slipped: made("slip", 4)))
+        #expect(digest.title == "4 slipped" && digest.body == "• slip 0\n• slip 1\n• slip 2\n1 more slipped")
+        // Due today first; with five or more, the overdue are only counted.
+        digest = try #require(TaskLists.digest(due: made("now", 6), overdue: made("late", 2), slipped: made("slip", 1)))
+        #expect(digest.title == "6 due today")
+        #expect(digest.body.components(separatedBy: "\n").suffix(2) == ["and 1 more due today", "2 overdue · 1 slipped"])
+        // With fewer due, up to three overdue are named after them.
+        digest = try #require(TaskLists.digest(due: tasks("- [ ] **Pay** the rent"), overdue: made("late", 4), slipped: made("slip", 3)))
+        #expect(digest.body == "• Pay the rent\n• late 0 (overdue)\n• late 1 (overdue)\n• late 2 (overdue)\n1 more overdue · 3 slipped")
+    }
 }

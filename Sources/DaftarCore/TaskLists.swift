@@ -349,6 +349,41 @@ public enum TaskLists {
         }
     }
 
+    /// The morning digest's words, from the tasks it is about; nil when there
+    /// is none, so no digest is sent. The title says the most pressing
+    /// group: what is due today, else what is overdue (and what slipped),
+    /// else what slipped; never "Nothing due today" on an alert that came.
+    /// The body names up to five due today, then, while fewer than five
+    /// are, up to three overdue, and counts what it did not name.
+    public static func digest(due: [VaultTask], overdue: [VaultTask], slipped: [VaultTask]) -> (title: String, body: String)? {
+        guard !due.isEmpty || !overdue.isEmpty || !slipped.isEmpty else { return nil }
+        func names(_ tasks: [VaultTask], _ count: Int, _ mark: String = "") -> [String] {
+            tasks.prefix(count).map { "• " + TaskText.plain($0.task.text) + mark }
+        }
+        let title: String
+        if !due.isEmpty {
+            title = "\(due.count) due today"
+        } else if !overdue.isEmpty {
+            title = "\(overdue.count) overdue" + (slipped.isEmpty ? "" : ", \(slipped.count) slipped")
+        } else {
+            title = "\(slipped.count) slipped"
+        }
+        var lines = names(due, 5)
+        if due.count > 5 { lines.append("and \(due.count - 5) more due today") }
+        let overdueNamed = due.count < 5 ? min(overdue.count, 3) : 0
+        lines += names(overdue, overdueNamed, " (overdue)")
+        if due.isEmpty && overdue.isEmpty { lines += names(slipped, 3) }
+        // What the title and the names have not said.
+        var counts: [String] = []
+        if overdue.count > overdueNamed { counts.append(overdueNamed == 0 ? "\(overdue.count) overdue" : "\(overdue.count - overdueNamed) more overdue") }
+        let slippedNamed = due.isEmpty && overdue.isEmpty ? min(slipped.count, 3) : 0
+        if slipped.count > slippedNamed, !due.isEmpty || slippedNamed > 0 {
+            counts.append(slippedNamed == 0 ? "\(slipped.count) slipped" : "\(slipped.count - slippedNamed) more slipped")
+        }
+        if !counts.isEmpty { lines.append(counts.joined(separator: " · ")) }
+        return (title, lines.joined(separator: "\n"))
+    }
+
     /// The text of a `tasks.folders` value as the folders it names.
     public static func folders(_ values: [String]) -> [String] {
         values.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }.filter { !$0.isEmpty }
