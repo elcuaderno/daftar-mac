@@ -852,7 +852,7 @@ const folds = {
         sections += 1;
         continue;
       }
-      const text = shownText(el).replace(/\s+/g, " ").trim();
+      const text = shownText(el, { marks: false }).replace(/\s+/g, " ").trim();
       if (!text) continue;
       words += text.split(" ").length;
       if (!first) first = text;
@@ -1663,14 +1663,20 @@ function hidden(node) {
 }
 
 /** [el]'s text as a reader sees it: what find leaves out (TeX source, a code block's header) is not in it. */
-function shownText(el) {
+function shownText(el, { marks = true } = {}) {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let text = "";
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!hidden(node)) text += node.data;
+    if (hidden(node)) continue;
+    // A task's dates, priority and count are drawn as chips with no space between them: words for the eye, not for a hint.
+    if (!marks && node.parentElement?.closest(TASK_MARKS)) continue;
+    text += node.data;
   }
   return text;
 }
+
+/** What a task line draws beside its words. */
+const TASK_MARKS = ".query-date, .task-priority, .task-progress, .task-reason-mark";
 
 /** Opens what hides the match [range]: the closed callouts it is in, then the folded sections over it. */
 function showFound(range) {

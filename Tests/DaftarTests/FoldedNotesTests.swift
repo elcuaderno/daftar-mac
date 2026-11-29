@@ -61,6 +61,10 @@ import WebKit
 
         $$e^{i\\pi} + 1 = 0$$
 
+        ## Rent
+
+        - [ ] Pay the parking 🔁 every month 📅 2026-01-05 ⏳ 2026-01-03
+
         """
 
     func page(_ path: String = "Trip.md") async throws -> (WKWebView, NSWindow) {
@@ -129,7 +133,8 @@ import WebKit
         _ = try await run(web, "document.querySelector('#note > h1[data-heading] > .fold-toggle').click(); 1")
         try await Task.sleep(for: .milliseconds(300))
         let hints = try await run(web, "[...document.querySelectorAll('#note > h2:not(.folded-away) > .fold-hint')].map(h => h.textContent).join('|')")
-        #expect(hints == "print(1)|eiπ+1=0")
+        // A task's chips are left out: no "every month3 days ago" glued to its words.
+        #expect(hints == "print(1)|eiπ+1=0|Pay the parking")
     }
 
     @Test func aNoteThePersonOpenedWholeStaysOpen() async throws {
