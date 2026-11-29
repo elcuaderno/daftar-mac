@@ -53,8 +53,13 @@ struct TaskEditSheet: View {
     /// The line the task is on now: Load Again finds it again when a line
     /// above it came or went. Nil until it is read.
     @ViewState private var line: Int?
-    /// The date fields with words typed in them: Return there sets the date and does not save.
-    @ViewState private var typing: Set<String> = []
+    /// The words typed in each date field, by its title, not yet taken as its
+    /// date: Return there sets the date and does not save, and a save takes them first.
+    @ViewState private var typing: [String: String] = [:]
+    /// The field each date row sets, by its title.
+    private static let dateFields: [String: WritableKeyPath<TaskFields, String?>] = [
+        "Due": \.due, "Scheduled": \.scheduled, "Done": \.done, "Cancelled": \.cancelled, "Start": \.start, "Created": \.created,
+    ]
 
     /// Each status's look by its type; a status of the vault's own is drawn
     /// as the default of its type, with its name. The board's cards draw their boxes by it.
@@ -292,7 +297,7 @@ struct TaskEditSheet: View {
     /// A date row of the form; Return in its words sets the date and does not save.
     private func date(_ title: String, _ symbol: String, _ color: Color, _ value: Binding<String?>, presets: Bool = true) -> some View {
         DateField(title: title, symbol: symbol, color: color, value: value, presets: presets) { words in
-            if words { typing.insert(title) } else { typing.remove(title) }
+            typing[title] = words.isEmpty ? nil : words
         }
     }
 
@@ -409,6 +414,21 @@ struct TaskEditSheet: View {
     }
 
     private func save() {
+        // Words still in a date field (⌘Return saves from it) are its date, or the save waits.
+        if !typing.isEmpty {
+            var taken = fields
+            for (title, words) in typing.sorted(by: { $0.key < $1.key }) {
+                guard let field = Self.dateFields[title] else { continue }
+                guard let day = DayPhrase.parse(words, today: .today()) else {
+                    error = "\"\(words)\" in \(title) is not a day. Nothing was written."
+                    refused = false
+                    return
+                }
+                taken[keyPath: field] = day.description
+            }
+            fields = taken
+            typing = [:]
+        }
         guard let before, canSave else { return }
         if new != nil {
             // A heading that went from the note while the form was open: the end of the note.
@@ -442,8 +462,8 @@ struct DateField: View {
     /// Offers Today, Tomorrow, Monday and a week on while unset, and can be cleared once set.
     /// A done or cancelled date can only be corrected: a closed task keeps the day it closed.
     var presets = true
-    /// Words are typed in the field, or are not any more.
-    var onTyping: (Bool) -> Void = { _ in }
+    /// The words typed in the field, not yet taken as its date; empty when there are none.
+    var onTyping: (String) -> Void = { _ in }
     @ViewState private var words = ""
 
     var body: some View {
@@ -500,9 +520,9 @@ struct DateField: View {
             }
         }
         // On the row, not the field: a chip or the picker sets the date and the field goes with the words still in it.
-        .onChange(of: words.isEmpty) { onTyping(!words.isEmpty) }
+        .onChange(of: words) { onTyping(words) }
         .onChange(of: value) { if value != nil { words = "" } }
-        .onDisappear { if !words.isEmpty { onTyping(false) } }
+        .onDisappear { if !words.isEmpty { onTyping("") } }
     }
 
     /// The day typed, when it names one.

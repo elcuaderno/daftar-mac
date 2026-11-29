@@ -775,6 +775,32 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(!found.contains { $0.name == "Due Tomorrow" })
     }
 
+    /// ⌘Return saves from a date field with words still in it: the words are its date, never dropped.
+    @Test func commandReturnTakesTheWordsTypedInADateField() async throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil, text: "Words in a date")).environment(store))
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        let due = try #require(fields(hosting).first { $0.placeholderString == "tomorrow, fri, +3d…" })
+        window.makeFirstResponder(due)
+        let editor = try #require(due.currentEditor() as? NSTextView)
+        editor.insertText("fri", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(300))
+        let chord = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+                                                  context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        #expect(window.performKeyEquivalent(with: chord))
+        try await Task.sleep(for: .milliseconds(800))
+        let friday = DayPhrase.next(4, after: .today())
+        let written = store.text(of: "Tasks/Home.md") ?? ""
+        #expect(written.contains("Words in a date") && written.contains("📅 \(friday)"), "\(written.suffix(200))")
+    }
+
     @Test func taskFormPicture() async throws {
         guard let tasksPicture else { return }
         // Due today and repeating, so More is open; done, with its day; and a new task.
