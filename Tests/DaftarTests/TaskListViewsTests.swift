@@ -320,6 +320,49 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")[moved.task.line].hasPrefix("- [\(symbol)] \(moved.task.text)"))
     }
 
+    /// The task form takes a day in words: "fri" typed in Due and Return set the next Friday.
+    @Test func theTaskFormTakesADayInWords() async throws {
+        _ = NSApplication.shared
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil)).environment(store))
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        let due = try #require(fields(hosting).first { $0.placeholderString == "tomorrow, fri, +3d…" })
+        #expect(placed(in: hosting).contains { $0.name == "Due Tomorrow" }, "the chips are offered while there is no date")
+        window.makeFirstResponder(due)
+        let editor = try #require(due.currentEditor() as? NSTextView)
+        editor.insertText("fri", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(300))
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try await Task.sleep(for: .milliseconds(300))
+        _ = hosting.accessibilityChildren()
+        try await Task.sleep(for: .milliseconds(800))
+        let friday = DayPhrase.next(4, after: .today())
+        let found = placed(in: hosting)
+        let date = try #require(found.first { $0.name == "Due date" })
+        #expect(date.value == "\(RelativeDay.label(friday, today: .today())), \(friday)", "\(date)")
+        #expect(found.contains { $0.name == "Clear Due" })
+        #expect(!found.contains { $0.name == "Due Tomorrow" })
+    }
+
+    @Test func taskFormPicture() async throws {
+        guard let tasksPicture else { return }
+        // Due today and repeating, so More is open; done, with its day; and a new task.
+        for (name, view, height) in [("open", AnyView(TaskEditSheet(task: TaskRef(path: "Tasks/Home.md", line: 10), onOpen: { _, _ in })), 560.0),
+                                     ("done", AnyView(TaskEditSheet(task: TaskRef(path: "Tasks/Home.md", line: 31), onOpen: { _, _ in })), 480),
+                                     ("new", AnyView(TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil))), 520)] {
+            for dark in [true, false] {
+                try await draw(view, size: CGSize(width: 680, height: height), to: "\(tasksPicture)-form-\(name)\(dark ? "" : "-light").png", dark: dark)
+            }
+        }
+    }
+
     /// The header's controls are all inside the window at any width: they fold into menus, and none is cut off.
     @Test func theHeaderFitsANarrowWindow() async throws {
         for width in [1200.0, 760, 480] {
@@ -372,6 +415,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     struct Placed {
         var name: String
         var frame: CGRect
+        var value = ""
     }
 
     /// [view] in a window off screen, and where each named element of it is.
@@ -390,6 +434,12 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         _ = hosting.accessibilityChildren()
         _ = window.accessibilityChildren()
         try await Task.sleep(for: .milliseconds(800))
+        return placed(in: hosting)
+    }
+
+    /// Each named element of [hosting]'s accessibility tree, and where it is.
+    private func placed(in hosting: NSView) -> [Placed] {
+        guard let window = hosting.window else { return [] }
         hosting.layoutSubtreeIfNeeded()
         let whole = window.convertToScreen(hosting.convert(hosting.bounds, to: nil))
         var out: [Placed] = []
@@ -411,7 +461,8 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
             let frame = element.responds(to: NSSelectorFromString("accessibilityFrame")) ? (element.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue : nil
             if !name.isEmpty, let frame, frame.width > 0 {
                 // The screen counts from the bottom; a view is read from the top.
-                out.append(Placed(name: name, frame: CGRect(x: frame.minX - whole.minX, y: whole.maxY - frame.maxY, width: frame.width, height: frame.height)))
+                out.append(Placed(name: name, frame: CGRect(x: frame.minX - whole.minX, y: whole.maxY - frame.maxY, width: frame.width, height: frame.height),
+                    value: text(get("accessibilityValue", .value))))
             }
             guard text(get("accessibilityRole", .role)) != NSAccessibility.Role.scrollBar.rawValue else { return }
             for child in get("accessibilityChildren", .children) as? [Any] ?? [] { walk(child, depth: depth + 1) }

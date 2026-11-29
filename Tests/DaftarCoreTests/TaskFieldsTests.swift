@@ -71,6 +71,20 @@ import Testing
         #expect(throws: VaultEdits.Failure.taskMoved) { try VaultEdits.editTask(in: text, line: 2, before: before, fields: after) }
     }
 
+    /// The task form corrects a done or a cancelled date: the date changes where it is, and nothing else does.
+    @Test func aClosedDateIsCorrectedInPlace() throws {
+        let done = "- [x] Ship ⏫ 📅 2026-10-30 ✅ 2026-11-02 ^ship"
+        let before = try #require(TaskLine.fields(done))
+        var after = before
+        after.done = "2026-11-01"
+        #expect(try VaultEdits.editTask(in: done + "\n", line: 0, before: before, fields: after) == "- [x] Ship ⏫ 📅 2026-10-30 ✅ 2026-11-01 ^ship\n")
+        let cancelled = "- [-] Drop [reason:: no time] ❌ 2026-11-02"
+        let was = try #require(TaskLine.fields(cancelled))
+        var now = was
+        now.cancelled = "2026-10-31"
+        #expect(try VaultEdits.editTask(in: cancelled, line: 0, before: was, fields: now) == "- [-] Drop [reason:: no time] ❌ 2026-10-31")
+    }
+
     @Test func aPriorityTakesNoValueAndADateOnlyADate() throws {
         let urgent = "- [ ] 🔺 urgent thing"
         let fields = try #require(TaskLine.fields(urgent))

@@ -232,7 +232,8 @@ import WebKit
         let found = try await elements(TaskEditSheet(task: TaskRef(path: "Work/Plan.md", line: 3)))
         expectNamedButtons(found)
         #expect(found.contains { $0.name == "Task" })
-        #expect(found.contains { $0.name == "Repeat Rules" })
+        // Start, Created and Repeat are folded under More while they are empty.
+        #expect(found.contains { $0.name == "More Fields" })
         #expect(found.contains { $0.name == "Due date" })
     }
 

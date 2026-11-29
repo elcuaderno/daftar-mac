@@ -72,7 +72,7 @@ struct ContentView: View {
         .sheet(item: $model.headingRename) { HeadingRenameSheet(target: $0) }
         .translationPresentation(isPresented: Binding { model.translation != nil } set: { if !$0 { model.translation = nil } }, text: model.translation ?? "")
         .sheet(item: $model.taskEdit) { task in
-            TaskEditSheet(task: task)
+            TaskEditSheet(task: task) { model.open($0, line: $1, store: store) }
         }
         .sheet(item: $model.taskCancel) { CancelTaskSheet(request: $0) }
         .sheet(item: $model.taskNew) { TaskEditSheet(new: $0) }

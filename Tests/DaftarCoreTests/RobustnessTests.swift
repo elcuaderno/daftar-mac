@@ -163,6 +163,8 @@ import Testing
             _ = Recurrence(text)
             _ = Recurrence("every " + text)
             _ = BaseSpan.parse(text)
+            // A typed day is a real day, or none.
+            if let day = DayPhrase.parse(text, today: Day(year: 2026, month: 11, day: 25)) { #expect(Day(day.description) == day) }
         }
         for text in ["0000-01-01", "9999-12-31", "2026-02-29", "2024-02-29", "2026-13-01", "-001-01-01"] {
             if let day = Day(text) {
