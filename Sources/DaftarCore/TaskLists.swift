@@ -175,6 +175,102 @@ public enum TaskLists {
         return sections
     }
 
+    /// The rows of the Today page a key can stand on, in the page's order:
+    /// each project's heading where a card has headings, then the rows it
+    /// shows. What is folded has no place in it, so a key never lands on
+    /// a row that is not drawn.
+    public struct Cursor: Sendable, Equatable {
+        public struct Place: Sendable, Equatable, Identifiable {
+            /// The card and the row or heading in it: a task under way is in two cards, at two places.
+            public var id: String
+            public var card: String
+            /// The fold id of the project it is in (`TodayFolds.id(card:section:)`).
+            public var section: String
+            /// Nil for a project's heading.
+            public var task: VaultTask?
+            /// Whether its card has headings, so its project can be folded.
+            public var folds: Bool
+        }
+
+        public var places: [Place] = []
+
+        public init(_ places: [Place] = []) { self.places = places }
+
+        /// One card of the page: its title, its tasks cut into projects, and whether it may start folded.
+        public struct Card: Sendable {
+            public var title: String
+            public var sections: [Section]
+            public var folds: Bool
+
+            public init(title: String, sections: [Section], folds: Bool = true) {
+                self.title = title
+                self.sections = sections
+                self.folds = folds
+            }
+        }
+
+        public static func id(card: String, task: String) -> String { card + "\u{2}" + task }
+
+        /// The places of [cards] with [folds] as the page draws them.
+        public init(cards: [Card], folds: TodayFolds) {
+            for card in cards {
+                let count = card.sections.reduce(0) { $0 + $1.count }
+                let headed = TodayFolds.isHeaded(count: count, sections: card.sections.count)
+                for section in card.sections {
+                    let fold = TodayFolds.id(card: card.title, section: section.id)
+                    if headed { places.append(Place(id: fold, card: card.title, section: fold, task: nil, folds: true)) }
+                    guard folds.isOpen(card: card.title, section: section.id, count: count, sections: card.sections.count, folds: card.folds) else { continue }
+                    for row in section.rows {
+                        places.append(Place(id: Self.id(card: card.title, task: row.id), card: card.title, section: fold, task: row.task, folds: headed))
+                        guard folds.showsSubTasks(card: card.title, row: row.id, children: row.children.count) else { continue }
+                        for child in row.children {
+                            places.append(Place(id: Self.id(card: card.title, task: child.id), card: card.title, section: fold, task: child, folds: headed))
+                        }
+                    }
+                }
+            }
+        }
+
+        public func place(_ id: String?) -> Place? { id.flatMap { id in places.first { $0.id == id } } }
+
+        /// The place [by] steps from [id], stopping at the ends. With no
+        /// place yet, or one that is gone, a step down is the first place
+        /// and a step up the last. Nil only when the page has no row.
+        public func moved(from id: String?, by steps: Int) -> String? {
+            guard !places.isEmpty else { return nil }
+            guard let id, let at = places.firstIndex(where: { $0.id == id }) else {
+                return steps < 0 ? places.last?.id : places.first?.id
+            }
+            return places[min(max(at + steps, 0), places.count - 1)].id
+        }
+
+        /// The place that takes the selection when [id] leaves the page (a
+        /// task ticked, or moved to another day): the next one, else the one
+        /// before. The same task in another card leaves with it, so it is never the answer.
+        public func after(removing id: String) -> String? {
+            guard let at = places.firstIndex(where: { $0.id == id }) else { return nil }
+            let gone = places[at].task?.id
+            func stays(_ place: Place) -> Bool { place.id != id && (gone == nil || place.task?.id != gone) }
+            return places[(at + 1)...].first(where: stays)?.id ?? places[..<at].last(where: stays)?.id
+        }
+
+        /// [id] when it is still a place, else the place that now stands
+        /// where it stood ([at], the index it had): a row that left by
+        /// another hand gives the selection to the row that moved up.
+        public func resolved(_ id: String?, at: Int) -> String? {
+            guard let id else { return nil }
+            if places.contains(where: { $0.id == id }) { return id }
+            return places.isEmpty ? nil : places[min(max(at, 0), places.count - 1)].id
+        }
+
+        public func index(of id: String?) -> Int? { id.flatMap { id in places.firstIndex { $0.id == id } } }
+
+        /// Whether the project of [place] shows its rows: a row is a place only while it does.
+        public func isOpen(_ place: Place) -> Bool {
+            places.contains { $0.section == place.section && $0.task != nil }
+        }
+    }
+
     /// The text of a `tasks.folders` value as the folders it names.
     public static func folders(_ values: [String]) -> [String] {
         values.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }.filter { !$0.isEmpty }

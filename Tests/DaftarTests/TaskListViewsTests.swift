@@ -147,6 +147,68 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(again.todayFolds.folds.flipped == kept.flipped && again.todayFolds.folds.whole.isEmpty)
     }
 
+    @Test func theKeysGoThroughThePageAndSpaceTicksTheSelectedRow() throws {
+        let model = WindowModel()
+        let keys = TodayKeys(model: model, store: store)
+        // The page's order: Overdue, Due today, In progress, then Slipped's three folded projects.
+        let places = keys.cursor.places
+        #expect(places.prefix(6).map { $0.task?.task.text ?? "-" } == [
+            "Renew the passport", "Book the train", String(places[2].task?.task.text ?? ""), "Paint the frame", "Review the wiring diagram", "-",
+        ])
+        // Escape, Space and Return with no row are the window's keys.
+        #expect(!keys.perform(.clear) && !keys.perform(.tick) && !keys.perform(.open))
+        #expect(keys.perform(.move(1)) && model.todaySelected == places[0].id)
+        #expect(keys.perform(.move(1)) && keys.perform(.move(1)) && keys.perform(.move(-1)))
+        #expect(model.todaySelected == places[1].id)
+        // Space ticks it in the file, and the row that moves up has the selection.
+        #expect(keys.perform(.tick))
+        // (It repeats, so the file has its next one too.)
+        #expect(try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8).contains("- [x] Book the train"))
+        #expect(model.todaySelected == places[2].id)
+        // E is the form of the selected task; T moves the late one to today and leaves the selection on the page.
+        #expect(keys.perform(.edit) && model.taskEdit?.line == places[2].task?.task.line)
+        model.todaySelected = TaskLists.Cursor.id(card: "Overdue", task: places[0].task!.id)
+        #expect(keys.perform(.today))
+        #expect(try line("Renew the passport") == "- [ ] Renew the passport 🔺 📅 \(Day.today())")
+        #expect(model.todaySelected != nil && keys.cursor.place(model.todaySelected) != nil)
+        // P is Postpone by a day, from the day the task has.
+        model.todaySelected = keys.cursor.places.first { $0.task?.task.text == "Paint the frame" }?.id
+        #expect(keys.perform(.postpone))
+        #expect(try line("Paint the frame") == "- [/] Paint the frame ⏳ \(Day.today().adding(days: 1))")
+        // Return opens the note at the task.
+        model.todaySelected = keys.cursor.places.first { $0.task?.task.text == "Wait for the glass" }?.id
+        #expect(keys.perform(.open) && model.path == "Tasks/Home.md")
+        #expect(keys.perform(.clear) && model.todaySelected == nil)
+    }
+
+    @Test func theArrowsOpenAndFoldAProjectFromTheKeys() throws {
+        let model = WindowModel()
+        let keys = TodayKeys(model: model, store: store)
+        let heading = try #require(keys.cursor.places.first { $0.task == nil && $0.card == "Slipped" })
+        let before = keys.cursor.places.count
+        model.todaySelected = heading.id
+        // Left on a folded project does nothing; Right opens it, and its rows are places.
+        #expect(keys.perform(.fold) && keys.cursor.places.count == before)
+        #expect(keys.perform(.unfold) && keys.cursor.places.count > before)
+        // Left on one of its rows folds it and the heading has the selection.
+        #expect(keys.perform(.move(1)) && keys.cursor.place(model.todaySelected)?.task != nil)
+        #expect(keys.perform(.fold) && model.todaySelected == heading.id && keys.cursor.places.count == before)
+        // Space on a heading opens it too.
+        #expect(keys.perform(.tick) && keys.cursor.places.count > before)
+        // A row of a card with no headings has nothing to fold: the key is the window's.
+        model.todaySelected = keys.cursor.places[0].id
+        #expect(!keys.perform(.fold) && !keys.perform(.unfold))
+    }
+
+    @Test func aKeyWithAModifierIsNotThePages() {
+        #expect(TodayKeys.action(key: "j") == .move(1) && TodayKeys.action(key: .upArrow) == .move(-1))
+        #expect(TodayKeys.action(key: .space) == .tick && TodayKeys.action(key: .return) == .open)
+        #expect(TodayKeys.action(key: "e") == .edit && TodayKeys.action(key: "t") == .today && TodayKeys.action(key: "p") == .postpone)
+        #expect(TodayKeys.action(key: .leftArrow) == .fold && TodayKeys.action(key: "l") == .unfold && TodayKeys.action(key: .escape) == .clear)
+        #expect(TodayKeys.action(key: "t", modifiers: .command) == nil && TodayKeys.action(key: "e", modifiers: .option) == nil)
+        #expect(TodayKeys.action(key: "x") == nil)
+    }
+
     @Test func picture() async throws {
         guard let tasksPicture else { return }
         let overdue = store.taskGroups().overdue
@@ -157,6 +219,13 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
             ).padding(32).frame(maxHeight: .infinity, alignment: .top),
             size: CGSize(width: 824, height: 180), to: "\(tasksPicture)-actions.png")
         try await draw(page, size: CGSize(width: 824, height: 2600), to: "\(tasksPicture)-today.png")
+        // A row and a folded project's heading as the keys' selection draws them.
+        let model = WindowModel()
+        model.todaySelected = TodayKeys(model: model, store: store).cursor.places[1].id
+        let selected = TodayPage(model: model).padding(32).frame(maxWidth: 760, maxHeight: .infinity, alignment: .topLeading)
+        try await draw(selected, size: CGSize(width: 824, height: 1100), to: "\(tasksPicture)-selected.png")
+        model.todaySelected = TodayKeys(model: model, store: store).cursor.places.first { $0.task == nil }?.id
+        try await draw(selected, size: CGSize(width: 824, height: 2300), to: "\(tasksPicture)-heading.png")
         let empty = try Self.emptyVault()
         try await draw(page, size: CGSize(width: 824, height: 500), to: "\(tasksPicture)-empty.png", store: empty)
     }

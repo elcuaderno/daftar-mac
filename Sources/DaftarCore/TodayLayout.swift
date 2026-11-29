@@ -15,6 +15,9 @@ public enum TodayLayout {
         case jobs, review, holidays
     }
 
+    /// The sections that are lists of tasks: the ones the page's keys go through.
+    public static let taskSections: Set<Section> = [.overdue, .today, .inProgress, .slipped, .waiting, .upcoming]
+
     /// The numbers the page is laid out from.
     public struct Counts: Sendable, Equatable {
         /// Whether the day has a timeline: a week note for it, or a task with a time.

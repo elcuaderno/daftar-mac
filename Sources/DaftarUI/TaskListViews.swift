@@ -18,6 +18,8 @@ struct TaskRow: View {
     var actions: Actions?
     /// The buttons shown without the pointer on the row: a picture's way to see them.
     var showsActions = false
+    /// The row the page's keys act on.
+    var selected = false
     var open: () -> Void
     @Environment(VaultStore.self) private var store
     @ViewState private var hovered = false
@@ -98,7 +100,9 @@ struct TaskRow: View {
             }
         }
         .padding(.horizontal, Self.wash).padding(.vertical, 3)
-        .background(color.opacity(hovered ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(color.opacity(selected ? 0.2 : hovered ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color.opacity(selected ? 0.55 : 0)))
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .overlay(alignment: .topTrailing) {
             if let actions, hovered || showsActions { buttons(actions) }
         }
@@ -325,7 +329,10 @@ struct TaskListCard: View {
     }
 
     private func heading(_ section: TaskLists.Section, open: Bool) -> some View {
-        Button { flip(TodayFolds.id(card: title, section: section.id)) } label: {
+        let fold = TodayFolds.id(card: title, section: section.id)
+        // The heading the page's keys stand on.
+        let chosen = model.todaySelected == fold
+        return Button { flip(fold) } label: {
             HStack(spacing: 6) {
                 Image(systemName: open ? "chevron.down" : "chevron.right")
                     .font(.caption2.weight(.bold)).foregroundStyle(.secondary).frame(width: 12)
@@ -341,6 +348,12 @@ struct TaskListCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.horizontal, TaskRow.wash).padding(.vertical, 3)
+        .background(color.opacity(chosen ? 0.2 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color.opacity(chosen ? 0.55 : 0)))
+        .padding(.horizontal, -TaskRow.wash).padding(.vertical, -3)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .id(fold)
         .help(section.path)
         .accessibilityLabel("\(Vault.title(of: section.path)), \(section.project), \(Spoken.count(section.count, "task"))")
         .accessibilityValue(open ? "open" : "folded")
@@ -371,12 +384,16 @@ struct TaskListCard: View {
     }
 
     private func one(_ task: VaultTask, row: TaskLists.Row?, showsPlace: Bool) -> some View {
-        TaskRow(
+        let place = TaskLists.Cursor.id(card: title, task: task.id)
+        return TaskRow(
             task: task, color: color, row: row, showsPlace: showsPlace, openNote: { model.openLinked($0, from: task.path, store: store) },
-            actions: TaskRow.Actions(task, model: model, store: store), showsActions: shownActions == task.id
+            actions: TaskRow.Actions(task, model: model, store: store), showsActions: shownActions == task.id,
+            selected: model.todaySelected == place
         ) {
             model.open(task.path, line: task.task.line, store: store)
         }
+        // What the keys' selection is brought into view by.
+        .id(place)
         .contextMenu { TaskRowMenu(task: task, model: model) }
     }
 }

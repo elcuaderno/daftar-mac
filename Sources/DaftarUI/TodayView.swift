@@ -11,6 +11,8 @@ struct TodayView: View {
     /// Where the page was when it was left: this view goes each time a
     /// note is opened from it, and Back comes to the same row.
     @ViewState private var position: ScrollPosition
+    @FocusState private var keyed: Bool
+    @Environment(VaultStore.self) private var store
 
     init(model: WindowModel) {
         self.model = model
@@ -31,6 +33,42 @@ struct TodayView: View {
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
                 model.todayScroll = max(0, y)
             }
+            // The page has the keys while it is shown (`TodayKeys`): a row is selected and acted on with no pointer.
+            .focusable()
+            .focusEffectDisabled()
+            .focused($keyed)
+            .onKeyPress(phases: [.down, .repeat]) { press in
+                guard let action = TodayKeys.action(key: press.key, modifiers: press.modifiers) else { return .ignored }
+                return TodayKeys(model: model, store: store).perform(action) ? .handled : .ignored
+            }
+            .onChange(of: model.todaySelected) { _, selected in
+                // No anchor: the page moves only as far as the row needs.
+                if let selected { withMotion(.snappy) { proxy.scrollTo(selected) } }
+            }
+            .onAppear(perform: takeKeys)
+            .onChange(of: model.isShown) { takeKeys() }
+            // A note took the page's place: its page has the keys, which this one let go of only now.
+            .onDisappear {
+                let model = model
+                Task { @MainActor in
+                    for wait in [0, 50, 100, 200] {
+                        try? await Task.sleep(for: .milliseconds(wait))
+                        model.claimKeys(model.focused)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The keys, when the page is on screen and no sheet is over it: in a
+    /// new tab, back in a tab left on it, and after a note (`HomeView.takeKeys`).
+    private func takeKeys() {
+        guard model.isShown else { return }
+        // After SwiftUI has put the page in the window.
+        DispatchQueue.main.async {
+            guard model.isShown, model.showsToday else { return }
+            if let window = NSApp.keyWindow, window.attachedSheet != nil { return }
+            keyed = true
         }
     }
 }
@@ -100,6 +138,12 @@ struct TodayPage: View {
                 part(section, facts, meetingsListed: sections.contains(.meetings))
                     .id(section)
             }
+            if sections.contains(where: TodayLayout.taskSections.contains) {
+                Text(TodayKeys.legend)
+                    .font(.caption).faint()
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .accessibilityLabel("Keys: arrows move, Space completes, Return opens the note, E edits, T moves to today, P postpones a day, left and right fold")
+            }
         }
     }
 
@@ -119,9 +163,9 @@ struct TodayPage: View {
                 Text(TodayLayout.next(groups, today: facts.today)).foregroundStyle(.secondary)
             }
         case .overdue:
-            TaskListCard(title: TodayCards.overdue.title, symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: false)
+            TaskListCard(title: TodayCards.overdue.title, symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: TodayCards.overdue.folds)
         case .today:
-            TaskListCard(title: TodayCards.today.title, symbol: "sun.max.fill", tasks: groups.today, color: Palette.accent, model: model, folds: false)
+            TaskListCard(title: TodayCards.today.title, symbol: "sun.max.fill", tasks: groups.today, color: Palette.accent, model: model, folds: TodayCards.today.folds)
         case .inProgress:
             TaskListCard(title: TodayCards.inProgress.title, symbol: "circle.lefthalf.filled", tasks: groups.inProgress, color: Palette.purple, model: model)
         case .meetings:

@@ -164,4 +164,77 @@ import Testing
         #expect(TaskText.plain("==🔴never== do **this**") == "never do this")
         #expect(TaskText.links("[[A]] then [[A]] and [[B|b]]").map(\.target) == ["A", "B"])
     }
+
+    /// Two projects of [each] tasks in one note, as a card's sections.
+    private func projects(_ each: Int, children: Int = 0) -> [TaskLists.Section] {
+        var text = ""
+        for project in ["Kit", "Trip"] {
+            text += "## \(project)\n"
+            for index in 0..<each { text += "- [ ] \(project) \(index) ⏳ 2026-11-01\n" }
+            for index in 0..<children { text += "    - [ ] \(project) sub \(index) ⏳ 2026-11-01\n" }
+        }
+        let parsed = NoteParser.parse(text).tasks
+        return TaskLists.sections(parsed.map { VaultTask(path: "Tasks/Work.md", task: $0) }) { _ in parsed }
+    }
+
+    @Test func theCursorGoesThroughTheCardsInOrderAndStopsAtTheEnds() {
+        let overdue = TaskLists.Cursor.Card(title: "Overdue", sections: projects(1), folds: false)
+        let slipped = TaskLists.Cursor.Card(title: "Slipped", sections: projects(2))
+        let cursor = TaskLists.Cursor(cards: [overdue, slipped], folds: TodayFolds())
+        // Short cards have no headings: the places are the rows, a task once for each card it is in.
+        #expect(cursor.places.map { $0.card + " " + ($0.task?.task.text ?? "-") } == [
+            "Overdue Kit 0", "Overdue Trip 0", "Slipped Kit 0", "Slipped Kit 1", "Slipped Trip 0", "Slipped Trip 1",
+        ])
+        #expect(Set(cursor.places.map(\.id)).count == 6 && cursor.places.allSatisfy { !$0.folds })
+        let first = cursor.moved(from: nil, by: 1), last = cursor.moved(from: nil, by: -1)
+        #expect(first == cursor.places[0].id && last == cursor.places[5].id)
+        #expect(cursor.moved(from: first, by: -1) == first && cursor.moved(from: last, by: 1) == last)
+        // From the end of one card to the start of the next.
+        #expect(cursor.moved(from: cursor.places[1].id, by: 1) == cursor.places[2].id)
+        // A place that is gone is no place.
+        #expect(cursor.moved(from: "gone", by: 1) == first)
+        #expect(cursor.place(first)?.task?.task.text == "Kit 0" && cursor.place(nil) == nil)
+    }
+
+    @Test func theCursorSkipsWhatIsFoldedAndStandsOnAHeading() {
+        // Eleven tasks a project: over twenty, so the projects start folded and only their headings are places.
+        let card = TaskLists.Cursor.Card(title: "Slipped", sections: projects(11))
+        var folds = TodayFolds()
+        var cursor = TaskLists.Cursor(cards: [card], folds: folds)
+        #expect(cursor.places.count == 2 && cursor.places.allSatisfy { $0.task == nil && $0.folds })
+        #expect(cursor.places[0].id == TodayFolds.id(card: "Slipped", section: card.sections[0].id))
+        // Opened, its rows come between the two headings.
+        folds.flip(cursor.places[0].id)
+        cursor = TaskLists.Cursor(cards: [card], folds: folds)
+        #expect(cursor.places.count == 13 && cursor.places[12].task == nil)
+        #expect(cursor.places[1].section == cursor.places[0].id && cursor.places[1].folds)
+        // Four sub-tasks are one line until asked for; three are places under their parent.
+        let many = TaskLists.Cursor(cards: [.init(title: "Slipped", sections: projects(1, children: 4))], folds: TodayFolds())
+        #expect(many.places.map { $0.task?.task.text } == [nil, "Kit 0", nil, "Trip 0"])
+        let few = TaskLists.Cursor(cards: [.init(title: "Slipped", sections: projects(1, children: 3))], folds: TodayFolds())
+        #expect(few.places.map { $0.task?.task.text } == [nil, "Kit 0", "Kit sub 0", "Kit sub 1", "Kit sub 2", nil, "Trip 0", "Trip sub 0", "Trip sub 1", "Trip sub 2"])
+    }
+
+    @Test func theSelectionGoesToTheNextRowWhenItsOwnLeaves() {
+        let cursor = TaskLists.Cursor(cards: [.init(title: "Overdue", sections: projects(1), folds: false)], folds: TodayFolds())
+        let ids = cursor.places.map(\.id)
+        #expect(cursor.after(removing: ids[0]) == ids[1])
+        // The last one gives it to the one before.
+        #expect(cursor.after(removing: ids[1]) == ids[0])
+        #expect(cursor.after(removing: "gone") == nil)
+        let one = TaskLists.Cursor([cursor.places[0]])
+        #expect(one.after(removing: ids[0]) == nil)
+        // A task under way is in two cards: ticked in one, it leaves both, and the selection goes past it.
+        let twice = TaskLists.Cursor(
+            cards: [.init(title: "Due today", sections: projects(1), folds: false), .init(title: "In progress", sections: projects(1))], folds: TodayFolds())
+        #expect(twice.after(removing: twice.places[1].id) == twice.places[2].id)
+        #expect(twice.after(removing: twice.places[0].id) == twice.places[1].id)
+        #expect(twice.after(removing: twice.places[3].id) == twice.places[2].id)
+        // A row that left by another hand: the row now at its place has the selection.
+        #expect(cursor.resolved(ids[1], at: 1) == ids[1] && cursor.resolved("gone", at: 1) == ids[1])
+        #expect(cursor.resolved("gone", at: 9) == ids[1] && cursor.resolved(nil, at: 0) == nil)
+        #expect(cursor.index(of: ids[1]) == 1 && cursor.isOpen(cursor.places[0]))
+        let none = TaskLists.Cursor()
+        #expect(none.moved(from: nil, by: 1) == nil && none.moved(from: "x", by: -1) == nil)
+    }
 }

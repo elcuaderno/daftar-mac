@@ -83,10 +83,12 @@ extension VaultStore {
 /// the kept folds too, and the group it lists.
 struct TodayCards: Sendable {
     var title: String
+    /// False for a group that is always shown whole: what is due.
+    var folds = true
     var tasks: @Sendable (TaskLists.Groups) -> [VaultTask]
 
-    static let overdue = TodayCards(title: "Overdue") { $0.overdue }
-    static let today = TodayCards(title: "Due today") { $0.today }
+    static let overdue = TodayCards(title: "Overdue", folds: false) { $0.overdue }
+    static let today = TodayCards(title: "Due today", folds: false) { $0.today }
     static let inProgress = TodayCards(title: "In progress") { $0.inProgress }
     static let slipped = TodayCards(title: "Slipped") { $0.slipped }
     static let waiting = TodayCards(title: "Waiting") { $0.waiting }
