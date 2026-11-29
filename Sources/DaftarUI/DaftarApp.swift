@@ -87,6 +87,11 @@ struct AppCommands: Commands {
             Button("Show Next Tab", systemImage: "arrow.right.square") { window?.tabs?.step(1) }
                 .keyboardShortcut(.tab, modifiers: .control)
                 .disabled((window?.tabs?.tabs.count ?? 1) < 2)
+            // The tab bar's context menu has it too; here a keyboard and VoiceOver reach it.
+            Button("Close Other Tabs", systemImage: "xmark.square") {
+                if let window { window.tabs?.closeOthers(than: window) }
+            }
+            .disabled((window?.tabs?.tabs.count ?? 1) < 2)
             Button("Move Tab to New Window", systemImage: "macwindow.badge.plus") {
                 if let window { window.tabs?.moveToNewWindow(window) { openWindow(id: "main") } }
             }

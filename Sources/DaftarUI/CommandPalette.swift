@@ -152,6 +152,11 @@ enum PaletteCommands {
         if model.canGoForward {
             out.append(PaletteCommand(id: "forward", title: "Go Forward", group: "Go", symbol: "chevron.right", color: Palette.muted, shortcut: "⌘]") { model.goForward() })
         }
+        if let tabs = model.tabs, tabs.tabs.count > 1 {
+            out.append(PaletteCommand(id: "close-other-tabs", title: "Close Other Tabs", group: "Window", symbol: "xmark.square", color: Palette.muted) {
+                tabs.closeOthers(than: model)
+            })
+        }
         if let tabs = model.tabs, tabs.canReopen {
             out.append(PaletteCommand(id: "reopen-tab", title: "Reopen Closed Tab", group: "File", symbol: "arrow.uturn.backward.square", color: Palette.muted, shortcut: "⇧⌘T") {
                 tabs.reopenClosed(store: store)

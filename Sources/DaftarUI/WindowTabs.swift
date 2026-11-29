@@ -567,8 +567,11 @@ private struct TabButton: View {
         .accessibilityLabel(spoken)
         .accessibilityValue(selected ? "Selected" : "")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(named: "Close Tab") { tabs.close(tab) }
-        .accessibilityAction(named: "Move Left") { move(by: -1) }
-        .accessibilityAction(named: "Move Right") { move(by: 1) }
+        .accessibilityActions {
+            Button("Close Tab") { tabs.close(tab) }
+            Button("Close Other Tabs") { tabs.closeOthers(than: tab) }
+            Button("Move Left") { move(by: -1) }
+            Button("Move Right") { move(by: 1) }
+        }
     }
 }
