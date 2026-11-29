@@ -588,12 +588,12 @@ import Testing
         view.setSelectedRange((view.string as NSString).range(of: "plain"))
         let bar = try #require(view.extras.formatBar)
         #expect(!bar.isHidden)
-        let buttons = try #require(bar.subviews.first as? NSStackView).arrangedSubviews.compactMap { $0 as? NSButton }
+        let buttons = bar.buttons
         #expect(buttons.count == FormatBar.items.count)
         // Each button names its key, as the Format menu has it, to the pointer and to VoiceOver.
         #expect(buttons.map(\.toolTip) == ["Bold (⌘B)", "Italic (⌘I)", "Highlight (⇧⌘H)", "Inline Code (⇧⌘C)", "Strikethrough (⇧⌘X)", "Link to Note (⌘K)"])
         #expect(buttons.map { $0.accessibilityLabel() } == buttons.map(\.toolTip))
-        buttons[0].performClick(nil)
+        #expect(buttons[0].accessibilityPerformPress())
         #expect(view.string.hasPrefix("Some **plain** words here."))
         // The word is still selected, inside its marks: the bar stays.
         #expect((view.string as NSString).substring(with: view.selectedRange()) == "plain" && !bar.isHidden)

@@ -153,6 +153,50 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         #expect(bar?.rows.contains { $0.group == "Task" } == false)
     }
 
+    // MARK: The format bar
+
+    @Test func theFormatBarsButtonsShowWhatTheSelectionIsAndPickAHighlightsColour() throws {
+        try open("Some **bold** and ==marked== words.\n")
+        window.makeFirstResponder(view)
+        view.setSelectedRange(text.range(of: "bold"))
+        let bar = try #require(view.extras.formatBar)
+        #expect(!bar.isHidden && bar.accessibilityRole() == .toolbar)
+        // Bold is pressed in for a word inside `**…**`; nothing else is.
+        #expect(bar.buttons.map(\.active) == [true, false, false, false, false, false])
+        // The press takes the marks off, as ⌘B does, and the button comes back out.
+        bar.press(0)
+        #expect(view.string == "Some bold and ==marked== words.\n" && bar.buttons[0].active == false)
+        view.setSelectedRange(text.range(of: "marked"))
+        #expect(bar.buttons.map(\.active) == [false, false, true, false, false, false])
+        // The highlighter's menu changes the colour and keeps the letters selected.
+        let menu = try #require(bar.buttons[2].menu)
+        #expect(menu.items.map(\.title) == FormatBar.colours.map(\.title))
+        bar.pickColour(menu.items[1])
+        #expect(view.string == "Some bold and ==🔴marked== words.\n" && text.substring(with: view.selectedRange()) == "marked")
+        // VoiceOver has the colours as actions of the button.
+        #expect(bar.buttons[2].accessibilityCustomActions()?.map(\.name).last == "Highlight Purple (Contested)")
+        // Each button names its key and never takes the focus; the bar stays a click target only.
+        for (button, item) in zip(bar.buttons, FormatBar.items) {
+            #expect(button.toolTip == item.help && button.accessibilityLabel() == item.help && !button.acceptsFirstResponder)
+            #expect(button.frame.size == FormatBarButton.size)
+        }
+        #expect(window.firstResponder === view)
+    }
+
+    @Test(.enabled(if: barsPicture != nil)) func formatBarPicture() throws {
+        for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            let bar = FormatBar()
+            let back = NSView(frame: NSRect(x: 0, y: 0, width: bar.frame.width + 40, height: bar.frame.height + 40))
+            back.appearance = NSAppearance(named: appearance)
+            back.addSubview(bar)
+            bar.setFrameOrigin(NSPoint(x: 20, y: 20))
+            bar.buttons[0].active = true
+            let bitmap = try #require(back.bitmapImageRepForCachingDisplay(in: back.bounds))
+            back.cacheDisplay(in: back.bounds, to: bitmap)
+            try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: "\(barsPicture ?? "")-format-\(name).png"))
+        }
+    }
+
     @Test func enterTabEscapeSpaceAndBackspace() throws {
         try open("Top\n\n")
         end()
