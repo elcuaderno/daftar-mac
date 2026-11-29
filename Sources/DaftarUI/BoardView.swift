@@ -131,7 +131,9 @@ struct BoardView: View {
         guard press.modifiers.isDisjoint(with: [.command, .control, .option]), let direction = Self.direction(of: press) else { return .ignored }
         if press.modifiers.contains(.shift) {
             guard let next = TaskBoard.neighbourDrop(of: column.id, direction, in: columns) else { return .ignored }
-            moving = task.id
+            // Only a move that writes now follows its card: one that asks the reason first may be
+            // given up, and the next change of the vault would take the keys from where they are.
+            if !BoardMoves.asksReason(task, next.drop, statuses: store.index.statuses) { moving = task.id }
             BoardMoves.move(task, to: next.drop, model: model, store: store)
             return .handled
         }
