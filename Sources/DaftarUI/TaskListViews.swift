@@ -22,6 +22,8 @@ struct TaskRow: View {
     var selected = false
     var open: () -> Void
     @Environment(VaultStore.self) private var store
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// The row's own flag, not `hoverHighlight`'s: the buttons at its end come with it.
     @ViewState private var hovered = false
 
     /// The quick actions of a row: the day it is for moved to today or to
@@ -100,7 +102,7 @@ struct TaskRow: View {
             }
         }
         .padding(.horizontal, Self.wash).padding(.vertical, 3)
-        .background(color.opacity(selected ? 0.2 : hovered ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(color.opacity(selected ? 0.2 : HoverStyle.opacity(hovering: hovered, contrast: contrast == .increased)), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color.opacity(selected ? 0.55 : 0)))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .overlay(alignment: .topTrailing) {

@@ -22,6 +22,7 @@ struct BoardCard: View {
     /// The pointer is over this card. The card's own, so that a pointer
     /// crossing the board draws two cards again and not the board.
     @ViewState private var hovered = false
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private static let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
 
@@ -70,7 +71,7 @@ struct BoardCard: View {
         .background(Color.primary.opacity(lit ? 0.05 : 0), in: Self.shape)
         .background(Palette.panel, in: Self.shape)
         // The card with the keys has a ring of its own shape, not the system's rectangle.
-        .overlay(Self.shape.strokeBorder(focused ? Palette.accent : Color.primary.opacity(lit ? 0.16 : 0.06), lineWidth: focused ? 2 : 1))
+        .overlay(Self.shape.strokeBorder(focused ? Palette.accent : Color.primary.opacity(HoverStyle.border(hovering: lit, contrast: contrast == .increased)), lineWidth: focused ? 2 : 1))
         .overlay(alignment: .topTrailing) {
             if lit { actions.padding(5).transition(.opacity) }
         }

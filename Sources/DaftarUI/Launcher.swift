@@ -81,6 +81,8 @@ struct LauncherView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @ViewState private var selected = 0
+    /// The arrows' last press: a row that scrolls under a resting pointer does not take the selection from them.
+    @ViewState private var hoverKeys = HoverKeys()
     /// Worked out once for each keystroke, not in `body`, which SwiftUI may
     /// evaluate many times for one change.
     @ViewState private var files: [SwitcherRow] = []
@@ -114,7 +116,10 @@ struct LauncherView: View {
                     label: asked.mode == .commands ? "Command Palette" : "Quick Open",
                     hint: hint(asked.mode, count: count),
                     requests: model.quickOpenRequests,
-                    onMove: { selected = Launcher.moved(selected, by: $0, count: count) },
+                    onMove: {
+                        hoverKeys.pressed()
+                        selected = Launcher.moved(selected, by: $0, count: count)
+                    },
                     onSubmit: { submit($0, commands: commands) },
                     onCancel: { model.closeLauncher() },
                     onFocus: { model.switcherFieldFocused = true },
@@ -124,8 +129,7 @@ struct LauncherView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             Divider()
             if count == 0 {
-                Text(emptyText(asked))
-                    .foregroundStyle(.secondary)
+                EmptyHint(emptyText(asked))
                     .multilineTextAlignment(.center)
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -151,6 +155,7 @@ struct LauncherView: View {
                                             selected = index
                                             submit(.here, commands: commands)
                                         }
+                                        .hoverSelects(index, in: $selected, keys: hoverKeys)
                                         .id(index)
                                 }
                             } else {
@@ -167,6 +172,7 @@ struct LauncherView: View {
                                             selected = index
                                             submit(.here, commands: commands)
                                         }
+                                        .hoverSelects(index, in: $selected, keys: hoverKeys)
                                         .id(index)
                                 }
                             }
