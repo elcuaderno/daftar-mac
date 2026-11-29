@@ -781,6 +781,53 @@ import Testing
         #expect(EditorCommands.onReturn(after: "plain") == nil)
     }
 
+    /// Return in a quote goes on with the quote, and a callout's first line
+    /// gets the line that is `>` alone before its body.
+    @Test func returnContinuesAQuoteAndACallout() {
+        #expect(EditorCommands.onReturn(after: "> said") == .insert("\n> "))
+        #expect(EditorCommands.onReturn(after: ">said") == .insert("\n> "))
+        #expect(EditorCommands.onReturn(after: "> گفت") == .insert("\n> "))
+        // A nested quote keeps its depth, written as the vault writes it, after the line's own indent.
+        #expect(EditorCommands.onReturn(after: "> > deeper") == .insert("\n> > "))
+        #expect(EditorCommands.onReturn(after: ">> deeper") == .insert("\n> > "))
+        #expect(EditorCommands.onReturn(after: "    > in an item") == .insert("\n    > "))
+        // A callout's first line, with a title or none, folded or not, nested or not.
+        #expect(EditorCommands.onReturn(after: "> [!note] A title") == .insert("\n>\n> "))
+        #expect(EditorCommands.onReturn(after: "> [!warning]") == .insert("\n>\n> "))
+        #expect(EditorCommands.onReturn(after: "> [!tip]- Folded") == .insert("\n>\n> "))
+        #expect(EditorCommands.onReturn(after: "> > [!info] Inside") == .insert("\n> >\n> > "))
+        // A line that holds only the marks leaves the quote: two Returns end it.
+        #expect(EditorCommands.onReturn(after: "> ") == .endList)
+        #expect(EditorCommands.onReturn(after: ">") == .endList)
+        #expect(EditorCommands.onReturn(after: "> > ") == .endList)
+        // A list in a quote is a list, as before.
+        #expect(EditorCommands.onReturn(after: "> - quoted") == .insert("\n> - "))
+        #expect(EditorCommands.onReturn(after: "> 1. first") == .insert("\n> 2. "))
+        #expect(EditorCommands.onReturn(after: "> - ") == .endList)
+        // A `>` that does not start the line is text.
+        #expect(EditorCommands.onReturn(after: "a > b") == nil)
+        #expect(EditorCommands.onReturn(after: "") == nil)
+    }
+
+    /// The callout the slash bar writes has its body there: Return after
+    /// the title finds it, and writes no second pair of lines.
+    @Test func returnAfterACalloutsTitleFindsItsEmptyBody() {
+        func body(_ note: String) -> Int? {
+            let text = note as NSString
+            return EditorCommands.emptyCalloutBody(in: text, afterLineEndingAt: text.range(of: "\n").location)
+        }
+        #expect(body("> [!note] Title\n>\n> ") == 20)
+        #expect(body("> [!note] Title\n>\n> \nnext") == 20)
+        #expect(body("> [!note] Title\n>\n>") == 19)
+        #expect(body("> > [!note] T\n> >\n> > ") == 22)
+        // A body with text, no line of `>` alone, or nothing under the title: Return writes the lines.
+        #expect(body("> [!note] Title\n>\n> body") == nil)
+        #expect(body("> [!note] Title\n> ") == nil)
+        #expect(body("> [!note] Title\n>\n") == nil)
+        #expect(body("> [!note] Title\n\n> ") == nil)
+        #expect(EditorCommands.emptyCalloutBody(in: "> [!note] Title", afterLineEndingAt: 15) == nil)
+    }
+
     @Test func toggleMakesTasks() {
         let day = Day("2026-10-05")!
         #expect(EditorCommands.toggleTask("    - item", today: day) == ["    - [ ] item"])

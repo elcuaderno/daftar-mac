@@ -130,8 +130,18 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         // Tab inserts as Return does. A callout's caret is in its title.
         type("/warn")
         key(Self.tab)
-        #expect(view.string == "Top\n\n> [!warning] \n> ")
+        #expect(view.string == "Top\n\n> [!warning] \n>\n> ")
         #expect(view.selectedRange().location == at("> [!warning] ") + 13)
+        // Return after the title goes to the body the item wrote, and writes nothing; Return in the body goes on with the quote.
+        type("Mind")
+        key(Self.enter)
+        #expect(view.string == "Top\n\n> [!warning] Mind\n>\n> " && view.selectedRange().location == (view.string as NSString).length)
+        type("the gap")
+        key(Self.enter)
+        #expect(view.string == "Top\n\n> [!warning] Mind\n>\n> the gap\n> ")
+        // Return on a line of the quote with nothing on it leaves the quote.
+        key(Self.enter)
+        #expect(view.string == "Top\n\n> [!warning] Mind\n>\n> the gap\n")
         // Escape closes the list: the `/` and what was typed stay, and more letters open nothing.
         try open("Top\n\n")
         end()

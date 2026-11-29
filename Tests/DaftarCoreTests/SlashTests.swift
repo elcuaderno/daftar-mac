@@ -138,7 +138,7 @@ import Testing
 
     @Test func enterInsertsAndEscapeLeavesTheSlash() {
         #expect(entered("/task") == "- [ ] ▮")
-        #expect(entered("/warn") == "> [!warning] ▮\n> ")
+        #expect(entered("/warn") == "> [!warning] ▮\n>\n> ")
         #expect(entered("/rule") == "---\n▮")
         // Escape closes the list and changes nothing: the line is as typed.
         #expect(type("/tab").text == "/tab")
@@ -157,8 +157,8 @@ import Testing
             let item = items.first { $0.id == id }!
             return (item.text as NSString).replacingCharacters(in: NSRange(location: item.cursor, length: 0), with: "▮")
         }
-        #expect(written("callout") == "> [!note] ▮\n> ")
-        #expect(written("question") == "> [!question] ▮\n> ")
+        #expect(written("callout") == "> [!note] ▮\n>\n> ")
+        #expect(written("question") == "> [!question] ▮\n>\n> ")
         #expect(written("table") == "| ▮Column | Column |\n| ------ | ------ |\n|        |        |")
         #expect(written("task-today") == "- [ ] ▮ 📅 2026-11-22")
         #expect(written("red") == "==🔴▮==" && written("yellow") == "==▮==" && written("purple") == "==🟣▮==")
@@ -202,7 +202,7 @@ import Testing
         #expect(chosen("code", at: "x\r\n▮\r\ny\r\n") == "x\r\n\n```\n▮\n```\n\r\ny\r\n")
         // Every item that stands apart, between two lines of text and at a line's start before text.
         let between = [
-            "callout": "> [!note] ▮\n> ", "warning": "> [!warning] ▮\n> ", "code": "```\n▮\n```", "math": "$$\n▮\n$$",
+            "callout": "> [!note] ▮\n>\n> ", "warning": "> [!warning] ▮\n>\n> ", "code": "```\n▮\n```", "math": "$$\n▮\n$$",
             "mermaid": "```mermaid\nflowchart LR\n    A --> B▮\n```", "tasks": "```tasks\nnot done\ndue before tomorrow\n```▮", "table": table,
         ]
         for (id, written) in between {
