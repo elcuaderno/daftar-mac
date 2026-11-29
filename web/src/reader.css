@@ -932,6 +932,18 @@ body { position: relative; }
 .is-folded[dir="rtl"] .fold-toggle { rotate: 90deg; }
 @media (prefers-reduced-motion: reduce) { .fold-toggle { transition: none; } }
 .fold-toggle:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* A folded heading opens with a click anywhere on it, and says so: a hand, and its hint a little stronger. */
+#note > .is-folded[data-heading] { cursor: pointer; }
+#note > .is-folded[data-heading]:hover > .fold-hint { color: var(--text); }
+/* A narrow pane has 16 px at each side: the chevron is in that room, inside
+   the window, and the link button comes only for the keyboard, at the
+   heading's end. */
+@media (max-width: 719.98px) {
+  .fold-toggle { inset-inline-start: -16px; width: 16px; height: 16px; }
+  .heading-link { inset-inline: auto 0; pointer-events: none; }
+  #note > [data-heading]:hover .heading-link:not(:focus-visible) { opacity: 0; }
+  .heading-link:focus-visible { pointer-events: auto; }
+}
 /* What a folded section holds, after its heading: small and faint, the heading's own line. */
 .fold-hint {
   margin-inline-start: 0.7em;

@@ -2140,6 +2140,15 @@ document.addEventListener("click", (event) => {
       return;
     }
   }
+  // A folded heading opens with a click anywhere on it: its text and what it
+  // says it holds. A link, a tag or a button in it does what it does, and a
+  // click that ends a selection of its text selects, no more. An open heading
+  // is plain text: only its chevron shuts it.
+  const folded = event.target.closest("#note > [data-heading].is-folded");
+  if (folded && !event.target.closest("a, button, input") && (window.getSelection()?.isCollapsed ?? true)) {
+    folds.toggle(folded);
+    return;
+  }
   const link = event.target.closest("a");
   if (link?.classList.contains("detected")) {
     event.preventDefault();
