@@ -279,6 +279,11 @@ import Testing
         // It is in Due today at once.
         let groups = TaskLists.groups(tasks(TaskLine.written(fields)!), today: today)
         #expect(groups.today.map(\.task.text) == ["Buy **milk**"])
+        // A date typed is that field, written once; a pasted task line is that task.
+        #expect(TaskLists.quickTask("Call the bank ⏳ 2026-12-05", today: today).flatMap(TaskLine.written) == "- [ ] Call the bank ➕ 2026-11-29 ⏳ 2026-12-05")
+        #expect(TaskLists.quickTask("Pay rent 📅 2026-12-01 ⏫", today: today).flatMap(TaskLine.written) == "- [ ] Pay rent ⏫ ➕ 2026-11-29 ⏳ 2026-11-29 📅 2026-12-01")
+        #expect(TaskLists.quickTask("- [ ] Book the train", today: today).flatMap(TaskLine.written) == "- [ ] Book the train ➕ 2026-11-29 ⏳ 2026-11-29")
+        #expect(TaskLists.quickTask("- [ ] ", today: today) == nil)
     }
 
     @Test func theMenuSharesItsRowsAndSaysWhatItLeftOut() {

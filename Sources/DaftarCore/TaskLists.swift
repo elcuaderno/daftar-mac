@@ -287,13 +287,17 @@ public enum TaskLists {
 
     /// Quick add's task: [text] as typed, made on [today] and scheduled for
     /// it, so it is in Due today at once. The fields New Task's form starts
-    /// with, so the line is the one New Task writes. Nil for a blank line.
+    /// with, so the line is the one New Task writes. What was typed is read
+    /// as a task's line is: a date or a priority typed is that field, and
+    /// kept (one `⏳`, the typed one), and a whole task line pasted is that
+    /// task, not a task inside a task. Nil for a blank line.
     public static func quickTask(_ text: String, today: Day) -> TaskFields? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        var fields = TaskFields.new(today: today)
-        fields.text = text
-        fields.scheduled = today.description
+        guard !text.isEmpty, var fields = TaskLine.fields(text) ?? TaskLine.fields("- [ ] " + text),
+            !fields.text.trimmingCharacters(in: .whitespaces).isEmpty
+        else { return nil }
+        fields.created = fields.created ?? today.description
+        fields.scheduled = fields.scheduled ?? today.description
         return fields
     }
 
