@@ -195,53 +195,60 @@ struct AppCommands: Commands {
                 .disabled(window?.showsImage != true)
         }
         CommandMenu("Go") {
-            Button("Back", systemImage: "chevron.left") { window?.goBack() }
-                .keyboardShortcut("[")
-                .disabled(!(window?.canGoBack ?? false))
-            Button("Forward", systemImage: "chevron.right") { window?.goForward() }
-                .keyboardShortcut("]")
-                .disabled(!(window?.canGoForward ?? false))
-            // The reader's `f` and `F`: no key here, or the letters could not be typed.
-            Button("Link Hints", systemImage: "character.textbox") { window?.linkHints(newTab: false) }
-                .disabled(window?.showsText != true || window?.editing == true)
-            Button("Link Hints for a New Tab", systemImage: "plus.rectangle.on.rectangle") { window?.linkHints(newTab: true) }
-                .disabled(window?.showsText != true || window?.editing == true)
-            Divider()
-            Button("Home", systemImage: "house") { window?.goHome() }
-                .keyboardShortcut("d", modifiers: [.command, .shift])
-                .disabled(window == nil || window?.showsHome == true)
-            Button("Today", systemImage: "sun.max") { window?.showsToday = true }
-                .keyboardShortcut("1")
-            Button("Board", systemImage: "rectangle.split.3x1") { window?.showsBoard = true }
-                .keyboardShortcut("2")
-            Button(store.periodic.period.current, systemImage: "calendar") { window?.openPeriodicNote(store: store) }
-                .keyboardShortcut("3")
-                .disabled(window == nil || store.root == nil)
-            Button("Previous \(store.periodic.period.noun)", systemImage: "arrow.left") {
-                if let window, let path = window.periodicNeighbour(-1, store: store) { window.open(path, store: store) }
+            // In groups, as the dividers split it: a builder on the runner's Swift takes ten items at most.
+            Group {
+                Button("Back", systemImage: "chevron.left") { window?.goBack() }
+                    .keyboardShortcut("[")
+                    .disabled(!(window?.canGoBack ?? false))
+                Button("Forward", systemImage: "chevron.right") { window?.goForward() }
+                    .keyboardShortcut("]")
+                    .disabled(!(window?.canGoForward ?? false))
+                // The reader's `f` and `F`: no key here, or the letters could not be typed.
+                Button("Link Hints", systemImage: "character.textbox") { window?.linkHints(newTab: false) }
+                    .disabled(window?.showsText != true || window?.editing == true)
+                Button("Link Hints for a New Tab", systemImage: "plus.rectangle.on.rectangle") { window?.linkHints(newTab: true) }
+                    .disabled(window?.showsText != true || window?.editing == true)
             }
-            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-            .disabled(window?.periodicNeighbour(-1, store: store) == nil)
-            Button("Next \(store.periodic.period.noun)", systemImage: "arrow.right") {
-                if let window, let path = window.periodicNeighbour(1, store: store) { window.open(path, store: store) }
-            }
-            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-            .disabled(window?.periodicNeighbour(1, store: store) == nil)
-            Button("Weekly Review", systemImage: "calendar.badge.checkmark") { window?.openWeeklyReview(store: store) }
-                .keyboardShortcut("4")
-                .disabled(window == nil || store.root == nil)
-            Button("Review Cards", systemImage: "rectangle.on.rectangle.angled") { window?.showsDrill = true }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-            Button("Job Search", systemImage: "briefcase") { window?.showsJobs = true }
-                .keyboardShortcut("j", modifiers: [.command, .shift])
-            Button("Random Note", systemImage: "dice") { window?.openRandomNote(store: store) }
-                .disabled(window == nil || store.root == nil)
             Divider()
-            Button(store.readOnly ? "Pull" : "Sync Now", systemImage: "arrow.triangle.2.circlepath") { Task { await store.sync() } }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
-                .disabled(!store.isRepository)
-            Button("Resolve Sync Conflicts…", systemImage: "exclamationmark.triangle") { window?.conflicts = true }
-                .disabled(!store.rebasing || window == nil)
+            Group {
+                Button("Home", systemImage: "house") { window?.goHome() }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                    .disabled(window == nil || window?.showsHome == true)
+                Button("Today", systemImage: "sun.max") { window?.showsToday = true }
+                    .keyboardShortcut("1")
+                Button("Board", systemImage: "rectangle.split.3x1") { window?.showsBoard = true }
+                    .keyboardShortcut("2")
+                Button(store.periodic.period.current, systemImage: "calendar") { window?.openPeriodicNote(store: store) }
+                    .keyboardShortcut("3")
+                    .disabled(window == nil || store.root == nil)
+                Button("Previous \(store.periodic.period.noun)", systemImage: "arrow.left") {
+                    if let window, let path = window.periodicNeighbour(-1, store: store) { window.open(path, store: store) }
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                .disabled(window?.periodicNeighbour(-1, store: store) == nil)
+                Button("Next \(store.periodic.period.noun)", systemImage: "arrow.right") {
+                    if let window, let path = window.periodicNeighbour(1, store: store) { window.open(path, store: store) }
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                .disabled(window?.periodicNeighbour(1, store: store) == nil)
+                Button("Weekly Review", systemImage: "calendar.badge.checkmark") { window?.openWeeklyReview(store: store) }
+                    .keyboardShortcut("4")
+                    .disabled(window == nil || store.root == nil)
+                Button("Review Cards", systemImage: "rectangle.on.rectangle.angled") { window?.showsDrill = true }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                Button("Job Search", systemImage: "briefcase") { window?.showsJobs = true }
+                    .keyboardShortcut("j", modifiers: [.command, .shift])
+                Button("Random Note", systemImage: "dice") { window?.openRandomNote(store: store) }
+                    .disabled(window == nil || store.root == nil)
+            }
+            Divider()
+            Group {
+                Button(store.readOnly ? "Pull" : "Sync Now", systemImage: "arrow.triangle.2.circlepath") { Task { await store.sync() } }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .disabled(!store.isRepository)
+                Button("Resolve Sync Conflicts…", systemImage: "exclamationmark.triangle") { window?.conflicts = true }
+                    .disabled(!store.rebasing || window == nil)
+            }
         }
     }
 }
