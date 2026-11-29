@@ -242,9 +242,14 @@ function wikilinks(md) {
       return `<div class="base-query" data-path="${escapeHtml(path)}" data-view="${escapeHtml(anchor ?? "")}"></div>`;
     }
     if (path && /\.md$/i.test(path)) {
+      // The title says where the text is from, the note and the heading as a
+      // link's card says them, and is a link to it: a click opens the note there.
+      const name = baseName(path);
+      const part = anchor ? `<span class="embed-anchor"> › ${escapeHtml(anchor.replace(/^\^/, ""))}</span>` : "";
       return (
         `<div class="embed" data-path="${escapeHtml(path)}" data-anchor="${escapeHtml(anchor ?? "")}">` +
-        `<div class="embed-title">${escapeHtml(target)}</div><div class="embed-body"></div></div>`
+        `<a class="internal-link embed-title" href="#" data-path="${escapeHtml(path)}" data-target="${escapeHtml(target)}" data-anchor="${escapeHtml(anchor ?? "")}" dir="auto">` +
+        `${escapeHtml(name)}${part}</a><div class="embed-body"></div></div>`
       );
     }
     if (path) {

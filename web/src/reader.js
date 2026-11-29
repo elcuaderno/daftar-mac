@@ -5,7 +5,7 @@
 import { render, renderInline, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
 import { renderView } from "./bases.js";
 import { renderCanvas, bounds, fit } from "./canvas.js";
-import { codeHead, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel } from "./controls.js";
+import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress, hintLabels, linkHint, HINT_LETTERS } from "./controls.js";
 import { headingPath, leftOut } from "./sectionbar.js";
 import { sortOrder, nextSort, sortMark, sortWord, keptSorts } from "./tablesort.js";
 import { PanZoom, percent, svgSize } from "./viewer.js";
@@ -197,23 +197,27 @@ function heading(root, anchor) {
   return headings.find((h) => plain(h.dataset.heading) === wanted) ?? headings.find((h) => plain(h.textContent) === wanted);
 }
 
-/** The part of a note an embed names: the section under a heading, or all of it. */
+/**
+ * The part of a note an embed names: the section under a heading, a block,
+ * or all of it. Null when the note has no such heading or block.
+ */
 function section(root, anchor) {
   if (!anchor) return root;
   if (anchor.startsWith("^")) {
     const block = root.querySelector(`[id="${CSS.escape(anchor)}"]`);
+    if (!block) return null;
     const wrap = document.createElement("div");
-    if (block?.tagName === "LI") {
+    if (block.tagName === "LI") {
       // An item alone, with what is nested under it, in a list of its kind.
       const list = block.parentElement.cloneNode(false);
       list.appendChild(block.cloneNode(true));
       wrap.appendChild(list);
-    } else if (block) wrap.appendChild(block.cloneNode(true));
+    } else wrap.appendChild(block.cloneNode(true));
     return wrap;
   }
   const start = heading(root, anchor);
+  if (!start) return null;
   const wrap = document.createElement("div");
-  if (!start) return wrap;
   const level = Number(start.tagName.slice(1));
   for (let node = start.nextElementSibling; node; node = node.nextElementSibling) {
     if (/^H[1-6]$/.test(node.tagName) && Number(node.tagName.slice(1)) <= level) break;
@@ -222,25 +226,46 @@ function section(root, anchor) {
   return wrap;
 }
 
-/** Fills each `![[note]]` embed, one level deep: an embed inside an embed stays a link. */
+/**
+ * Fills each `![[note]]` embed, one level deep: an embed inside an embed
+ * stays a link. The notes are asked for together and the embeds filled in
+ * the page's order, so a note with several settles once. An embed with
+ * nothing to show says why, in one line: its box is never left empty.
+ */
 async function fillEmbeds(root) {
-  const embeds = [...root.querySelectorAll(".embed")];
-  for (const embed of embeds) {
+  const embeds = [...root.querySelectorAll(".embed")].filter((embed) => embed.querySelector(":scope > .embed-body"));
+  // Until its note comes, an empty embed says it is loading (reader.css).
+  for (const embed of embeds) embed.classList.add("is-loading");
+  const notes = await Promise.all(
+    embeds.map(async (embed) => {
+      try {
+        return (await app?.embed?.postMessage({ path: embed.dataset.path })) ?? null;
+      } catch (error) {
+        return null;
+      }
+    }),
+  );
+  for (const [at, embed] of embeds.entries()) {
     // A note shown since took this one's embeds off the page.
     if (!embed.isConnected) continue;
-    const body = embed.querySelector(".embed-body");
+    embed.classList.remove("is-loading");
+    const body = embed.querySelector(":scope > .embed-body");
+    const note = notes[at];
+    const anchor = embed.dataset.anchor ?? "";
     try {
-      const note = await app?.embed?.postMessage({ path: embed.dataset.path });
-      if (!note || !embed.isConnected) continue;
+      if (!note) throw new Error("no note");
       const holder = document.createElement("div");
       holder.innerHTML = render(note.text, { path: embed.dataset.path, links: note.links });
       holder.querySelectorAll(".embed").forEach(embedAsLink);
       // A checkbox in an embed belongs to another file; it is shown, not ticked.
       holder.querySelectorAll("input[type=checkbox]").forEach((box) => (box.disabled = true));
-      body.replaceChildren(...section(holder, embed.dataset.anchor).childNodes);
+      const part = section(holder, anchor);
+      if (!part) body.replaceChildren(cardLine(anchor.startsWith("^") ? `No block “${anchor}” in this note.` : `No section “${anchor}” in this note.`));
+      else if (part.childNodes.length === 0) body.replaceChildren(cardLine(anchor ? "This section is empty." : "The note is empty."));
+      else body.replaceChildren(...part.childNodes);
       await drawDiagrams(body);
     } catch (error) {
-      body.textContent = "";
+      body.replaceChildren(cardLine("Could not read this note."));
     }
   }
 }
@@ -389,7 +414,7 @@ function previewCard() {
   return card;
 }
 
-/** The card with [head] and [body] at [link]; [kind] is "note" or "footnote". */
+/** The card with [head] and [body] at [link]; [kind] is "note", "footnote" or "link". */
 function openCard(link, head, body, kind) {
   const card = previewCard();
   card.dataset.kind = kind;
@@ -448,10 +473,29 @@ async function showPreview(link) {
   holder.querySelectorAll(".tasks-query, .base-query").forEach((inner) => inner.remove());
   holder.querySelectorAll("input[type=checkbox]").forEach((box) => (box.disabled = true));
   const part = cut ? holder : section(holder, anchor);
-  const body = part.childNodes.length > 0 ? [...part.childNodes] : [cardLine("The note is empty.")];
+  const body = part?.childNodes.length > 0 ? [...part.childNodes] : [cardLine("The note is empty.")];
   const title = note.title ?? (path.split("/").pop() ?? path).replace(/\.md$/i, "");
   openCard(link, previewHead({ title, anchor, folder: path.split("/").slice(0, -1).join("/") }), body, "note");
   await drawDiagrams(preview.card);
+}
+
+/** A link that leaves the app: an address with a scheme, not one of the page's own links. */
+function leavesApp(link) {
+  if (link.matches(".internal-link, .tag, .detected, .footnote-backref, .canvas-link-card") || link.closest("sup.footnote-ref, .preview")) return false;
+  return /^[a-z][a-z0-9+.-]*:/i.test(link.getAttribute("href") ?? "");
+}
+
+/**
+ * The card of a link that leaves the app: where it goes, before it is
+ * clicked. The site in the head, the whole address under it. Nothing is
+ * asked of the site: the card prints the address the note wrote.
+ */
+function showLink(link) {
+  if (preview.link !== link) return;
+  const address = link.getAttribute("href") ?? "";
+  const line = Object.assign(document.createElement("p"), { className: "preview-url", textContent: linkAddress(address) });
+  line.dir = "ltr";
+  openCard(link, linkHead(address), [line], "link");
 }
 
 /**
@@ -538,8 +582,15 @@ document.addEventListener("mouseover", (event) => {
   }
   if (!preview.on) return;
   const link = event.target.closest?.("a.internal-link");
-  // Not inside another card, and not for a file that is no note.
-  if (!link || link.closest(".preview") || link.classList.contains("attachment")) return;
+  // Not inside another card, not for a file that is no note, and not for an
+  // embed's title: the card would say what is right under it.
+  if (!link) {
+    // A link that leaves the app says where it goes.
+    const out = event.target.closest?.("#note a[href]");
+    if (out && leavesApp(out)) rest(out, () => showLink(out));
+    return;
+  }
+  if (link.closest(".preview") || link.classList.contains("attachment") || link.classList.contains("embed-title")) return;
   const path = link.dataset.path ?? "";
   if (path ? !/\.md$/i.test(path) : !link.dataset.target) return;
   if (path === current.path && !link.dataset.anchor) return;
@@ -548,7 +599,7 @@ document.addEventListener("mouseover", (event) => {
 // Leaving the link hides the card, each time: a listener on the link
 // itself would be spent by a quick leave and come back.
 document.addEventListener("mouseout", (event) => {
-  const link = event.target.closest?.("a.internal-link, sup.footnote-ref a");
+  const link = event.target.closest?.("a");
   if (!link || link !== preview.link || link.contains(event.relatedTarget) || preview.pinned) return;
   hidePreviewSoon();
 });
@@ -867,13 +918,25 @@ const folds = {
     const key = this.key(heading);
     if (this.shut.has(key)) this.shut.delete(key);
     else this.shut.add(key);
+    // A fold the person set is theirs: a find that opened it does not shut it again.
+    finder.opened.folds.delete(key);
     this.apply();
-    if (save) post({ kind: "folds", folds: [...this.shut] });
+    if (save) post({ kind: "folds", folds: this.kept() });
+  },
+
+  /**
+   * The folds the person keeps for the note: those shut on the page, and
+   * those a find opened only to show a match, which are still the person's
+   * shut sections. Every fold the app is told of is this list.
+   */
+  kept() {
+    return [...new Set([...this.shut, ...finder.opened.folds])];
   },
 
   /** All shut, or all open. */
   all(shut) {
     this.shut = new Set(shut ? this.headings().filter((h) => this.holds(h)).map((h) => this.key(h)) : []);
+    finder.opened.folds.clear();
     this.apply();
     post({ kind: "folds", folds: [...this.shut] });
   },
@@ -885,18 +948,35 @@ const folds = {
     return next !== null && !(next.dataset.heading !== undefined && Number(next.tagName[1]) <= level);
   },
 
-  /** Opens every fold that hides [el]. */
-  reveal(el) {
-    let changed = false;
-    while (el.closest?.(".folded-away")) {
-      const shut = this.headings().filter((h) => h.classList.contains("is-folded") && h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-      const last = shut.at(-1);
-      if (!last) break;
-      this.shut.delete(this.key(last));
-      this.apply();
-      changed = true;
+  /**
+   * Opens every fold that hides [el], and gives the folds it opened. With
+   * [save] false the app is not told: a find looks into a section without
+   * changing the folds the person keeps for the note.
+   */
+  reveal(el, { save = true } = {}) {
+    if (!el.closest?.(".folded-away")) return [];
+    // Only the sections [el] is in: a section before it stays as it is.
+    const opened = this.over(el).map((heading) => this.key(heading)).filter((key) => this.shut.has(key));
+    if (opened.length === 0) return [];
+    for (const key of opened) this.shut.delete(key);
+    this.apply();
+    if (save) post({ kind: "folds", folds: this.kept() });
+    return opened;
+  },
+
+  /** The headings whose sections hold [el], the nearest first; a heading is not in its own section. */
+  over(el) {
+    let top = el;
+    while (top.parentElement && top.parentElement.id !== "note") top = top.parentElement;
+    const isHeading = (node) => node.dataset?.heading !== undefined && /^H[1-6]$/.test(node.tagName);
+    let level = isHeading(top) ? Number(top.tagName[1]) : 7;
+    const found = [];
+    for (let node = top.previousElementSibling; node && level > 1; node = node.previousElementSibling) {
+      if (!isHeading(node) || Number(node.tagName[1]) >= level) continue;
+      level = Number(node.tagName[1]);
+      found.push(node);
     }
-    if (changed) post({ kind: "folds", folds: [...this.shut] });
+    return found;
   },
 
   /** The heading of the section [block] is in. */
@@ -948,6 +1028,31 @@ function linkDetected(root, items) {
     parts.push(document.createTextNode(text.slice(from)));
     node.replaceWith(...parts);
   }
+}
+
+/**
+ * Whether a code block's long lines wrap, by its language, as the person
+ * set it with a block's Wrap button: kept while the page lives, so every
+ * block of the language, in this note and the next, reads the same way. A
+ * language not set wraps when it is plain text (`codeWraps`).
+ */
+const codeWrapping = new Map();
+const wrapsCode = (lang) => codeWrapping.get(lang.toLowerCase()) ?? codeWraps(lang);
+
+/** The Wrap button of a block of [lang] was pressed: every block of the language on the page follows. */
+function toggleCodeWrap(lang) {
+  const wrapped = !wrapsCode(lang);
+  codeWrapping.set(lang.toLowerCase(), wrapped);
+  document.querySelectorAll(".code-block").forEach((block) => {
+    if ((block.dataset.lang ?? "").toLowerCase() !== lang.toLowerCase()) return;
+    block.classList.toggle("is-wrapped", wrapped);
+    block.querySelector(":scope > .code-head > .code-wrap")?.setAttribute("aria-pressed", String(wrapped));
+  });
+  announce(wrapped ? "Long lines wrap" : "Long lines scroll");
+  // The blocks are taller or shorter: what was measured of the page is measured again.
+  forgetPage();
+  reading.redraw();
+  onScroll();
 }
 
 /** The blocks being read aloud, so the app can name one by its number. */
@@ -1012,12 +1117,20 @@ function decorate(root) {
     if (pre.parentElement?.classList.contains("code-block")) return;
     const lang = /language-([\w+#-]+)/.exec(code.className)?.[1] ?? "";
     const block = document.createElement("div");
-    block.className = "code-block";
-    block.style.setProperty("--lang-color", `var(${languageColor(lang)})`);
+    const panel = codePanel(lang, languageColor(lang), wrapsCode(lang));
+    block.className = panel.classes;
+    block.style.cssText = panel.style;
+    block.dataset.lang = lang;
+    // The language and the buttons are in the block's corner, over its
+    // first line's end: no row of their own.
     const head = document.createElement("div");
     head.className = "code-head";
-    head.innerHTML = codeHead(lang);
-    head.querySelector("button").addEventListener("click", (event) => {
+    head.innerHTML = codeHead(lang, wrapsCode(lang));
+    head.querySelector(".code-wrap").addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleCodeWrap(lang);
+    });
+    head.querySelector(".code-copy").addEventListener("click", (event) => {
       event.stopPropagation();
       post({ kind: "copy", text: code.textContent });
       announce("Copied");
@@ -1397,7 +1510,23 @@ document.addEventListener(
  * brighter. Enter and ⌘G go forward, Shift-Enter and ⇧⌘G back, Escape closes.
  * The marks are CSS highlights, so the note's own HTML is never changed.
  */
-const finder = { bar: null, input: null, count: null, ranges: [], at: -1 };
+const finder = {
+  bar: null,
+  input: null,
+  count: null,
+  ranges: [],
+  at: -1,
+  /** The search that waits for a pause in the typing. */
+  waiting: 0,
+  /**
+   * What the find opened to show a match: folded sections, by their fold's
+   * name, and closed callouts. They are shut again when the search changes
+   * or the bar closes, unless the person set them meanwhile.
+   */
+  opened: { folds: new Set(), details: new Set() },
+};
+/** How long the typing rests before the note is searched. */
+const FIND_REST = 80;
 
 function findBar() {
   if (finder.bar) return finder.bar;
@@ -1409,11 +1538,17 @@ function findBar() {
   finder.bar = bar;
   finder.input = bar.querySelector("input");
   finder.count = bar.querySelector(".find-count");
-  finder.input.addEventListener("input", () => search(finder.input.value));
+  // A long note is not searched at every letter: at a pause in the typing.
+  finder.input.addEventListener("input", () => {
+    clearTimeout(finder.waiting);
+    finder.waiting = setTimeout(searchNow, FIND_REST);
+  });
   finder.input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      step(event.shiftKey ? -1 : 1);
+      // Return does not wait for the pause: the search it was waiting for goes to its first match.
+      if (finder.waiting) searchNow();
+      else step(event.shiftKey ? -1 : 1);
     } else if (event.key === "Escape") {
       event.preventDefault();
       closeFind();
@@ -1425,7 +1560,43 @@ function findBar() {
   return bar;
 }
 
+/** The search the typing was waiting for, now. */
+function searchNow() {
+  clearTimeout(finder.waiting);
+  finder.waiting = 0;
+  search(finder.input.value);
+}
+
+/**
+ * Shuts what the find opened, but for what holds [keep] (a match the person
+ * is at); the text on screen at [keep] stays where it is on screen.
+ */
+function shutFound(keep = null) {
+  const { folds: keys, details } = finder.opened;
+  if (keys.size === 0 && details.size === 0) return;
+  const at = keep?.startContainer.isConnected ? keep.startContainer.parentElement : null;
+  const before = at ? keep.getBoundingClientRect().top : 0;
+  for (const callout of details) {
+    if (callout.isConnected && !(at && callout.contains(at))) callout.open = false;
+  }
+  details.clear();
+  // The sections [keep] is in stay open.
+  const over = new Set(at ? folds.over(at).map((heading) => folds.key(heading)) : []);
+  let changed = false;
+  for (const key of keys) {
+    if (over.has(key) || folds.shut.has(key)) continue;
+    folds.shut.add(key);
+    changed = true;
+  }
+  keys.clear();
+  if (changed) folds.apply();
+  if (at) window.scrollBy(0, keep.getBoundingClientRect().top - before);
+}
+
 function search(text) {
+  // The sections and callouts the last search opened are shut again: only
+  // what holds the match being looked at is open.
+  shutFound();
   finder.ranges = [];
   finder.at = -1;
   if (text) {
@@ -1481,12 +1652,28 @@ function mark(name, ranges) {
   }
 }
 
-/** Text find does not count: TeX source, a closed fold, the code header's labels. */
+/**
+ * Text find does not count: TeX source, the code header's labels, a
+ * heading's buttons and what a folded heading says it holds. Text in a
+ * folded section or a closed callout is counted, and shown when it is gone to.
+ */
 function hidden(node) {
   const parent = node.parentElement;
-  if (!parent || parent.closest(".katex-mathml, annotation, .code-head, .heading-link, style, script")) return true;
-  const fold = parent.closest("details");
-  return Boolean(fold && !fold.open && !parent.closest("summary"));
+  return !parent || Boolean(parent.closest(".katex-mathml, annotation, .code-head, .heading-link, .fold-toggle, .fold-hint, style, script"));
+}
+
+/** Opens what hides the match [range]: the closed callouts it is in, then the folded sections over it. */
+function showFound(range) {
+  const parent = range.startContainer.parentElement;
+  if (!parent) return;
+  // A closed callout's own title is on the page as it is.
+  const title = parent.closest("summary");
+  for (let callout = parent.closest("details"); callout; callout = callout.parentElement?.closest("details")) {
+    if (callout.open || title?.parentElement === callout) continue;
+    callout.open = true;
+    finder.opened.details.add(callout);
+  }
+  for (const key of folds.reveal(parent, { save: false })) finder.opened.folds.add(key);
 }
 
 function step(direction) {
@@ -1494,6 +1681,8 @@ function step(direction) {
   finder.at = (finder.at + direction + finder.ranges.length) % finder.ranges.length;
   const range = finder.ranges[finder.at];
   mark("find-current", [range]);
+  // A match in a folded section or a closed callout is brought out before it is measured.
+  showFound(range);
   const box = range.getBoundingClientRect();
   if (box.top < 80 || box.bottom > window.innerHeight - 40) window.scrollBy({ top: box.top - window.innerHeight / 3, behavior: motion() });
   showCount();
@@ -1512,15 +1701,27 @@ function openFind() {
   if (selected && !selected.includes("\n")) finder.input.value = selected;
   finder.input.focus();
   finder.input.select();
-  search(finder.input.value);
+  searchNow();
 }
 
 function closeFind() {
+  clearTimeout(finder.waiting);
+  finder.waiting = 0;
   finder.bar?.classList.remove("is-open");
+  // The note is as it was folded, but for the place the find ended at: that
+  // is what the person looked for, and it stays open to be read.
+  shutFound(finder.ranges[finder.at] ?? null);
   mark("find", []);
   mark("find-current", []);
   finder.ranges = [];
+  finder.at = -1;
 }
+
+// A callout the person opens or shuts is theirs: the find does not shut it again.
+document.addEventListener("click", (event) => {
+  const callout = event.target.closest?.("summary")?.parentElement;
+  if (callout) finder.opened.details.delete(callout);
+});
 
 /** The front matter as a card; a value with `[[links]]` links, as in Obsidian. */
 function renderProperties(properties, note) {
@@ -1610,6 +1811,7 @@ function patch(main, html) {
 
 /** What was measured of the page is measured again: its headings, its tables and what stays at its top. */
 function forgetPage() {
+  hints.stop();
   sections.list = null;
   sections.tables = null;
   sectionBar.forget();
@@ -1770,6 +1972,10 @@ window.daftar = {
       // The reading cursor: on the line the editor was at, on the same block
       // when the note is shown again, or at the top in a note just opened.
       folds.shut = new Set(note.folds ?? []);
+      // The folds come from the app again: what a find opened on the page
+      // before is gone with it, and is never shut on this drawing's note.
+      finder.opened.folds.clear();
+      finder.opened.details.clear();
       linkDetected(main, note.detected);
       timing.mark("detected");
       decorate(main);
@@ -2113,8 +2319,8 @@ document.addEventListener("click", (event) => {
     post({ kind: "toggleTask", line: Number(box.dataset.line), status: box.dataset.status, path: box.dataset.path ?? "" });
     return;
   }
-  // A link's card: its head opens the note as the link does, and its body does nothing.
-  const card = event.target.closest('.preview[data-kind="note"]');
+  // A link's card: its head opens the note, or follows the web link, as the link does, and its body does nothing.
+  const card = event.target.closest('.preview[data-kind="note"], .preview[data-kind="link"]');
   if (card) {
     event.preventDefault();
     const opener = preview.link;
@@ -2139,6 +2345,15 @@ document.addEventListener("click", (event) => {
       tableSort.click(table, cell.cellIndex);
       return;
     }
+  }
+  // A folded heading opens with a click anywhere on it: its text and what it
+  // says it holds. A link, a tag or a button in it does what it does, and a
+  // click that ends a selection of its text selects, no more. An open heading
+  // is plain text: only its chevron shuts it.
+  const folded = event.target.closest("#note > [data-heading].is-folded");
+  if (folded && !event.target.closest("a, button, input") && (window.getSelection()?.isCollapsed ?? true)) {
+    folds.toggle(folded);
+    return;
   }
   const link = event.target.closest("a");
   if (link?.classList.contains("detected")) {
@@ -2238,7 +2453,7 @@ const reading = {
     const nested = block.tagName === "LI" ? block.querySelector(":scope > ul, :scope > ol") : null;
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) =>
-        (nested && nested.contains(node)) || node.parentElement.closest(".katex-mathml, .fold-toggle, .heading-link, .code-copy")
+        (nested && nested.contains(node)) || node.parentElement.closest(".katex-mathml, .fold-toggle, .heading-link, .code-head")
           ? NodeFilter.FILTER_REJECT
           : NodeFilter.FILTER_ACCEPT,
     });
@@ -2446,9 +2661,134 @@ const reading = {
   },
 };
 
+/**
+ * Link hints: every link on screen gets a letter or two, and typing them
+ * follows the link, as a click on it would. `f` starts it, `F` for a new
+ * tab, and Return on a block of several links starts it for that block. It
+ * is a mode: while it is on every key is its own, and Escape, a key that
+ * names no link, a scroll, a click or the window losing the keys ends it.
+ * The hints are a layer over the page, drawn from boxes read before
+ * anything is written, and the note itself is not changed.
+ */
+const hints = {
+  layer: null,
+  /** The links hinted, each `{ link, label, chip }`. */
+  items: [],
+  typed: "",
+  newTab: false,
+
+  get on() {
+    return this.layer !== null;
+  },
+
+  /** The links in [root] that a person could click: not in a folded section, a closed callout or a card, and with a box. */
+  links(root) {
+    return [...root.querySelectorAll("a.internal-link, a[href], a.tag, a.detected")].filter(
+      (link) => !link.closest(".folded-away, .preview, .heading-link, details:not([open]) > :not(summary)") && link.getClientRects().length > 0,
+    );
+  },
+
+  /**
+   * Hints the links on screen, those of [within] only when it is given.
+   * False, and no mode, when there is none.
+   */
+  start({ newTab = false, within = null } = {}) {
+    this.stop();
+    const note = document.getElementById("note");
+    if (!note) return false;
+    // Read every box, then write the layer.
+    const seen = [];
+    for (const link of this.links(within ?? note)) {
+      const box = link.getClientRects()[0];
+      if (box.bottom <= 0 || box.top >= window.innerHeight || box.right <= 0 || box.left >= window.innerWidth) continue;
+      seen.push({ link, left: box.left, right: box.right, top: box.top, rtl: getComputedStyle(link).direction === "rtl" });
+    }
+    if (!seen.length) return false;
+    const labels = hintLabels(seen.length);
+    const layer = document.createElement("div");
+    layer.id = "link-hints";
+    layer.classList.toggle("is-new-tab", newTab);
+    this.items = seen.map((place, index) => {
+      const chip = this.chip(labels[index]);
+      // The hint is at the link's start, a little before and over it, so the link's name is still read.
+      chip.style.top = `${Math.max(0, place.top - 7)}px`;
+      if (place.rtl) chip.style.right = `${Math.max(0, window.innerWidth - place.right - 9)}px`;
+      else chip.style.left = `${Math.max(0, place.left - 9)}px`;
+      layer.appendChild(chip);
+      return { link: place.link, label: labels[index], chip };
+    });
+    document.body.appendChild(layer);
+    this.layer = layer;
+    this.typed = "";
+    this.newTab = newTab;
+    closePreview();
+    announce(`${seen.length === 1 ? "1 link" : `${seen.length} links`}: type a link's letters${newTab ? " to open it in a new tab" : ""}`);
+    return true;
+  },
+
+  /** A hint's element, from its markup in `controls.js`. */
+  chip(label, typed = "") {
+    const holder = document.createElement("template");
+    holder.innerHTML = linkHint(label, typed);
+    return holder.content.firstChild;
+  },
+
+  stop() {
+    if (!this.layer) return;
+    this.layer.remove();
+    this.layer = null;
+    this.items = [];
+    this.typed = "";
+  },
+
+  /** A key while the mode is on: a hint's letter narrows the hints or follows the link, Backspace takes a letter back, any other key ends the mode. */
+  key(event) {
+    if (event.key === "Shift") return;
+    const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
+    if (event.key === "Backspace" && this.typed) this.typed = this.typed.slice(0, -1);
+    else if (letter && HINT_LETTERS.includes(letter)) this.typed += letter;
+    else return this.stop();
+    const left = this.items.filter((item) => item.label.startsWith(this.typed));
+    if (!left.length) return this.stop();
+    if (left.length === 1 && left[0].label === this.typed) {
+      const { link } = left[0];
+      const newTab = this.newTab;
+      this.stop();
+      return this.follow(link, newTab);
+    }
+    for (const item of this.items) {
+      const shown = item.label.startsWith(this.typed);
+      item.chip.hidden = !shown;
+      if (!shown) continue;
+      // The same hint at the same place, with the letters typed dimmed.
+      const fresh = this.chip(item.label, this.typed);
+      fresh.style.cssText = item.chip.style.cssText;
+      item.chip.replaceWith(fresh);
+      item.chip = fresh;
+    }
+  },
+
+  /** A click on [link] as the pointer makes it, with Command held for a new tab: the page's own click handler reads the event. */
+  follow(link, newTab = false) {
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, metaKey: newTab }));
+  },
+};
+window.addEventListener("scroll", () => hints.stop(), { passive: true });
+window.addEventListener("resize", () => hints.stop());
+window.addEventListener("blur", () => hints.stop());
+document.addEventListener("mousedown", () => hints.stop(), true);
+
 document.addEventListener("keydown", (event) => {
+  // A key with a modifier is the app's: it ends the hints and goes on its way.
+  if (hints.on && (event.metaKey || event.ctrlKey || event.altKey)) hints.stop();
   if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
   if (event.target.closest?.("input, textarea, [contenteditable], .find-bar") || document.querySelector(".zoom")) return;
+  // While links are hinted every key is the hints': none moves the cursor, ticks a task or presses a focused button.
+  if (hints.on) {
+    hints.key(event);
+    event.preventDefault();
+    return;
+  }
   // Return or Space on a picture opens it large; on a file card, opens the file.
   if (event.key === "Enter" || event.key === " ") {
     const target = event.target;
@@ -2499,11 +2839,14 @@ document.addEventListener("keydown", (event) => {
     folds.toggle(heading);
     reading.place(heading, true);
   } else if (event.key === "Z") folds.all(folds.shut.size === 0);
-  else if (event.key === "Enter" && reading.block) {
-    // The block's first link, as a click on it.
-    const link = reading.block.querySelector("a.internal-link, a[href]:not(.footnote-backref):not(.heading-link)");
-    if (!link) return;
-    link.click();
+  else if (event.key === "f" || event.key === "F") {
+    // Every link on screen gets its letters; with Shift the link opens in a new tab.
+    if (!hints.start({ newTab: event.key === "F" })) announce("No link on screen");
+  } else if (event.key === "Enter" && reading.block) {
+    // The block's link, as a click on it; of several, the one whose letters are typed next.
+    const links = hints.links(reading.block).filter((link) => !link.classList.contains("footnote-backref"));
+    if (!links.length) return;
+    if (links.length === 1 || !hints.start({ within: reading.block })) links[0].click();
   } else if (event.key === "x" && reading.block) {
     const box = reading.block.querySelector(":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox");
     if (!box || box.disabled) return;

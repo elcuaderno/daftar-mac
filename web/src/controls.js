@@ -5,12 +5,43 @@
 
 import { escapeHtml as escape } from "./render.js";
 
-/** A code block's header: its language and a Copy button. */
-export function codeHead(lang) {
+/**
+ * The language a code block names, as its corner says it: none for a block
+ * with no language and for `text`, which says nothing a reader needs.
+ */
+export function codeLabel(lang) {
+  const name = String(lang ?? "").trim();
+  return /^(text|txt|plain|plaintext)?$/i.test(name) ? "" : name;
+}
+
+/** A block of plain text, with or without the word, reads as prose: its long lines wrap unless the person says otherwise. */
+export function codeWraps(lang) {
+  return codeLabel(lang) === "";
+}
+
+/**
+ * What stands in a code block's corner: its language, when it says
+ * something, then a button that wraps its long lines or lets them scroll
+ * ([wrapped] is how they are now) and a Copy button.
+ */
+export function codeHead(lang, wrapped = codeWraps(lang)) {
+  const label = codeLabel(lang);
   return (
-    `<span class="code-lang">${escape(lang || "code")}</span>` +
+    (label ? `<span class="code-lang">${escape(label)}</span>` : "") +
+    `<button type="button" class="code-wrap" title="Wrap long lines" aria-label="Wrap long lines" aria-pressed="${wrapped ? "true" : "false"}"><span class="icon" aria-hidden="true"></span></button>` +
     `<button type="button" class="code-copy" title="Copy" aria-label="Copy code"><span class="icon" aria-hidden="true"></span><span class="label">Copy</span></button>`
   );
+}
+
+/**
+ * A code block's panel around its `<pre>`, opened: its classes and the
+ * language's colour and length, which `reader.css` keeps the corner's room
+ * by. Quick Look writes it on a string, the page sets the same on its element.
+ */
+export function codePanel(lang, color, wrapped = codeWraps(lang)) {
+  const label = codeLabel(lang);
+  const classes = ["code-block", label && "has-lang", wrapped && "is-wrapped"].filter(Boolean).join(" ");
+  return { classes, style: `--lang-color: var(${color}); --lang-chars: ${[...label].length}` };
 }
 
 /** The find bar: a search field, its count (said as it changes), and three buttons. */
@@ -186,7 +217,91 @@ export function previewHead({ title, anchor = "", folder = "", missing = false }
   );
 }
 
+/** What a link that leaves the app is, in a word, by its scheme; a web link over https needs none. */
+const LINK_KINDS = { "http:": "not encrypted", "mailto:": "mail", "tel:": "phone", "sms:": "message", "geo:": "map" };
+
+/**
+ * Where a link that leaves the app goes, read as the browser reads it:
+ * `host` is the site (as the browser names it, so a host of look-alike
+ * letters is its `xn--` form), or the address of a mail and the number of a
+ * phone link; `kind` is the word for its scheme. An address that cannot be
+ * read is its own text.
+ */
+export function linkTarget(url) {
+  const text = String(url).trim();
+  let parsed;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return { host: text.slice(0, 80), kind: "" };
+  }
+  const kind = LINK_KINDS[parsed.protocol] ?? (parsed.protocol === "https:" ? "" : parsed.protocol.slice(0, -1));
+  if (parsed.host) return { host: parsed.host, kind };
+  // `mailto:a@b.org?subject=x`: who it is to, not what it says.
+  const to = parsed.pathname.split(/[?;]/)[0];
+  return { host: plainAddress(to) || text.slice(0, 80), kind };
+}
+
+/** The head of a web link's card: where it goes, and what kind of link it is at the end side. */
+export function linkHead(url) {
+  const { host, kind } = linkTarget(url);
+  return `<span class="preview-title" dir="ltr">${escape(host)}</span>` + (kind ? `<span class="preview-path">${escape(kind)}</span>` : "");
+}
+
+/** Marks that change how text reads or shows nothing: an address with one is shown as it is written. */
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+
+/** [text] with its percent codes read, when that hides nothing; else as it is. */
+function plainAddress(text) {
+  try {
+    const plain = decodeURI(text);
+    return UNSEEN.test(plain) ? text : plain;
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The whole address of a link, as the card prints it: its percent codes
+ * read (`%20` is a space, a Persian path is Persian), and no more than
+ * [limit] characters, so the card never scrolls. It is only printed: the
+ * card asks no site for anything.
+ */
+export function linkAddress(url, limit = 300) {
+  const plain = plainAddress(String(url).trim());
+  return plain.length > limit ? plain.slice(0, limit) + "…" : plain;
+}
+
 /** What the footnote popover's head says for a reference drawn as `[1]`: "Footnote 1". */
 export function footnoteLabel(reference) {
   return `Footnote ${reference.replace(/[[\]]/g, "").trim()}`;
+}
+
+/** The letters of a link's hint: the home row first, so the first links of a page are under the fingers, then the rows above and below it. */
+export const HINT_LETTERS = "asdfghjklqwertyuiopzxcvbnm";
+
+/**
+ * The hints of [count] links, in the page's order: every hint as long as
+ * the others, and as short as the letters allow, so no hint starts another
+ * and the last letter typed always decides.
+ */
+export function hintLabels(count, letters = HINT_LETTERS) {
+  if (count <= 0) return [];
+  let length = 1;
+  while (letters.length ** length < count) length++;
+  return Array.from({ length: count }, (_, index) => {
+    let label = "";
+    for (let place = length - 1, rest = index; place >= 0; place--, rest = Math.floor(rest / letters.length)) label = letters[rest % letters.length] + label;
+    return label;
+  });
+}
+
+/**
+ * A link's hint as it is drawn over the link: the letters typed so far
+ * dimmed, the ones still to type after them. It is for the eyes and the
+ * keys: a screen reader has the links themselves.
+ */
+export function linkHint(label, typed = "") {
+  const done = label.startsWith(typed) ? typed.length : 0;
+  return `<span class="link-hint" aria-hidden="true">${done ? `<span class="is-typed">${escape(label.slice(0, done))}</span>` : ""}${escape(label.slice(done))}</span>`;
 }

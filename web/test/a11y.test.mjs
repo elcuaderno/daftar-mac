@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { render, taskLabel, baseName } from "../src/render.js";
-import { codeHead, findBar, foldState, taskChip, relativeDay, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo } from "../src/controls.js";
+import { codeHead, codeLabel, codeWraps, codePanel, hintLabels, linkHint, HINT_LETTERS, findBar, foldState, taskChip, relativeDay, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo } from "../src/controls.js";
 import { renderView } from "../src/bases.js";
 
 const links = { Inbox: "Notes/Inbox.md", "logo.png": "uploads/logo.png" };
@@ -36,6 +36,29 @@ test("a callout says its kind and is a note; a folding one is a details", () => 
   assert.match(html, /<div class="callout" data-callout="warning" dir="auto" role="note">/);
   assert.match(html, /<span class="callout-icon" role="img" aria-label="Warning"><\/span>/);
   assert.match(render("> [!tip]- Fold\n> Body\n"), /<details class="callout"[^>]*dir="auto">.*<summary/s);
+});
+
+test("a code block's corner: its language when it says something, and two named buttons", () => {
+  const head = codeHead("swift");
+  assert.match(head, /^<span class="code-lang">swift<\/span>/);
+  // Wrap is a toggle that says how the lines are now; a named language scrolls from the start.
+  assert.match(head, /<button type="button" class="code-wrap" title="Wrap long lines" aria-label="Wrap long lines" aria-pressed="false"><span class="icon" aria-hidden="true"><\/span><\/button>/);
+  assert.match(codeHead("swift", true), /class="code-wrap"[^>]*aria-pressed="true"/);
+  // A block with no language, and plain text, has no label: "code" and "text" say nothing.
+  for (const lang of ["", "text", "TXT", "plain", "plaintext"]) {
+    assert.equal(codeLabel(lang), "");
+    assert.doesNotMatch(codeHead(lang), /code-lang/);
+    // Plain text reads as prose: its long lines wrap from the start.
+    assert.ok(codeWraps(lang));
+    assert.match(codeHead(lang), /class="code-wrap"[^>]*aria-pressed="true"/);
+    assert.match(codeHead(lang), /class="code-copy"[^>]*aria-label="Copy code"/);
+  }
+  assert.ok(!codeWraps("bash"));
+  assert.match(codeHead("<b>"), /<span class="code-lang">&lt;b&gt;<\/span>/);
+  // The panel keeps the corner's room by the label's length.
+  assert.deepEqual(codePanel("bash", "--aqua"), { classes: "code-block has-lang", style: "--lang-color: var(--aqua); --lang-chars: 4" });
+  assert.deepEqual(codePanel("text", "--accent"), { classes: "code-block is-wrapped", style: "--lang-color: var(--accent); --lang-chars: 0" });
+  assert.deepEqual(codePanel("bash", "--aqua", true).classes, "code-block has-lang is-wrapped");
 });
 
 test("the page's controls are buttons with names", () => {
@@ -103,4 +126,31 @@ test("a task's own line is a span of its own, so a strike does not reach the tas
   const html = render("- [x] parent 📅 2026-11-01\n    - [ ] child\n");
   assert.match(html, /<span class="task-line">parent 📅 2026-11-01<\/span>\s*<ul/);
   assert.match(html, /<span class="task-line">child<\/span>/);
+});
+
+test("link hints: every link has its own letters, as few as there can be, and none starts another", () => {
+  assert.deepEqual(hintLabels(0), []);
+  assert.deepEqual(hintLabels(3), ["a", "s", "d"]);
+  // As many links as letters still have one letter each; one more and every hint has two.
+  assert.deepEqual(hintLabels(HINT_LETTERS.length), [...HINT_LETTERS]);
+  const ten = hintLabels(HINT_LETTERS.length + 1);
+  assert.deepEqual(ten.slice(0, 3), ["aa", "as", "ad"]);
+  assert.equal(ten.at(-1), "sa");
+  for (const count of [1, 9, 26, 27, 676, 677, 2000]) {
+    const labels = hintLabels(count);
+    assert.equal(labels.length, count);
+    assert.equal(new Set(labels).size, count, "no two links share a hint");
+    assert.equal(new Set(labels.map((label) => label.length)).size, 1, "hints of one length: none is the start of another");
+    assert.ok(labels.every((label) => [...label].every((letter) => HINT_LETTERS.includes(letter))));
+  }
+  assert.equal(hintLabels(HINT_LETTERS.length ** 2)[0].length, 2);
+  assert.equal(hintLabels(HINT_LETTERS.length ** 2 + 1)[0].length, 3);
+});
+
+test("a link hint is for the eyes: hidden from a screen reader, with the letters typed dimmed", () => {
+  assert.equal(linkHint("as"), '<span class="link-hint" aria-hidden="true">as</span>');
+  assert.equal(linkHint("as", "a"), '<span class="link-hint" aria-hidden="true"><span class="is-typed">a</span>s</span>');
+  // Letters that are not the hint's start dim nothing.
+  assert.equal(linkHint("as", "d"), '<span class="link-hint" aria-hidden="true">as</span>');
+  assert.equal(linkHint("<"), '<span class="link-hint" aria-hidden="true">&lt;</span>');
 });
