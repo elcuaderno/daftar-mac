@@ -2,23 +2,36 @@ import DaftarCore
 import SwiftUI
 
 /// One task on the board: its box, its words, its note and its days. A
-/// click opens the note at the task, and the card is dragged to a column.
+/// click takes the keys to the card, a double click or Return opens the
+/// note at the task, and the card is dragged to a column. Colour is kept
+/// for what differs from card to card: the status, the priority, a day
+/// that passed.
 struct BoardCard: View {
     var task: VaultTask
-    /// The column's colour.
-    var color: Color
-    var grouping: TaskBoard.Grouping
+    /// The columns the card can move to: each that takes a drop, but its own.
+    var targets: [TaskBoard.Column]
     var model: WindowModel
+    /// The card that has the keys, by its task's id.
+    var focus: FocusState<String?>.Binding
+    /// Drawn as under the pointer, for a picture: the pointer itself sets `hovered`.
+    var lit = false
     @Environment(VaultStore.self) private var store
+    /// The pointer is over this card. The card's own, so that a pointer
+    /// crossing the board draws two cards again and not the board.
+    @ViewState private var hovered = false
+
+    private static let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
 
     var body: some View {
         let rtl = TextDirection.startsRtl(task.task.text)
+        let focused = focus.wrappedValue == task.id
+        let lit = lit || hovered || focused
+        // The box is the task's own status, as the task form draws it, not its column's colour.
+        let look = TaskEditSheet.look(store.index.statuses.type(task.task.status))
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Button {
-                    store.toggleTask(path: task.path, line: task.task.line, status: task.task.status)
-                } label: {
-                    Image(systemName: symbol(task.task.status)).font(.body.weight(.semibold)).foregroundStyle(color)
+                Button(action: toggle) {
+                    Image(systemName: look.symbol).font(.body.weight(.semibold)).foregroundStyle(look.color)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
@@ -29,12 +42,14 @@ struct BoardCard: View {
                     .lineLimit(4)
                     .multilineTextAlignment(rtl ? .trailing : .leading)
                     .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
-                TaskStatusBadge(status: task.task.status)
+                // The two buttons stand where the badge is: it gives way to them, and the card keeps its lines.
+                TaskStatusBadge(status: task.task.status).opacity(lit ? 0 : 1)
             }
             if let reason = task.task.reason { TaskReasonLabel(reason: reason).padding(.leading, 24) }
             HStack(spacing: 5) {
-                Text(Vault.title(of: task.path)).foregroundStyle(Palette.aqua)
-                if !task.task.group.isEmpty { Text("› \(task.task.group)").foregroundStyle(.secondary) }
+                Text(task.task.group.isEmpty ? Vault.title(of: task.path) : "\(Vault.title(of: task.path)) › \(task.task.group)")
+                    .foregroundStyle(.secondary)
+                    .help(task.path)
                 Spacer(minLength: 0)
                 TaskMarks(task: task.task)
                 // A closed card says when it closed; an open one, when it is for.
@@ -49,21 +64,27 @@ struct BoardCard: View {
             .font(.caption).lineLimit(1)
         }
         .padding(10)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(alignment: .leading) {
-            UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 11).fill(color).frame(width: 3)
+        .background(Color.primary.opacity(lit ? 0.05 : 0), in: Self.shape)
+        .background(Palette.panel, in: Self.shape)
+        // The card with the keys has a ring of its own shape, not the system's rectangle.
+        .overlay(Self.shape.strokeBorder(focused ? Palette.accent : Color.primary.opacity(lit ? 0.16 : 0.06), lineWidth: focused ? 2 : 1))
+        .overlay(alignment: .topTrailing) {
+            if lit { actions.padding(5).transition(.opacity) }
         }
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
-        .contentShape(RoundedRectangle(cornerRadius: 11))
-        .onTapGesture { model.open(task.path, line: task.task.line, store: store) }
-        // A card is reached with Tab: Return opens its note, Space ticks it.
-        .focusable(interactions: .activate)
+        .contentShape(Self.shape)
+        .onHover { hovered = $0 }
+        .focusable()
+        .focused(focus, equals: task.id)
+        .focusEffectDisabled()
+        // One click is not yet a wish to leave the board: it gives the card the keys. Two open the note.
+        .onTapGesture { focus.wrappedValue = task.id }
+        .simultaneousGesture(TapGesture(count: 2).onEnded(open))
         .onKeyPress(.return) {
-            model.open(task.path, line: task.task.line, store: store)
+            open()
             return .handled
         }
         .onKeyPress(.space) {
-            store.toggleTask(path: task.path, line: task.task.line, status: task.task.status)
+            toggle()
             return .handled
         }
         // For VoiceOver the card is one element: the task in words, with
@@ -72,40 +93,61 @@ struct BoardCard: View {
         .accessibilityLabel(Spoken.task(task.task, note: Vault.title(of: task.path), today: .today()))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the note at the task")
-        .accessibilityAction(.default) { model.open(task.path, line: task.task.line, store: store) }
-        .accessibilityAction(named: task.task.isOpen ? "Complete" : "Open Again") {
-            store.toggleTask(path: task.path, line: task.task.line, status: task.task.status)
-        }
-        .accessibilityAction(named: "Edit Task") { model.taskEdit = TaskRef(path: task.path, line: task.task.line) }
-        .accessibilityActions {
-            ForEach(TaskBoard.columns([], by: grouping, today: .today()).filter { $0.drop != nil }) { column in
-                Button("Move to \(column.title)") { BoardMoves.move(task, to: column.drop!, model: model, store: store) }
-            }
-        }
+        .accessibilityAction(.default, open)
+        .accessibilityAction(named: "Open Note", open)
+        .accessibilityAction(named: task.task.isOpen ? "Complete" : "Open Again", toggle)
+        .accessibilityAction(named: "Edit Task", edit)
+        .accessibilityActions { moves }
         .draggable(task.id) {
             Text(TaskRow.plain(task.task.text)).lineLimit(2).padding(10).frame(width: 260, alignment: .leading)
                 .background(Palette.panel, in: RoundedRectangle(cornerRadius: 11))
         }
         .contextMenu {
-            Button("Open Note") { model.open(task.path, line: task.task.line, store: store) }
-            Button("Edit Task…") { model.taskEdit = TaskRef(path: task.path, line: task.task.line) }
+            Button("Open Note", action: open)
+            Button("Edit Task…", action: edit)
             StatusMenu(task: task, model: model)
             PostponeMenu(task: task)
-            Divider()
-            ForEach(TaskBoard.columns([], by: grouping, today: .today()).filter { $0.drop != nil }) { column in
-                Button("Move to \(column.title)") { BoardMoves.move(task, to: column.drop!, model: model, store: store) }
+            if !targets.isEmpty {
+                Divider()
+                moves
             }
         }
-        .help(task.path)
     }
 
-    private func symbol(_ status: Character) -> String {
-        switch store.index.statuses.type(status) {
-        case .inProgress: "square.inset.filled"
-        case .done: "checkmark.square.fill"
-        case .cancelled: "xmark.square"
-        case .nonTask: "minus.square"
-        case .todo: "square"
+    /// What a card is most often wanted for, one click away while the pointer or the keys are on it.
+    private var actions: some View {
+        HStack(spacing: 2) {
+            action("Edit Task", "pencil", edit)
+            action("Open Note", "arrow.up.right", open)
+        }
+        .padding(2)
+        .background(Palette.background, in: Capsule())
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+    }
+
+    private func action(_ name: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.caption.weight(.semibold)).frame(width: 22, height: 20).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help(name)
+        .accessibilityLabel(name)
+    }
+
+    /// "Move to" each column the card is not in: the menu's rows and VoiceOver's actions.
+    private var moves: some View {
+        ForEach(targets) { column in
+            Button("Move to \(column.title)") {
+                if let drop = column.drop { BoardMoves.move(task, to: drop, model: model, store: store) }
+            }
         }
     }
+
+    private func open() { model.open(task.path, line: task.task.line, store: store) }
+
+    private func edit() { model.taskEdit = TaskRef(path: task.path, line: task.task.line) }
+
+    private func toggle() { store.toggleTask(path: task.path, line: task.task.line, status: task.task.status) }
 }

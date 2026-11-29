@@ -105,6 +105,35 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         }
     }
 
+    /// Cards alone, as they are and as under the pointer: the two buttons are there only then.
+    @Test func cardPicture() async throws {
+        guard let tasksPicture else { return }
+        let tasks = BoardView.shown(store.index.tasks, excluded: store.excluded, file: nil, query: "", folders: store.settings.taskFolders)
+        let columns = TaskBoard.columns(tasks, by: .status, today: .today(), statuses: store.index.statuses)
+        let some = ["Renew the passport", "Book the train", "Review the wiring diagram", "Dig"].compactMap { text in tasks.first { $0.task.text == text } }
+        for dark in [true, false] {
+            try await draw(CardsPicture(tasks: some, columns: columns), size: CGSize(width: 660, height: 420), to: "\(tasksPicture)-board-cards\(dark ? "" : "-light").png", dark: dark)
+        }
+    }
+
+    private struct CardsPicture: View {
+        var tasks: [VaultTask]
+        var columns: [TaskBoard.Column]
+        @FocusState private var focus: String?
+
+        var body: some View {
+            HStack(alignment: .top, spacing: 20) {
+                ForEach([false, true], id: \.self) { lit in
+                    VStack(spacing: 8) {
+                        ForEach(tasks) { BoardCard(task: $0, targets: TaskBoard.targets(for: $0, in: columns), model: WindowModel(), focus: $focus, lit: lit) }
+                    }
+                    .frame(width: 284)
+                }
+            }
+            .padding(20)
+        }
+    }
+
     /// A window's model whose board is this vault's, grouped by [grouping].
     private func board(_ grouping: TaskBoard.Grouping = .status) -> WindowModel {
         let model = WindowModel()

@@ -42,8 +42,8 @@ struct TaskEditSheet: View {
     @FocusState private var reasonFocused: Bool
 
     /// Each status's look by its type; a status of the vault's own is drawn
-    /// as the default of its type, with its name.
-    private static func look(_ type: TaskState) -> (symbol: String, color: Color) {
+    /// as the default of its type, with its name. The board's cards draw their boxes by it.
+    static func look(_ type: TaskState) -> (symbol: String, color: Color) {
         switch type {
         case .todo: ("square", Palette.accent)
         case .inProgress: ("square.inset.filled", Palette.purple)

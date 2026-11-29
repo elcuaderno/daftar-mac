@@ -8,16 +8,21 @@ struct BoardColumnView: View {
     var column: TaskBoard.Column
     /// Every task on the board: a dropped card is found among them by its id.
     var tasks: [VaultTask]
-    var grouping: TaskBoard.Grouping
+    /// The board's columns, of which this is one: where its cards can move to.
+    var columns: [TaskBoard.Column]
     var model: WindowModel
     /// The column a drag is over.
     @Binding var target: String?
+    /// The card that has the keys.
+    var focus: FocusState<String?>.Binding
     @Environment(VaultStore.self) private var store
     @Environment(\.boardPlain) private var plain
 
     var body: some View {
         let color = column.color
         let lit = target == column.id
+        // Worked out once for the column: a card of it can go to every other column that takes a drop.
+        let targets = TaskBoard.targets(from: column.id, in: columns)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Circle().fill(color).frame(width: 9, height: 9).accessibilityHidden(true)
@@ -36,7 +41,7 @@ struct BoardColumnView: View {
                 LazyVStack(spacing: 8) {
                     // A picture of the board is of its first cards: it has no scroll view to hold the rest.
                     ForEach(plain ? Array(column.tasks.prefix(BoardScroll<EmptyView>.plainCards)) : column.tasks) {
-                        BoardCard(task: $0, color: color, grouping: grouping, model: model)
+                        BoardCard(task: $0, targets: targets, model: model, focus: focus)
                     }
                 }
                 .padding(.bottom, 8)

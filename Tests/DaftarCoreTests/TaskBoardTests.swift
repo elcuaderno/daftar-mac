@@ -50,6 +50,25 @@ import Testing
         #expect(columns[1].tasks.map(\.task.text) == ["book", "pack"])
     }
 
+    @Test func aCardMovesToEveryColumnThatTakesADropButItsOwn() {
+        let build = task("- [/] Build", line: 2), late = task("- [ ] Late 📅 2026-10-20", line: 3)
+        let tasks = [task("- [ ] Write 📅 2026-10-27", line: 0), build, late]
+        let status = TaskBoard.columns(tasks, by: .status, today: today)
+        #expect(TaskBoard.targets(for: build, in: status).map(\.id) == ["todo", "done", "cancelled"])
+        #expect(TaskBoard.targets(from: "doing", in: status).map(\.id) == ["todo", "done", "cancelled"])
+        #expect(TaskBoard.targets(for: late, in: status).map(\.id) == ["doing", "done", "cancelled"])
+        // By day: Overdue, Slipped and Later take no drop, and an overdue card is in none of the ones that do.
+        let day = TaskBoard.columns(tasks, by: .day, today: today)
+        #expect(TaskBoard.targets(for: late, in: day).map(\.id) == ["today", "tomorrow", "week", "none"])
+        #expect(TaskBoard.targets(for: build, in: day).map(\.id) == ["today", "tomorrow", "week"])
+        #expect(TaskBoard.targets(for: build, in: day) == TaskBoard.targets(from: "none", in: day))
+        // A task on no column of the board can go to each.
+        #expect(TaskBoard.targets(for: task("- [ ] Elsewhere", line: 9), in: status).count == 4)
+        // By file and by project nothing is written by a drop: no target.
+        #expect(TaskBoard.targets(for: build, in: TaskBoard.columns(tasks, by: .file, today: today)).isEmpty)
+        #expect(TaskBoard.targets(for: build, in: TaskBoard.columns(tasks, by: .project, today: today)).isEmpty)
+    }
+
     @Test func fileColumns() {
         let tasks = [task("- [ ] B", path: "Tasks/Zeta.md"), task("- [ ] A", path: "Tasks/Alpha.md"), task("- [x] C", path: "Tasks/Beta.md")]
         #expect(TaskBoard.columns(tasks, by: .file, today: today).map(\.title) == ["Alpha", "Zeta"])

@@ -33,6 +33,8 @@ import WebKit
         var role: String
         var name: String
         var value: String
+        /// The named actions VoiceOver offers on it.
+        var actions: [String] = []
     }
 
     /// [view] in a window off screen, and every element of its tree.
@@ -71,6 +73,10 @@ import WebKit
             let label = text(get("accessibilityLabel", .description))
             let title = text(get("accessibilityTitle", .title))
             out.append(Element(role: text(get("accessibilityRole", .role)), name: label.isEmpty ? title : label, value: text(get("accessibilityValue", .value))))
+            let actions = NSSelectorFromString("accessibilityCustomActions")
+            if element.responds(to: actions), let found = element.perform(actions)?.takeUnretainedValue() as? [NSAccessibilityCustomAction] {
+                out[out.count - 1].actions = found.map(\.name)
+            }
             // A scroll bar's arrows and page areas are AppKit's, not the app's.
             guard out.last?.role != NSAccessibility.Role.scrollBar.rawValue else { return }
             for child in get("accessibilityChildren", .children) as? [Any] ?? [] { walk(child, depth: depth + 1) }
@@ -102,6 +108,10 @@ import WebKit
         let names = found.map(\.name)
         #expect(names.contains { $0.hasPrefix("Build the shelf, in progress") })
         #expect(names.contains { $0.hasPrefix("To do, ") || $0.hasPrefix("To Do, ") || $0.contains(", 2 tasks") })
+        // What the pointer does on a card VoiceOver does by name, and a card is not offered the column it is in.
+        let card = try #require(found.first { $0.name.hasPrefix("Build the shelf, in progress") })
+        #expect(card.actions.contains("Edit Task") && card.actions.contains("Open Note") && card.actions.contains("Complete"))
+        #expect(Set(card.actions.filter { $0.hasPrefix("Move to ") }) == ["Move to To Do", "Move to Done", "Move to Cancelled"], "\(card.actions)")
     }
 
     @Test func jobCardsAreElementsWithTheirApplication() async throws {

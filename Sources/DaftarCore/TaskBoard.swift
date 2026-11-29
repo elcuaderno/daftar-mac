@@ -113,6 +113,18 @@ public enum TaskBoard {
         }
     }
 
+    /// The columns a card of the column [id] can be moved to: each that
+    /// takes a drop, but its own. None in a grouping no drop changes.
+    public static func targets(from id: Column.ID, in columns: [Column]) -> [Column] {
+        columns.filter { $0.drop != nil && $0.id != id }
+    }
+
+    /// The columns [task] can be moved to: each that takes a drop and does not hold it already.
+    public static func targets(for task: VaultTask, in columns: [Column]) -> [Column] {
+        let own = columns.first { $0.tasks.contains { $0.id == task.id } }?.id
+        return columns.filter { $0.drop != nil && $0.id != own }
+    }
+
     /// [tasks] in the order of [open], with each task's day and rank worked
     /// out once before the sort: the comparator made them again for every
     /// comparison, a third of a second for a column of 35,000 tasks.

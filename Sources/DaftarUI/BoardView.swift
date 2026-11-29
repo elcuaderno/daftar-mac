@@ -9,6 +9,8 @@ struct BoardView: View {
     @Environment(VaultStore.self) private var store
     /// The column a drag is over.
     @ViewState private var target: String?
+    /// The card that has the keys, by its task's id.
+    @FocusState private var focusedCard: String?
     /// The filtered tasks and the notes that hold tasks, kept until the
     /// vault or a filter changes: a drag over a column or a change of the
     /// grouping draws the board again and must not walk every task again.
@@ -65,7 +67,7 @@ struct BoardView: View {
             } else {
                 BoardScroll(.horizontal) {
                     HStack(alignment: .top, spacing: 14) {
-                        ForEach(columns) { BoardColumnView(column: $0, tasks: tasks, grouping: board.grouping, model: model, target: $target) }
+                        ForEach(columns) { BoardColumnView(column: $0, tasks: tasks, columns: columns, model: model, target: $target, focus: $focusedCard) }
                     }
                     .padding(16)
                 }
