@@ -172,7 +172,8 @@ struct BreadcrumbRow: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .modifier(CrumbHover())
+        // A crumb under the pointer has a faint fill, and no other decoration.
+        .hoverHighlight(RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous))
         .help(folder.isEmpty ? "What is at the top of \(store.name)" : "What is in \(name)")
         .accessibilityLabel(folder.isEmpty ? "Vault \(name)" : "Folder \(name)")
         .accessibilityHint("Shows what is in it")
@@ -246,17 +247,7 @@ struct BreadcrumbRow: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .modifier(CrumbHover())
-    }
-}
-
-/// A crumb under the pointer has a faint fill, and no other decoration.
-private struct CrumbHover: ViewModifier {
-    @ViewState private var hovered = false
-
-    func body(content: Content) -> some View {
-        content
-            .background(hovered ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 5))
-            .onHover { hovered = $0 }
+        // A crumb under the pointer has a faint fill, and no other decoration.
+        .hoverHighlight(RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous))
     }
 }
