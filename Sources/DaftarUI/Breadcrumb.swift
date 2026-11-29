@@ -53,8 +53,9 @@ struct Breadcrumb: View {
             words = counted
         }
         .overlay(alignment: .bottom) {
-            LinearGradient(colors: [Palette.accent.opacity(0.5), Palette.pink.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(height: 1)
+            // A hairline in the system's own separator colour: the bar is over the text being read.
+            Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+                .accessibilityHidden(true)
         }
     }
 
