@@ -19,7 +19,7 @@ import WebKit
     static let trip = """
         # Trip
 
-        The plan of the week, with [[Hotel]] and a #travel tag.
+        The plan of the week, with [[Hotel]], a #travel tag and [the portal](https://example.org/a%20b?x=1).
 
         ## Flights [[Hotel]]
 
@@ -261,5 +261,43 @@ import WebKit
         #expect(opened.all.map(\.anchor) == ["Address", "Address"])
         #expect(opened.all.map(\.newTab) == [false, true])
         #expect(opened.beside == ["Hotel.md"])
+    }
+
+    // MARK: - A web link says where it goes
+
+    /// The pointer comes to rest on the first node of [selector].
+    static func rest(on selector: String) -> String {
+        "document.querySelector(\(quoted(selector))).dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); 1"
+    }
+
+    @Test func aWebLinkSaysWhereItGoesBeforeItIsClicked() async throws {
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        let link = "#note a[href^='https://example.org']"
+        _ = try await run(web, Self.rest(on: link))
+        // Not at once: the pointer rests first.
+        #expect(try await run(web, "String(document.querySelector('.preview.is-open') === null)") == "true")
+        #expect(try await wait(web, "document.querySelector('.preview.is-open[data-kind=link]')"))
+        #expect(try await run(web, "document.querySelector('.preview .preview-title').textContent") == "example.org")
+        #expect(try await run(web, "document.querySelector('.preview .preview-url').textContent") == "https://example.org/a b?x=1")
+        // A click in the card's body follows nothing, and the card takes no Tab stop.
+        #expect(try await run(web, "String(document.querySelectorAll('.preview a[href], .preview button').length)") == "0")
+        // A key closes it, as it closes a note's card.
+        _ = try await run(web, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true })); 1")
+        #expect(try await run(web, "String(document.querySelector('.preview.is-open') === null)") == "true")
+        // A tag and a link to a note have no such card.
+        _ = try await run(web, Self.rest(on: "#note a.tag"))
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(try await run(web, "String(document.querySelector('.preview.is-open') === null)") == "true")
+    }
+
+    @Test func theSettingThatTurnsLinkCardsOffTurnsThisOneOff() async throws {
+        store.openSynchronously(root)
+        store.settings.linkPreview = false
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        _ = try await run(web, Self.rest(on: "#note a[href^='https://example.org']"))
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(try await run(web, "String(document.querySelector('.preview.is-open') === null)") == "true")
     }
 }

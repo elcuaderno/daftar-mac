@@ -5,7 +5,7 @@
 import { render, renderInline, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
 import { renderView } from "./bases.js";
 import { renderCanvas, bounds, fit } from "./canvas.js";
-import { codeHead, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel } from "./controls.js";
+import { codeHead, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress } from "./controls.js";
 import { headingPath, leftOut } from "./sectionbar.js";
 import { sortOrder, nextSort, sortMark, sortWord, keptSorts } from "./tablesort.js";
 import { PanZoom, percent, svgSize } from "./viewer.js";
@@ -414,7 +414,7 @@ function previewCard() {
   return card;
 }
 
-/** The card with [head] and [body] at [link]; [kind] is "note" or "footnote". */
+/** The card with [head] and [body] at [link]; [kind] is "note", "footnote" or "link". */
 function openCard(link, head, body, kind) {
   const card = previewCard();
   card.dataset.kind = kind;
@@ -477,6 +477,25 @@ async function showPreview(link) {
   const title = note.title ?? (path.split("/").pop() ?? path).replace(/\.md$/i, "");
   openCard(link, previewHead({ title, anchor, folder: path.split("/").slice(0, -1).join("/") }), body, "note");
   await drawDiagrams(preview.card);
+}
+
+/** A link that leaves the app: an address with a scheme, not one of the page's own links. */
+function leavesApp(link) {
+  if (link.matches(".internal-link, .tag, .detected, .footnote-backref, .canvas-link-card") || link.closest("sup.footnote-ref, .preview")) return false;
+  return /^[a-z][a-z0-9+.-]*:/i.test(link.getAttribute("href") ?? "");
+}
+
+/**
+ * The card of a link that leaves the app: where it goes, before it is
+ * clicked. The site in the head, the whole address under it. Nothing is
+ * asked of the site: the card prints the address the note wrote.
+ */
+function showLink(link) {
+  if (preview.link !== link) return;
+  const address = link.getAttribute("href") ?? "";
+  const line = Object.assign(document.createElement("p"), { className: "preview-url", textContent: linkAddress(address) });
+  line.dir = "ltr";
+  openCard(link, linkHead(address), [line], "link");
 }
 
 /**
@@ -565,7 +584,13 @@ document.addEventListener("mouseover", (event) => {
   const link = event.target.closest?.("a.internal-link");
   // Not inside another card, not for a file that is no note, and not for an
   // embed's title: the card would say what is right under it.
-  if (!link || link.closest(".preview") || link.classList.contains("attachment") || link.classList.contains("embed-title")) return;
+  if (!link) {
+    // A link that leaves the app says where it goes.
+    const out = event.target.closest?.("#note a[href]");
+    if (out && leavesApp(out)) rest(out, () => showLink(out));
+    return;
+  }
+  if (link.closest(".preview") || link.classList.contains("attachment") || link.classList.contains("embed-title")) return;
   const path = link.dataset.path ?? "";
   if (path ? !/\.md$/i.test(path) : !link.dataset.target) return;
   if (path === current.path && !link.dataset.anchor) return;
@@ -574,7 +599,7 @@ document.addEventListener("mouseover", (event) => {
 // Leaving the link hides the card, each time: a listener on the link
 // itself would be spent by a quick leave and come back.
 document.addEventListener("mouseout", (event) => {
-  const link = event.target.closest?.("a.internal-link, sup.footnote-ref a");
+  const link = event.target.closest?.("a");
   if (!link || link !== preview.link || link.contains(event.relatedTarget) || preview.pinned) return;
   hidePreviewSoon();
 });
@@ -2247,8 +2272,8 @@ document.addEventListener("click", (event) => {
     post({ kind: "toggleTask", line: Number(box.dataset.line), status: box.dataset.status, path: box.dataset.path ?? "" });
     return;
   }
-  // A link's card: its head opens the note as the link does, and its body does nothing.
-  const card = event.target.closest('.preview[data-kind="note"]');
+  // A link's card: its head opens the note, or follows the web link, as the link does, and its body does nothing.
+  const card = event.target.closest('.preview[data-kind="note"], .preview[data-kind="link"]');
   if (card) {
     event.preventDefault();
     const opener = preview.link;

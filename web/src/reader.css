@@ -806,8 +806,12 @@ li.task-list-item.is-checked > p > .task-line > :is(.query-date:not(.is-done, .i
   background: var(--panel);
   border-bottom: 1px solid var(--table-hairline);
 }
-/* A click on a note's head opens the note. */
-.preview[data-kind="note"] .preview-head { cursor: pointer; }
+/* A click on a note's head opens the note, and on a web link's follows the link. */
+.preview[data-kind="note"] .preview-head, .preview[data-kind="link"] .preview-head { cursor: pointer; }
+/* A web link's card: the site in its head, the whole address under it, in the code font, wrapped and never scrolled. */
+.preview[data-kind="link"] .preview-title { font-family: var(--font-mono); font-size: 0.95em; overflow-wrap: anywhere; }
+.preview[data-kind="link"] .preview-body { overflow: hidden; }
+.preview-url { margin: 0; font-family: var(--font-mono); font-size: 0.88em; line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; text-align: left; }
 .preview-title { font-weight: 700; color: var(--accent); }
 .preview-title.is-missing { color: var(--text-muted); }
 .preview-anchor { color: var(--h3-color); font-weight: 600; }

@@ -186,6 +186,61 @@ export function previewHead({ title, anchor = "", folder = "", missing = false }
   );
 }
 
+/** What a link that leaves the app is, in a word, by its scheme; a web link over https needs none. */
+const LINK_KINDS = { "http:": "not encrypted", "mailto:": "mail", "tel:": "phone", "sms:": "message", "geo:": "map" };
+
+/**
+ * Where a link that leaves the app goes, read as the browser reads it:
+ * `host` is the site (as the browser names it, so a host of look-alike
+ * letters is its `xn--` form), or the address of a mail and the number of a
+ * phone link; `kind` is the word for its scheme. An address that cannot be
+ * read is its own text.
+ */
+export function linkTarget(url) {
+  const text = String(url).trim();
+  let parsed;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return { host: text.slice(0, 80), kind: "" };
+  }
+  const kind = LINK_KINDS[parsed.protocol] ?? (parsed.protocol === "https:" ? "" : parsed.protocol.slice(0, -1));
+  if (parsed.host) return { host: parsed.host, kind };
+  // `mailto:a@b.org?subject=x`: who it is to, not what it says.
+  const to = parsed.pathname.split(/[?;]/)[0];
+  return { host: plainAddress(to) || text.slice(0, 80), kind };
+}
+
+/** The head of a web link's card: where it goes, and what kind of link it is at the end side. */
+export function linkHead(url) {
+  const { host, kind } = linkTarget(url);
+  return `<span class="preview-title" dir="ltr">${escape(host)}</span>` + (kind ? `<span class="preview-path">${escape(kind)}</span>` : "");
+}
+
+/** Marks that change how text reads or shows nothing: an address with one is shown as it is written. */
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+
+/** [text] with its percent codes read, when that hides nothing; else as it is. */
+function plainAddress(text) {
+  try {
+    const plain = decodeURI(text);
+    return UNSEEN.test(plain) ? text : plain;
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The whole address of a link, as the card prints it: its percent codes
+ * read (`%20` is a space, a Persian path is Persian), and no more than
+ * [limit] characters, so the card never scrolls. It is only printed: the
+ * card asks no site for anything.
+ */
+export function linkAddress(url, limit = 300) {
+  const plain = plainAddress(String(url).trim());
+  return plain.length > limit ? plain.slice(0, limit) + "…" : plain;
+}
+
 /** What the footnote popover's head says for a reference drawn as `[1]`: "Footnote 1". */
 export function footnoteLabel(reference) {
   return `Footnote ${reference.replace(/[[\]]/g, "").trim()}`;
