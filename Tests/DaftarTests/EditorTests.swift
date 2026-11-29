@@ -172,10 +172,10 @@ import Testing
     @Test func completionOffersNotes() {
         end()
         view.insertText("[[Kub", replacementRange: view.selectedRange())
-        let range = view.rangeForUserCompletion
-        #expect((view.string as NSString).substring(with: range) == "Kub")
-        let names = controller.textView(view, completions: [], forPartialWordRange: range, indexOfSelectedItem: nil)
-        #expect(names.first == "Kubernetes")
+        view.complete(nil)
+        let bar = view.extras.linkBar
+        #expect(bar.map { (view.string as NSString).substring(with: $0.range) } == "Kub")
+        #expect(bar?.rows.first?.label == "Kubernetes")
     }
 
     @Test func savesToTheFile() throws {
@@ -392,6 +392,107 @@ import Testing
         #expect(view.selectedRange().location == 4)
     }
 
+    /// ⌘B is a toggle: it frees the word selected inside its marks, takes
+    /// the word under the caret, and a second press leaves the pair the
+    /// first opened. Each press is one step to undo.
+    @Test func aFormattingKeyTogglesAndIsOneStepToUndo() throws {
+        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let undo = try #require(view.undoManager)
+        undo.groupsByEvent = false
+        defer { undo.groupsByEvent = true }
+        func press(_ marker: String) {
+            undo.beginUndoGrouping()
+            view.wrap(marker)
+            undo.endUndoGrouping()
+        }
+        put("make this bold", cursor: 0)
+        view.setSelectedRange(NSRange(location: 5, length: 4))
+        press("**")
+        #expect(view.string == "make **this** bold" && view.selectedRange() == NSRange(location: 7, length: 4))
+        // The fault: a second ⌘B on the same selection wrote `****this****`.
+        press("**")
+        #expect(view.string == "make this bold" && view.selectedRange() == NSRange(location: 5, length: 4))
+        undo.undo()
+        #expect(view.string == "make **this** bold")
+        undo.undo()
+        #expect(view.string == "make this bold")
+        // A caret in a word: the word, and the caret at its letter.
+        put("make this bold", cursor: 7)
+        press("==")
+        #expect(view.string == "make ==this== bold" && view.selectedRange() == NSRange(location: 9, length: 0))
+        undo.undo()
+        #expect(view.string == "make this bold")
+        // No selection, not in a word: a pair to type in, and the key again steps out of it without an edit.
+        put("say ", cursor: 4)
+        press("**")
+        #expect(view.string == "say ****" && view.selectedRange().location == 6)
+        undo.beginUndoGrouping()
+        view.insertText("it", replacementRange: view.selectedRange())
+        undo.endUndoGrouping()
+        let before = view.string
+        press("**")
+        #expect(view.string == before && before == "say **it**" && view.selectedRange().location == 10)
+        // The pair with nothing typed in it goes with the second press.
+        put("say ", cursor: 4)
+        press("*")
+        press("*")
+        #expect(view.string == "say " && view.selectedRange().location == 4)
+        // A highlight in a colour, and the colour changed.
+        put("a trap here", cursor: 0)
+        view.setSelectedRange(NSRange(location: 2, length: 4))
+        undo.beginUndoGrouping()
+        view.highlight(circle: "🔴")
+        undo.endUndoGrouping()
+        #expect(view.string == "a ==🔴trap== here" && (view.string as NSString).substring(with: view.selectedRange()) == "trap")
+        undo.beginUndoGrouping()
+        view.highlight(circle: nil)
+        undo.endUndoGrouping()
+        #expect(view.string == "a ==trap== here")
+    }
+
+    /// ⌘↩ and ⌥⌘1…6 act on every line the selection touches, as one step.
+    @Test func theTaskAndHeadingKeysTakeEverySelectedLine() throws {
+        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let undo = try #require(view.undoManager)
+        undo.groupsByEvent = false
+        defer { undo.groupsByEvent = true }
+        func step(_ key: () -> Void) {
+            undo.beginUndoGrouping()
+            key()
+            undo.endUndoGrouping()
+        }
+        let note = "one\ntwo\n\n- three\nlast\n"
+        put(note, cursor: 0)
+        // From inside the first line to the start of `last`: that line is not touched.
+        view.setSelectedRange(NSRange(location: 1, length: (note as NSString).range(of: "last").location - 1))
+        step { view.toggleTask() }
+        #expect(view.string == "- [ ] one\n- [ ] two\n\n- [ ] three\nlast\n")
+        #expect((view.string as NSString).substring(with: view.selectedRange()) == "- [ ] one\n- [ ] two\n\n- [ ] three")
+        // The lines are still selected: the key again ticks them all.
+        step { view.toggleTask() }
+        let today = Day.today().description
+        #expect(view.string == "- [x] one ✅ \(today)\n- [x] two ✅ \(today)\n\n- [x] three ✅ \(today)\nlast\n")
+        step { view.toggleTask() }
+        #expect(view.string == "- [ ] one\n- [ ] two\n\n- [ ] three\nlast\n")
+        put(note, cursor: 0)
+        view.setSelectedRange(NSRange(location: 0, length: 7))
+        step { view.setHeading(level: 2) }
+        #expect(view.string == "## one\n## two\n\n- three\nlast\n")
+        undo.undo()
+        #expect(view.string == note)
+        // One line, with or without a selection in it, is as before.
+        put(note, cursor: 5)
+        step { view.setHeading(level: 3) }
+        #expect(view.string == "one\n### two\n\n- three\nlast\n")
+        view.setSelectedRange((view.string as NSString).range(of: "thr"))
+        step { view.toggleTask() }
+        #expect(view.string == "one\n### two\n\n- [ ] three\nlast\n")
+    }
+
     @Test func aLinkPastedOnWordsAndLinesThatMove() {
         put("see the docs here", cursor: 0)
         view.setSelectedRange(NSRange(location: 8, length: 4))
@@ -487,9 +588,12 @@ import Testing
         view.setSelectedRange((view.string as NSString).range(of: "plain"))
         let bar = try #require(view.extras.formatBar)
         #expect(!bar.isHidden)
-        let buttons = try #require(bar.subviews.first as? NSStackView).arrangedSubviews.compactMap { $0 as? NSButton }
+        let buttons = bar.buttons
         #expect(buttons.count == FormatBar.items.count)
-        buttons[0].performClick(nil)
+        // Each button names its key, as the Format menu has it, to the pointer and to VoiceOver.
+        #expect(buttons.map(\.toolTip) == ["Bold (⌘B)", "Italic (⌘I)", "Highlight (⇧⌘H)", "Inline Code (⇧⌘C)", "Strikethrough (⇧⌘X)", "Link to Note (⌘K)"])
+        #expect(buttons.map { $0.accessibilityLabel() } == buttons.map(\.toolTip))
+        #expect(buttons[0].accessibilityPerformPress())
         #expect(view.string.hasPrefix("Some **plain** words here."))
         // The word is still selected, inside its marks: the bar stays.
         #expect((view.string as NSString).substring(with: view.selectedRange()) == "plain" && !bar.isHidden)

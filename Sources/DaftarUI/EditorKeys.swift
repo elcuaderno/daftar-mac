@@ -48,7 +48,16 @@ extension NoteTextView {
             return replace(replaced, with: text, select: NSRange(location: start + MarkdownTable.cellStart(formatted.last!, column: 0), length: 0))
         }
         guard cursor.length == 0, cursor.location == NSMaxRange(line) else { return super.insertNewline(sender) }
-        switch EditorCommands.onReturn(after: ns.substring(with: line)) {
+        // A `>` in code, math, a comment or the front matter is no quote: `>>> ` in a fence is a prompt, not a line to clear.
+        if !EditorCommands.isListItem(ns.substring(with: line)), let controller, controller.blockStates.peek(before: line.location, in: ns) != .normal {
+            return super.insertNewline(sender)
+        }
+        // A callout's title with its empty body already under it, as the slash bar writes it: Return goes to the body.
+        if Callout.head(of: ns.substring(with: line)) != nil, let body = EditorCommands.emptyCalloutBody(in: ns, afterLineEndingAt: NSMaxRange(line)) {
+            return setSelectedRange(NSRange(location: body, length: 0))
+        }
+        let above = line.location > 0 ? ns.substring(with: ns.lineRange(for: NSRange(location: line.location - 1, length: 0))).trimmingCharacters(in: .newlines) : nil
+        switch EditorCommands.onReturn(after: ns.substring(with: line), under: above) {
         case .insert(let text):
             insertText(text, replacementRange: cursor)
         case .endList:
@@ -221,12 +230,7 @@ extension NoteTextView {
         }
         // ⌥⌘1 to ⌥⌘6 make the line a heading, ⌥⌘0 plain text.
         if flags == [.command, .option], let digit = Int(key), (0...6).contains(digit) {
-            let line = currentLineRange()
-            let text = ns.substring(with: line)
-            let body = text.hasSuffix("\n") ? String(text.dropLast()) : text
-            let headed = EditorCommands.heading(body, level: digit)
-            replace(NSRange(location: line.location, length: (body as NSString).length), with: headed,
-                select: NSRange(location: line.location + (headed as NSString).length, length: 0))
+            setHeading(level: digit)
             return true
         }
         return super.performKeyEquivalent(with: event)
@@ -249,7 +253,7 @@ extension NoteTextView {
     }
 
     /// ⇧⌘K: the selected lines go, and the cursor stays on the line after them.
-    private func deleteLines() {
+    func deleteLines() {
         var lines = linesInSelection()
         // The last line takes the line break before it.
         if NSMaxRange(lines) == ns.length, lines.location > 0, !ns.substring(with: lines).hasSuffix("\n") {
@@ -258,25 +262,65 @@ extension NoteTextView {
         replace(lines, with: "", select: NSRange(location: min(lines.location, ns.length), length: 0))
     }
 
-    /// ⌘↩: tick, open, or make a task of the line.
-    private func toggleTask() {
+    /// The lines the selection touches, when it reaches over more than one:
+    /// their range without the last line break, and each line's text. A
+    /// selection that ends at a line's start does not touch that line.
+    private func selectedLines() -> (range: NSRange, lines: [String], eol: String)? {
+        let selection = selectedRange()
+        guard selection.length > 0 else { return nil }
+        var range = ns.lineRange(for: NSRange(location: selection.location, length: selection.length - 1))
+        while range.length > 0, [10, 13].contains(ns.character(at: NSMaxRange(range) - 1)) { range.length -= 1 }
+        let raw = ns.substring(with: range) as NSString
+        // A note from Windows keeps its line breaks.
+        let eol = raw.range(of: "\r\n").location != NSNotFound ? "\r\n" : "\n"
+        let lines = raw.components(separatedBy: eol)
+        return lines.count > 1 ? (range, lines, eol) : nil
+    }
+
+    /// ⌥⌘1 to ⌥⌘6 and ⌥⌘0: the line as a heading of [level], the same level
+    /// again or 0 as plain text; every line of a selection of lines, as one step.
+    func setHeading(level: Int) {
+        if let selected = selectedLines() {
+            let text = EditorCommands.headings(selected.lines, level: level).joined(separator: selected.eol)
+            return replace(selected.range, with: text, select: NSRange(location: selected.range.location, length: (text as NSString).length))
+        }
+        let line = currentLineRange()
+        let text = ns.substring(with: line)
+        let body = text.hasSuffix("\n") ? String(text.dropLast()) : text
+        let headed = EditorCommands.heading(body, level: level)
+        replace(NSRange(location: line.location, length: (body as NSString).length), with: headed,
+            select: NSRange(location: line.location + (headed as NSString).length, length: 0))
+    }
+
+    /// ⌘↩: tick, open, or make a task of the line; every line of a selection of lines, as one step.
+    func toggleTask() {
+        if let selected = selectedLines() {
+            let text = EditorCommands.toggleTasks(selected.lines, today: .today()).joined(separator: selected.eol)
+            return replace(selected.range, with: text, select: NSRange(location: selected.range.location, length: (text as NSString).length))
+        }
         let line = currentLineRange()
         let lines = EditorCommands.toggleTask(ns.substring(with: line), today: .today())
         let text = lines.joined(separator: "\n")
         replace(line, with: text, select: NSRange(location: line.location + (lines[0] as NSString).length, length: 0))
     }
 
-    /// Wraps the selection in a marker, or takes it off when it is there.
+    /// ⌘B and its like: the marker goes around the selection or comes off
+    /// it, a caret in a word takes the word, and a second press leaves the
+    /// pair the first opened (`InlineFormat.toggle`). One step to undo.
     func wrap(_ marker: String) {
-        let range = selectedRange()
-        let selected = ns.substring(with: range)
-        let width = (marker as NSString).length
-        if selected.hasPrefix(marker), selected.hasSuffix(marker), selected.count >= 2 * marker.count {
-            let inner = String(selected.dropFirst(marker.count).dropLast(marker.count))
-            replace(range, with: inner, select: NSRange(location: range.location, length: (inner as NSString).length))
-        } else {
-            replace(range, with: marker + selected + marker, select: NSRange(location: range.location + width, length: range.length))
-        }
+        apply(InlineFormat.toggle(marker: marker, in: ns, selection: selectedRange()))
+    }
+
+    /// The highlight in a colour: [circle] is the emoji after `==`, nil the default colour.
+    func highlight(circle: String?) {
+        apply(InlineFormat.highlight(circle: circle, in: ns, selection: selectedRange()))
+    }
+
+    private func apply(_ edit: InlineFormat.Edit) {
+        guard edit.changesText else { return setSelectedRange(edit.selection) }
+        breakUndoCoalescing()
+        replace(edit.range, with: edit.text, select: edit.selection)
+        breakUndoCoalescing()
     }
 
     /// ⌘K: `[[selection]]`, and the note completion when nothing is selected.
@@ -375,16 +419,6 @@ extension NoteTextView {
         }
         if let auto = autoClosed { autoClosed = at.length == 0 && at.location <= auto && at.location > 0 ? auto - 1 : nil }
         super.deleteBackward(sender)
-    }
-
-    override var rangeForUserCompletion: NSRange {
-        completionRange() ?? super.rangeForUserCompletion
-    }
-
-    override func insertCompletion(_ word: String, forPartialWordRange charRange: NSRange, movement: Int, isFinal flag: Bool) {
-        // A row shows a label; what goes in is the row's own text.
-        super.insertCompletion(completion.insert(for: word), forPartialWordRange: charRange, movement: movement, isFinal: flag)
-        if flag { finishCompletion(word, movement: movement) }
     }
 
     // MARK: Dropping files

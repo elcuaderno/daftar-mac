@@ -784,6 +784,86 @@ import Testing
         #expect(EditorCommands.onReturn(after: "plain") == nil)
     }
 
+    /// Return in a quote goes on with the quote, and a callout's first line
+    /// gets the line that is `>` alone before its body.
+    @Test func returnContinuesAQuoteAndACallout() {
+        #expect(EditorCommands.onReturn(after: "> said") == .insert("\n> "))
+        #expect(EditorCommands.onReturn(after: ">said") == .insert("\n> "))
+        #expect(EditorCommands.onReturn(after: "> گفت") == .insert("\n> "))
+        // A nested quote keeps its depth, written as the vault writes it, after the line's own indent.
+        #expect(EditorCommands.onReturn(after: "> > deeper") == .insert("\n> > "))
+        #expect(EditorCommands.onReturn(after: ">> deeper") == .insert("\n> > "))
+        #expect(EditorCommands.onReturn(after: "    > in an item") == .insert("\n    > "))
+        // A callout's first line, with a title or none, folded or not, nested or not.
+        #expect(EditorCommands.onReturn(after: "> [!note] A title") == .insert("\n>\n> "))
+        #expect(EditorCommands.onReturn(after: "> [!warning]") == .insert("\n>\n> "))
+        #expect(EditorCommands.onReturn(after: "> [!tip]- Folded") == .insert("\n>\n> "))
+        #expect(EditorCommands.onReturn(after: "> > [!info] Inside") == .insert("\n> >\n> > "))
+        // A line that holds only the marks leaves the quote: two Returns end it.
+        #expect(EditorCommands.onReturn(after: "> ") == .endList)
+        #expect(EditorCommands.onReturn(after: ">") == .endList)
+        #expect(EditorCommands.onReturn(after: "> > ") == .endList)
+        // But the `>` alone under a callout's title is the line the vault requires: Return goes into the body and keeps it.
+        #expect(EditorCommands.onReturn(after: ">", under: "> [!note] A title") == .insert("\n> "))
+        #expect(EditorCommands.onReturn(after: "> >", under: "> > [!info] Inside") == .insert("\n> > "))
+        #expect(EditorCommands.onReturn(after: ">", under: "> said") == .endList)
+        // A list in a quote is a list, as before.
+        #expect(EditorCommands.onReturn(after: "> - quoted") == .insert("\n> - "))
+        #expect(EditorCommands.onReturn(after: "> 1. first") == .insert("\n> 2. "))
+        #expect(EditorCommands.onReturn(after: "> - ") == .endList)
+        // A `>` that does not start the line is text.
+        #expect(EditorCommands.onReturn(after: "a > b") == nil)
+        #expect(EditorCommands.onReturn(after: "") == nil)
+    }
+
+    /// The callout the slash bar writes has its body there: Return after
+    /// the title finds it, and writes no second pair of lines.
+    @Test func returnAfterACalloutsTitleFindsItsEmptyBody() {
+        func body(_ note: String) -> Int? {
+            let text = note as NSString
+            return EditorCommands.emptyCalloutBody(in: text, afterLineEndingAt: text.range(of: "\n").location)
+        }
+        #expect(body("> [!note] Title\n>\n> ") == 20)
+        #expect(body("> [!note] Title\n>\n> \nnext") == 20)
+        #expect(body("> [!note] Title\n>\n>") == 19)
+        #expect(body("> > [!note] T\n> >\n> > ") == 22)
+        // A body with text, no line of `>` alone, or nothing under the title: Return writes the lines.
+        #expect(body("> [!note] Title\n>\n> body") == nil)
+        #expect(body("> [!note] Title\n> ") == nil)
+        #expect(body("> [!note] Title\n>\n") == nil)
+        #expect(body("> [!note] Title\n\n> ") == nil)
+        #expect(EditorCommands.emptyCalloutBody(in: "> [!note] Title", afterLineEndingAt: 15) == nil)
+    }
+
+    /// ⌘↩ over several lines goes the way of the first line with text.
+    @Test func toggleOverLinesGoesTheFirstLinesWay() {
+        let day = Day("2026-10-05")!
+        let statuses = TaskStatuses.defaults
+        func toggled(_ lines: [String]) -> [String] { EditorCommands.toggleTasks(lines, today: day, statuses: statuses) }
+        // No task first: every line that is none becomes one, a task stays, an empty line stays.
+        #expect(toggled(["plain", "", "- item", "    1. numbered", "- [ ] open", "- [x] done ✅ 2026-10-01"])
+            == ["- [ ] plain", "", "- [ ] item", "    1. [ ] numbered", "- [ ] open", "- [x] done ✅ 2026-10-01"])
+        // An open task first: every open task is ticked, and no other line changes.
+        #expect(toggled(["- [ ] a", "- [/] under way", "- [x] b ✅ 2026-10-01", "text"])
+            == ["- [x] a ✅ 2026-10-05", "- [x] under way ✅ 2026-10-05", "- [x] b ✅ 2026-10-01", "text"])
+        // A closed task first: every closed one opens again without its day.
+        #expect(toggled(["- [x] a ✅ 2026-10-01", "- [ ] b", "- [-] c ❌ 2026-10-02"]) == ["- [ ] a", "- [ ] b", "- [ ] c"])
+        // A task that repeats leaves its next line, as one line's key does.
+        #expect(toggled(["- [ ] water 🔁 every day 📅 2026-10-05", "- [ ] b"]).count == 3)
+        // One line is the one line's key.
+        #expect(toggled(["- [ ] a"]) == ["- [x] a ✅ 2026-10-05"] && toggled(["text"]) == ["- [ ] text"])
+        #expect(toggled(["", "  "]) == ["", "  "])
+    }
+
+    @Test func headingsOverLinesGoTheFirstLinesWay() {
+        #expect(EditorCommands.headings(["one", "", "## two", "### three"], level: 2) == ["## one", "", "## two", "## three"])
+        // The first line has the level already: all become plain text.
+        #expect(EditorCommands.headings(["## one", "two", "### three"], level: 2) == ["one", "two", "three"])
+        #expect(EditorCommands.headings(["# one", "two"], level: 0) == ["one", "two"])
+        #expect(EditorCommands.headings(["", " "], level: 3) == ["", " "])
+        #expect(EditorCommands.headings(["one"], level: 1) == ["# one"])
+    }
+
     @Test func toggleMakesTasks() {
         let day = Day("2026-10-05")!
         #expect(EditorCommands.toggleTask("    - item", today: day) == ["    - [ ] item"])

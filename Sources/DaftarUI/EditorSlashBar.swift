@@ -184,12 +184,16 @@ extension NoteTextView {
         let time = Date().formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         // The state the line starts in, from the nearest line the styling knows above it.
         let state = controller.blockStates.peek(before: line.location, in: text)
-        guard let bar = SlashBar(typedAt: caret, in: text, items: EditorCommands.slashCommands(today: .today(), time: time), startingIn: state) else { return }
+        // On a task line its dates, priority and repeat rule come first (`TaskSnippets`).
+        let items = TaskSnippets.slashCommands(slashAt: caret - 1, in: text, today: .today(), time: time, defaultScheduled: controller.store.settings.defaultScheduled)
+        guard let bar = SlashBar(typedAt: caret, in: text, items: items, startingIn: state) else { return }
         extras.slash = bar
         showSlashList()
     }
 
+    /// Closes the slash bar, and the link list with it: what is over the note goes.
     func closeSlashBar() {
+        closeCompletion()
         guard extras.slash != nil || extras.slashList != nil else { return }
         extras.slash = nil
         extras.slashList?.removeFromSuperview()

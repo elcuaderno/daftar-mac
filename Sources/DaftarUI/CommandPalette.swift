@@ -32,7 +32,7 @@ enum PaletteCommands {
             PaletteCommand(id: "today", title: "Today", group: "Go", symbol: "sun.max.fill", color: Palette.yellow, shortcut: "⌘1") {
                 model.showsToday = true
             },
-            PaletteCommand(id: "board", title: "Task Board", group: "Go", symbol: "rectangle.split.3x1.fill", color: Palette.purple, shortcut: "⌘2") {
+            PaletteCommand(id: "board", title: "Board", group: "Go", symbol: "rectangle.split.3x1.fill", color: Palette.purple, shortcut: "⌘2") {
                 model.showsBoard = true
             },
             PaletteCommand(id: "periodic", title: store.periodic.period.current, group: "Go", symbol: "calendar", color: Palette.aqua, shortcut: "⌘3") {
@@ -48,8 +48,7 @@ enum PaletteCommands {
                 model.showsJobs = true
             },
             PaletteCommand(id: "random", title: "Open Random Note", group: "Go", symbol: "dice.fill", color: Palette.purple) {
-                let notes = store.index.notes.keys.filter { !store.excluded.contains($0) }
-                if let path = notes.randomElement() { model.open(path, store: store) }
+                model.openRandomNote(store: store)
             },
             PaletteCommand(id: "new-note", title: "New Note", group: "File", symbol: "square.and.pencil", color: Palette.accent, shortcut: "⌘N") {
                 model.fileAction = .newNote(folder: model.currentFolder)
@@ -87,7 +86,7 @@ enum PaletteCommands {
             PaletteCommand(id: "vault-search", title: "Search in Vault", group: "Edit", symbol: "magnifyingglass", color: Palette.accent, shortcut: "⇧⌘F") {
                 model.searchRequests += 1
             },
-            PaletteCommand(id: "vault-replace", title: "Find and Replace in the Vault", group: "Edit", symbol: "text.magnifyingglass", color: Palette.accent, shortcut: "⇧⌘H") {
+            PaletteCommand(id: "vault-replace", title: "Replace in Vault", group: "Edit", symbol: "text.magnifyingglass", color: Palette.accent, shortcut: "⌥⌘F") {
                 model.vaultReplace = ReplaceTarget(folder: "")
             },
             PaletteCommand(id: "vault-graph", title: "Show the Graph", group: "View", symbol: "point.3.connected.trianglepath.dotted", color: Palette.purple, shortcut: "⌥⌘G") {
@@ -102,7 +101,7 @@ enum PaletteCommands {
             PaletteCommand(id: "read-aloud", title: ReadAloud.shared.isSpeaking ? "Stop Reading Aloud" : "Read the Note Aloud", group: "Note", symbol: "speaker.wave.2.fill", color: Palette.green, shortcut: "⌥⌘R") {
                 model.readAloud()
             },
-            PaletteCommand(id: "pdf", title: "Export the Note as PDF", group: "Note", symbol: "doc.richtext.fill", color: Palette.red, shortcut: "⇧⌘E") {
+            PaletteCommand(id: "pdf", title: "Export as PDF", group: "Note", symbol: "doc.richtext.fill", color: Palette.red, shortcut: "⇧⌘E") {
                 model.exportPDF(store: store)
             },
             PaletteCommand(id: "assistant", title: "Summarize or Ask with Apple Intelligence", group: "Note", symbol: "apple.intelligence", color: Palette.purple, shortcut: "⌥⌘A") {
@@ -142,9 +141,9 @@ enum PaletteCommands {
                 model.toggleSplit()
             })
         }
-        if !model.showsPage, let other = model.other(than: model.focused) {
-            out.append(PaletteCommand(id: "other-pane", title: "Focus the Other Pane", group: "View", symbol: "arrow.left.arrow.right", color: Palette.aqua) {
-                model.focus(other)
+        if !model.showsPage, model.other(than: model.focused) != nil {
+            out.append(PaletteCommand(id: "other-pane", title: "Focus Other Pane", group: "View", symbol: "arrow.left.arrow.right", color: Palette.aqua) {
+                model.focusOtherPane()
             })
         }
         if model.canGoBack {
@@ -200,11 +199,10 @@ enum PaletteCommands {
                     model.fileAction = .delete(note)
                 },
                 PaletteCommand(id: "copy-link", title: "Copy Link", group: "Note", symbol: "link", color: Palette.aqua) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("[[\(Vault.title(of: note))]]", forType: .string)
+                    model.copyLink()
                 },
                 PaletteCommand(id: "finder", title: "Show in Finder", group: "Note", symbol: "folder.fill", color: Palette.blue) {
-                    if let url = store.url(of: note) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    model.showInFinder(store: store)
                 },
                 PaletteCommand(id: "obsidian", title: "Open in Obsidian", group: "Note", symbol: "arrow.up.forward.app.fill", color: Palette.purple) {
                     openInObsidian(note, store: store)

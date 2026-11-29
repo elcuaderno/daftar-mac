@@ -32,7 +32,7 @@ import Testing
         #expect(all.map(\.label) == ["Kubernetes", "  Install", "    On a Mac", "  Pods"])
         #expect(all[2].insert == "Kubernetes#On a Mac")
         let found = LinkCompletion.headings(headings, matching: "pod", note: "K8s")
-        #expect(found.first == LinkCompletion.Item(label: "  Pods", insert: "K8s#Pods"))
+        #expect(found.first == LinkCompletion.Item(label: "  Pods", insert: "K8s#Pods", kind: .heading, detail: "H2"))
         // `[[#`: the note's own headings, with no note before the `#`.
         #expect(LinkCompletion.headings(headings, matching: "", note: "")[1].insert == "#Install")
     }
@@ -46,7 +46,7 @@ import Testing
     @Test func aliasesGetRowsOfTheirOwn() {
         let notes = [LinkCompletion.Note(name: "Kubernetes", aliases: ["k8s", "kube"]), LinkCompletion.Note(name: "Kafka")]
         let rows = LinkCompletion.notes(notes, matching: "k8s")
-        #expect(rows.first == LinkCompletion.Item(label: "k8s → Kubernetes", insert: "Kubernetes|k8s"))
+        #expect(rows.first == LinkCompletion.Item(label: "k8s → Kubernetes", insert: "Kubernetes|k8s", kind: .alias))
         #expect(rows.contains(LinkCompletion.Item(label: "Kubernetes", insert: "Kubernetes")))
         // The name matches too: the note first, then its alias.
         let both = LinkCompletion.notes(notes, matching: "kube")

@@ -95,12 +95,13 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         end()
         type("/")
         let list = try #require(list)
-        // Every item, Heading 1 chosen, under the `/`, 280 wide, at most 8 rows high.
-        #expect(bar?.rows.count == 36 && bar?.choice?.id == "h1")
+        // Every item (with "New task, dated" after "Task"), Heading 1 chosen, under the `/`, 280 wide, at most 8 rows high.
+        #expect(bar?.rows.count == 37 && bar?.choice?.id == "h1")
+        #expect(bar?.rows.map(\.id).drop { $0 != "task" }.prefix(2) == ["task", "task-new"])
         #expect(list.frame.width == 280 && list.frame.height <= 8 * 32 + 8)
         let slash = try #require(view.letterCaret(at: at("/")))
         #expect(abs(list.frame.minX - slash.minX) < 0.5 && abs(list.frame.minY - (slash.maxY + 4)) < 0.5)
-        #expect(list.lines.first == .header("Text") && list.lines.count == 36 + 6)
+        #expect(list.lines.first == .header("Text") && list.lines.count == 37 + 6)
         // The list never has the keys.
         #expect(window.firstResponder === view && !list.acceptsFirstResponder)
         // Letters go into the text and filter; with a query there are no headers.
@@ -124,14 +125,182 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         #expect(!view.string.contains("| Column"))
     }
 
+    /// On a task line the bar offers the task's own fields first, and one sets the field at the line's end.
+    @Test func aTaskLinesSlashSetsItsDueDayAndPriority() throws {
+        try open("Top\n\n- [ ] Call the bank ^b1\n")
+        window.makeFirstResponder(view)
+        caret(in: " ^b1")
+        type(" /")
+        #expect(bar?.rows.first?.group == "Task" && bar?.header(over: 0) == "Task")
+        type("duetom")
+        #expect(bar?.choice?.id == "task-field-due-tomorrow")
+        key(Self.enter)
+        let tomorrow = Day.today().adding(days: 1)
+        #expect(view.string == "Top\n\n- [ ] Call the bank 📅 \(tomorrow) ^b1\n")
+        #expect(view.selectedRange() == NSRange(location: at(" ^b1"), length: 0) && bar == nil)
+        // A second due day takes the place of the first, and a priority goes where the Tasks plugin writes it.
+        type(" /duetod")
+        key(Self.enter)
+        type(" /priohi")
+        key(Self.enter)
+        #expect(view.string == "Top\n\n- [ ] Call the bank ⏫ 📅 \(Day.today()) ^b1\n")
+        // One step to undo takes the priority back out.
+        view.undoManager?.undo()
+        #expect(!view.string.contains("⏫"))
+        // On any other line the task's fields are not offered.
+        end()
+        type("Plain /")
+        #expect(bar?.rows.contains { $0.group == "Task" } == false)
+    }
+
+    // MARK: The format bar
+
+    @Test func theFormatBarsButtonsShowWhatTheSelectionIsAndPickAHighlightsColour() throws {
+        try open("Some **bold** and ==marked== words.\n")
+        window.makeFirstResponder(view)
+        view.setSelectedRange(text.range(of: "bold"))
+        let bar = try #require(view.extras.formatBar)
+        #expect(!bar.isHidden && bar.accessibilityRole() == .toolbar)
+        // Bold is pressed in for a word inside `**…**`; nothing else is.
+        #expect(bar.buttons.map(\.active) == [true, false, false, false, false, false])
+        // The press takes the marks off, as ⌘B does, and the button comes back out.
+        bar.press(0)
+        #expect(view.string == "Some bold and ==marked== words.\n" && bar.buttons[0].active == false)
+        view.setSelectedRange(text.range(of: "marked"))
+        #expect(bar.buttons.map(\.active) == [false, false, true, false, false, false])
+        // The highlighter's menu changes the colour and keeps the letters selected.
+        let menu = try #require(bar.buttons[2].menu)
+        #expect(menu.items.map(\.title) == FormatBar.colours.map(\.title))
+        bar.pickColour(menu.items[1])
+        #expect(view.string == "Some bold and ==🔴marked== words.\n" && text.substring(with: view.selectedRange()) == "marked")
+        // VoiceOver has the colours as actions of the button.
+        #expect(bar.buttons[2].accessibilityCustomActions()?.map(\.name).last == "Highlight Purple (Contested)")
+        // Each button names its key and never takes the focus; the bar stays a click target only.
+        for (button, item) in zip(bar.buttons, FormatBar.items) {
+            #expect(button.toolTip == item.help && button.accessibilityLabel() == item.help && !button.acceptsFirstResponder)
+            #expect(button.frame.size == FormatBarButton.size)
+        }
+        #expect(window.firstResponder === view)
+    }
+
+    @Test(.enabled(if: barsPicture != nil)) func formatBarPicture() throws {
+        for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            let bar = FormatBar()
+            let back = NSView(frame: NSRect(x: 0, y: 0, width: bar.frame.width + 40, height: bar.frame.height + 40))
+            back.appearance = NSAppearance(named: appearance)
+            back.addSubview(bar)
+            bar.setFrameOrigin(NSPoint(x: 20, y: 20))
+            bar.buttons[0].active = true
+            let bitmap = try #require(back.bitmapImageRepForCachingDisplay(in: back.bounds))
+            back.cacheDisplay(in: back.bounds, to: bitmap)
+            try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: "\(barsPicture ?? "")-format-\(name).png"))
+        }
+    }
+
+    // MARK: The status line
+
+    /// The colours of a label's text, run by run.
+    static func colours(_ field: NSTextField) -> [NSColor] {
+        let text = field.attributedStringValue
+        var out: [NSColor] = []
+        text.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            if let colour = value as? NSColor, !out.contains(colour) { out.append(colour) }
+        }
+        return out
+    }
+
+    @Test func theStatusLineIsQuietUntilNeovimNeedsItsBand() throws {
+        let container = EditorContainer(scroll: NoteTextView.scrollableNoteView())
+        // Numbers as the system writes them: 1,204 or 1.204.
+        let many = 1204.formatted(), chars = 6880.formatted()
+        container.setCounts(words: 1204, characters: 6880, selectedWords: nil, selectedCharacters: nil)
+        // Words only, faint, regular weight, on the page's colour, 20 points high.
+        #expect(container.counts.stringValue == "\(many) words")
+        #expect(Self.colours(container.counts) == [NSPalette.faint])
+        let font = try #require(container.counts.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        #expect(NSFontManager.shared.weight(of: font) <= 5)
+        #expect(container.barHeight.constant == 20 && container.bar.layer?.backgroundColor == NSPalette.background.cgColor)
+        #expect(container.counts.toolTip == "\(many) words, \(chars) characters, about 5 minutes to read")
+        // A selection: its numbers a step brighter, and the characters with them.
+        container.setCounts(words: 1204, characters: 6880, selectedWords: 12, selectedCharacters: 80)
+        #expect(container.counts.stringValue == "12 of \(many) words  ·  80 of \(chars) characters")
+        #expect(Set(Self.colours(container.counts)) == [NSPalette.muted, NSPalette.faint])
+        // The pointer on the bar shows the characters too.
+        container.setCounts(words: 1, characters: 3, selectedWords: nil, selectedCharacters: nil)
+        container.bar.onPointer?(true)
+        #expect(container.counts.stringValue == "1 word  ·  3 characters")
+        #expect(container.counts.toolTip == "1 word, 3 characters, about 1 minute to read")
+        container.bar.onPointer?(false)
+        #expect(container.counts.stringValue == "1 word")
+        // Neovim mode keeps its band, 24 points, and its coloured numbers.
+        container.setStatus("written", mode: "NORMAL")
+        #expect(container.barHeight.constant == 24 && container.counts.stringValue == "1 word  ·  3 characters")
+        #expect(Self.colours(container.counts).contains(NSPalette.accent))
+        container.setStatus(nil, mode: nil)
+        #expect(container.barHeight.constant == 20 && container.counts.stringValue == "1 word")
+    }
+
+    @Test func focusModeHidesTheCountsWhileTyping() {
+        let container = EditorContainer(scroll: NoteTextView.scrollableNoteView())
+        container.setCounts(words: 3, characters: 12, selectedWords: nil, selectedCharacters: nil)
+        container.noteTyping()
+        #expect(container.counts.alphaValue == 1)
+        container.hidesCountsWhileTyping = true
+        container.noteTyping()
+        #expect(container.counts.alphaValue == 0)
+        // The pointer on the bar brings them back.
+        container.bar.onPointer?(true)
+        #expect(container.counts.alphaValue == 1)
+        container.bar.onPointer?(false)
+        container.noteTyping()
+        container.hidesCountsWhileTyping = false
+        #expect(container.counts.alphaValue == 1)
+    }
+
+    /// A `>` in a code block is the code's own: Return neither goes on with it nor clears a line of it.
+    @Test func returnInCodeIsNoQuote() throws {
+        try open("```python\n>>> print(1)\n>>> \n```\n\n> said\n")
+        window.makeFirstResponder(view)
+        caret(in: "print(1)", plus: 8)
+        key(Self.enter)
+        #expect(view.string == "```python\n>>> print(1)\n\n>>> \n```\n\n> said\n")
+        caret(in: ">>> \n", plus: 4)
+        key(Self.enter)
+        #expect(view.string == "```python\n>>> print(1)\n\n>>> \n\n```\n\n> said\n")
+        // Outside code a quote still goes on.
+        caret(in: "said", plus: 4)
+        key(Self.enter)
+        #expect(view.string == "```python\n>>> print(1)\n\n>>> \n\n```\n\n> said\n> \n")
+    }
+
+    /// Return on the `>` alone under a callout's title keeps that line and goes into the body.
+    @Test func returnOnTheLineUnderACalloutsTitleKeepsIt() throws {
+        try open("> [!note] Title\n>\n> body\n")
+        window.makeFirstResponder(view)
+        caret(in: "Title\n>", plus: 7)
+        key(Self.enter)
+        #expect(view.string == "> [!note] Title\n>\n> \n> body\n")
+        #expect(view.selectedRange().location == at("> \n> body") + 2)
+    }
+
     @Test func enterTabEscapeSpaceAndBackspace() throws {
         try open("Top\n\n")
         end()
         // Tab inserts as Return does. A callout's caret is in its title.
         type("/warn")
         key(Self.tab)
-        #expect(view.string == "Top\n\n> [!warning] \n> ")
+        #expect(view.string == "Top\n\n> [!warning] \n>\n> ")
         #expect(view.selectedRange().location == at("> [!warning] ") + 13)
+        // Return after the title goes to the body the item wrote, and writes nothing; Return in the body goes on with the quote.
+        type("Mind")
+        key(Self.enter)
+        #expect(view.string == "Top\n\n> [!warning] Mind\n>\n> " && view.selectedRange().location == (view.string as NSString).length)
+        type("the gap")
+        key(Self.enter)
+        #expect(view.string == "Top\n\n> [!warning] Mind\n>\n> the gap\n> ")
+        // Return on a line of the quote with nothing on it leaves the quote.
+        key(Self.enter)
+        #expect(view.string == "Top\n\n> [!warning] Mind\n>\n> the gap\n")
         // Escape closes the list: the `/` and what was typed stay, and more letters open nothing.
         try open("Top\n\n")
         end()

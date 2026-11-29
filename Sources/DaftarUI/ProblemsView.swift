@@ -9,12 +9,12 @@ struct ProblemsCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .textEditing) {
-            Button("Format Note") { window?.formatNote(store: store) }
+            Button("Format Note", systemImage: "wand.and.stars") { window?.formatNote(store: store) }
                 .keyboardShortcut("f", modifiers: [.command, .option, .shift])
                 .disabled(window?.canFormat != true || store.readOnly)
         }
         CommandGroup(after: .sidebar) {
-            Button(window?.problems == true ? "Hide Problems" : "Show Problems") { window?.toggleProblems(store: store) }
+            Button(window?.problems == true ? "Hide Problems" : "Show Problems", systemImage: "exclamationmark.triangle") { window?.toggleProblems(store: store) }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
                 .disabled(window == nil || store.root == nil)
         }

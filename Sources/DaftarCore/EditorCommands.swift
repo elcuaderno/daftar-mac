@@ -6,16 +6,27 @@ import Foundation
 public enum EditorCommands {
     nonisolated(unsafe) private static let item = /^(\s*(?:>\s?)*\s*)([-*+]|(\d+)([.)]))(\s+)(\[[^\]]\]\s+)?(.*)$/
 
+    nonisolated(unsafe) private static let quoted = /^(\s*(?:>[ \t]?)+)(.*)$/
+
     /// What Return inserts after [line]: the next item's marker, or nil to
     /// insert a plain newline. An empty item ends the list instead, which is
     /// `.endList` -- the editor clears the marker.
+    ///
+    /// A quote goes on as a list does: its next line starts with the same
+    /// `>` marks, and Return on a line that holds only the marks leaves the
+    /// quote. A callout's first line is followed by the line that is `>`
+    /// alone and then its body: without that line the body is one paragraph
+    /// with the title to Markdown, and the formatter joins them.
     public enum Return: Equatable {
         case insert(String)
         case endList
     }
 
-    public static func onReturn(after line: String) -> Return? {
-        guard let match = line.wholeMatch(of: item) else { return nil }
+    /// [above] is the line over [line], when there is one: the `>` alone
+    /// under a callout's title is the line the vault requires there, so
+    /// Return on it goes into the body instead of clearing it.
+    public static func onReturn(after line: String, under above: String? = nil) -> Return? {
+        guard let match = line.wholeMatch(of: item) else { return quoteReturn(after: line, under: above) }
         let indent = String(match.1)
         let space = String(match.5)
         let text = String(match.7)
@@ -24,6 +35,44 @@ public enum EditorCommands {
         var marker = String(match.2)
         if let number = match.3.flatMap({ Int($0) }), let close = match.4 { marker = "\(number + 1)\(close)" }
         return .insert("\n" + indent + marker + space + (hasTask ? "[ ] " : ""))
+    }
+
+    private static func quoteReturn(after line: String, under above: String?) -> Return? {
+        guard line.utf8.contains(0x3E), let match = line.wholeMatch(of: quoted) else { return nil }
+        // The marks as the vault writes them: `> ` for each level, after the line's own indent.
+        let marks = String(match.1)
+        let indent = String(marks.prefix { $0 == " " || $0 == "\t" })
+        let depth = marks.utf8.count(where: { $0 == 0x3E })
+        let alone = indent + Array(repeating: ">", count: depth).joined(separator: " ")
+        if match.2.allSatisfy({ $0 == " " || $0 == "\t" }) {
+            // Cleared, the line under a title would leave the body glued to it, or outside the callout.
+            if let above, Callout.head(of: above) != nil { return .insert("\n" + alone + " ") }
+            return .endList
+        }
+        if Callout.head(of: line) != nil { return .insert("\n" + alone + "\n" + alone + " ") }
+        return .insert("\n" + alone + " ")
+    }
+
+    /// Return at the end of a callout's first line whose body is there and
+    /// still empty, as the slash bar's callout writes it (`>` alone, then
+    /// `> `): the place in that empty body line the caret goes to, so the
+    /// title's Return writes no second pair of lines. [end] is where the
+    /// first line's text ends. Nil when the two lines after it are anything else.
+    public static func emptyCalloutBody(in text: NSString, afterLineEndingAt end: Int) -> Int? {
+        guard end >= 0, end < text.length else { return nil }
+        var at = NSMaxRange(text.lineRange(for: NSRange(location: end, length: 0)))
+        var last = end
+        for _ in 0..<2 {
+            guard at > last, at < text.length else { return nil }
+            let line = text.lineRange(for: NSRange(location: at, length: 0))
+            var contents = 0
+            text.getLineStart(nil, end: nil, contentsEnd: &contents, for: line)
+            let written = text.substring(with: NSRange(location: line.location, length: contents - line.location))
+            guard written.contains(">"), written.allSatisfy({ $0 == ">" || $0 == " " || $0 == "\t" }) else { return nil }
+            last = contents
+            at = NSMaxRange(line)
+        }
+        return last
     }
 
     /// The vault indents a nested item by four spaces.
@@ -66,6 +115,26 @@ public enum EditorCommands {
         let indent = line.prefix { $0 == " " || $0 == "\t" }
         let text = line.dropFirst(indent.count)
         return [indent + "- [ ] " + text]
+    }
+
+    /// ⌘↩ over several lines: every line goes the way the first one with
+    /// text goes, so a mixed selection ends up all tasks, all ticked or all
+    /// open, never half of each. A first line that is no task makes a task
+    /// of every line that is none; an open first task ticks every open
+    /// task; a closed one opens every closed task again. An empty line and
+    /// a line the key has nothing to do for stay as they are. One line is
+    /// `toggleTask` itself.
+    public static func toggleTasks(_ lines: [String], today: Day, statuses: TaskStatuses = .current) -> [String] {
+        func blank(_ line: String) -> Bool { line.allSatisfy(\.isWhitespace) }
+        guard lines.count > 1 else { return lines.flatMap { toggleTask($0, today: today) } }
+        guard let first = lines.first(where: { !blank($0) }) else { return lines }
+        func closed(_ line: String) -> Bool? { TaskLine.fields(line).map { statuses.isClosed($0.status) } }
+        let way = closed(first)
+        return lines.flatMap { line -> [String] in
+            guard !blank(line) else { return [line] }
+            // Only a line in the first line's state takes the key.
+            return closed(line) == way ? TaskLine.toggled(line, today: today.description, statuses: statuses) ?? toggleTask(line, today: today) : [line]
+        }
     }
 
     /// The name Obsidian gives a pasted image, in the attachment folder.
@@ -131,12 +200,14 @@ public struct Snippet: Sendable, Equatable, Identifiable {
 extension EditorCommands {
     /// The items of the slash bar, in the order they are listed
     /// (`docs/specs/look.md` in notes-linux, part 2). A callout puts the
-    /// caret in its title, and the yellow highlight writes no circle: it is
+    /// caret in its title, with the line that is `>` alone between the title
+    /// and the body (the vault's audit calls a body straight under the title
+    /// `callout-body`), and the yellow highlight writes no circle: it is
     /// the default colour.
     public static func slashCommands(today: Day, time: String) -> [Snippet] {
         func callout(_ id: String, _ title: String, _ kind: String, _ symbol: String, _ color: String) -> Snippet {
             let head = "> [!\(kind)] "
-            return Snippet(id, title, "Blocks", symbol, color, head + "\n> ", cursor: (head as NSString).length, apart: true)
+            return Snippet(id, title, "Blocks", symbol, color, head + "\n>\n> ", cursor: (head as NSString).length, apart: true)
         }
         var items = [
             Snippet("h1", "Heading 1", "Text", "textformat.size.larger", "orange", "# ", block: true),
@@ -327,9 +398,10 @@ public struct SlashBar: Sendable, Equatable {
         return rows[index].group
     }
 
-    /// The edit that puts [snippet] in place of the `/` and the query, as one step.
+    /// The edit that puts [snippet] in place of the `/` and the query, as
+    /// one step; a task's field is set on its task line (`TaskSnippets.edit`).
     public func edit(_ snippet: Snippet, in text: NSString) -> (range: NSRange, text: String, cursor: Int, selected: Int) {
-        EditorCommands.apply(snippet, slashAt: slash, query: end - slash - 1, in: text)
+        TaskSnippets.edit(snippet, slashAt: slash, query: end - slash - 1, in: text) ?? EditorCommands.apply(snippet, slashAt: slash, query: end - slash - 1, in: text)
     }
 }
 
@@ -366,5 +438,21 @@ extension EditorCommands {
         let text = current.map { String(line[$0.range.upperBound...]) } ?? line
         if level == 0 || current.map({ $0.2.count == level }) == true { return text }
         return String(repeating: "#", count: level) + " " + text
+    }
+
+    /// ⌥⌘1 to ⌥⌘6 over several lines: every line with text becomes a
+    /// heading of [level], or plain text when the first of them is one of
+    /// that level already (or for level 0), so the lines never end up half
+    /// headings. One line is `heading` itself.
+    public static func headings(_ lines: [String], level: Int) -> [String] {
+        func blank(_ line: String) -> Bool { line.allSatisfy(\.isWhitespace) }
+        func has(_ line: String) -> Bool { line.firstMatch(of: headingMarks).map { $0.2.count == level } == true }
+        guard let first = lines.first(where: { !blank($0) }) else { return lines }
+        let plain = level == 0 || has(first)
+        return lines.map { line in
+            if blank(line) { return line }
+            if plain { return heading(line, level: 0) }
+            return has(line) ? line : heading(line, level: level)
+        }
     }
 }

@@ -50,6 +50,9 @@ struct ContentView: View {
         .toolbar { toolbar }
         // Quick Open and the command palette: a panel over the window, not a sheet.
         .overlay { LauncherLayer(tabs: tabs) }
+        .sheet(isPresented: $model.shortcuts) {
+            ShortcutsSheet(model: model)
+        }
         .sheet(isPresented: $model.graph) {
             GraphView(model: model)
         }
@@ -230,6 +233,7 @@ private struct ShareButton: View {
         let url = model.showsPage ? nil : model.path.flatMap { store.url(of: $0) }
         ShareLink(item: url ?? URL(filePath: "/"))
             .disabled(url == nil)
+            .help("Share the note's file")
     }
 }
 

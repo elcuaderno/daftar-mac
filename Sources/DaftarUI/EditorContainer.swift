@@ -1,16 +1,37 @@
 import AppKit
 import DaftarCore
 
-/// The editor and a bar under it: the words and characters of the note or
-/// of the selection, and in Neovim mode the mode and the command line, as
-/// Neovim's own status and command lines are.
+/// The editor and a bar under it: the words of the note or of the
+/// selection, and in Neovim mode the mode and the command line, as
+/// Neovim's own status and command lines are. Outside Neovim mode the bar
+/// is quiet: on the page's own colour, 20 points high, its numbers faint.
 final class EditorContainer: NSView {
     let scroll: NSScrollView
-    private let bar = NSView()
+    let bar = StatusBar()
     private let mode = NSTextField(labelWithString: "")
     private let message = NSTextField(labelWithString: "")
-    private let counts = NSTextField(labelWithString: "")
-    private var barHeight: NSLayoutConstraint!
+    let counts = NSTextField(labelWithString: "")
+    private(set) var barHeight: NSLayoutConstraint!
+
+    /// The bar's heights: Neovim's mode chip and message need the band.
+    static let quietHeight: CGFloat = 20
+    static let neovimHeight: CGFloat = 24
+
+    /// The last counts given, drawn again when the bar's state changes.
+    private var shown: (words: Int, characters: Int, selectedWords: Int?, selectedCharacters: Int?)?
+    /// The bar shows Neovim's mode: its band and its coloured numbers.
+    private(set) var neovim = false
+    /// Focus mode: the counts hide while typing and come back under the pointer.
+    var hidesCountsWhileTyping = false {
+        didSet { if !hidesCountsWhileTyping { countsHidden = false } }
+    }
+    private(set) var countsHidden = false {
+        didSet { if countsHidden != oldValue { counts.alphaValue = countsHidden ? 0 : 1 } }
+    }
+    /// The pointer is over the bar: the characters show too.
+    private(set) var pointerOver = false {
+        didSet { if pointerOver != oldValue { redrawCounts() } }
+    }
     var onLayout: (() -> Void)?
 
     init(scroll: NSScrollView) {
@@ -25,7 +46,12 @@ final class EditorContainer: NSView {
         counts.alignment = .right
         counts.setContentCompressionResistancePriority(.required, for: .horizontal)
         bar.wantsLayer = true
-        bar.layer?.backgroundColor = NSPalette.panel.cgColor
+        bar.layer?.backgroundColor = NSPalette.background.cgColor
+        bar.onPointer = { [weak self] over in
+            guard let self else { return }
+            self.pointerOver = over
+            if over { self.countsHidden = false }
+        }
         mode.font = Fonts.code(size: 11)
         mode.textColor = NSPalette.background
         mode.wantsLayer = true
@@ -34,7 +60,7 @@ final class EditorContainer: NSView {
         message.font = Fonts.code(size: 12)
         message.textColor = NSPalette.text
         message.lineBreakMode = .byTruncatingTail
-        barHeight = bar.heightAnchor.constraint(equalToConstant: 24)
+        barHeight = bar.heightAnchor.constraint(equalToConstant: Self.quietHeight)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: topAnchor),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -56,9 +82,45 @@ final class EditorContainer: NSView {
         mode.isHidden = true
     }
 
-    /// "1,204 words · 6,880 characters", or "12 of 1,204 words" over a
-    /// selection, the numbers in the accent colours.
+    /// The note's counts: "1,204 words", with "12 of" over a selection and
+    /// the characters while there is a selection or the pointer is on the
+    /// bar; under the pointer, words, characters and the reading time.
     func setCounts(words: Int, characters: Int, selectedWords: Int?, selectedCharacters: Int?) {
+        shown = (words, characters, selectedWords, selectedCharacters)
+        redrawCounts()
+    }
+
+    /// Minutes to read [words], at 230 a minute, never under one.
+    static func readingMinutes(_ words: Int) -> Int { max(1, Int((Double(words) / 230).rounded())) }
+
+    private func redrawCounts() {
+        guard let shown else { return }
+        let (words, characters, selectedWords, selectedCharacters) = shown
+        let minutes = Self.readingMinutes(words)
+        counts.toolTip = "\(words.formatted()) word\(words == 1 ? "" : "s"), \(characters.formatted()) character\(characters == 1 ? "" : "s"), about \(minutes) minute\(minutes == 1 ? "" : "s") to read"
+        if neovim {
+            return colouredCounts(words: words, characters: characters, selectedWords: selectedWords, selectedCharacters: selectedCharacters)
+        }
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        let out = NSMutableAttributedString()
+        func add(_ text: String, _ color: NSColor) {
+            out.append(NSAttributedString(string: text, attributes: [.foregroundColor: color, .font: font]))
+        }
+        func part(_ selected: Int?, _ total: Int, _ unit: String) {
+            // Only the selected number stands out, a step brighter than the rest.
+            if let selected { add(selected.formatted(), NSPalette.muted); add(" of ", NSPalette.faint) }
+            add(total.formatted() + " " + unit + (total == 1 ? "" : "s"), NSPalette.faint)
+        }
+        part(selectedWords, words, "word")
+        if selectedCharacters != nil || pointerOver {
+            add("  ·  ", NSPalette.faint)
+            part(selectedCharacters, characters, "character")
+        }
+        counts.attributedStringValue = out
+    }
+
+    /// Neovim mode's counts, on its band: the numbers in the accent colours.
+    private func colouredCounts(words: Int, characters: Int, selectedWords: Int?, selectedCharacters: Int?) {
         let number = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         let label = NSFont.systemFont(ofSize: 11)
         let out = NSMutableAttributedString()
@@ -113,6 +175,7 @@ final class EditorContainer: NSView {
 
     /// Nil hides the mode: the editor is not in Neovim mode.
     func setStatus(_ text: String?, mode name: String?) {
+        setNeovim(name != nil)
         guard let name else {
             mode.isHidden = true
             message.stringValue = ""
@@ -128,6 +191,23 @@ final class EditorContainer: NSView {
         }
         mode.layer?.backgroundColor = color.cgColor
         message.stringValue = text ?? ""
+    }
+
+    /// Neovim mode's band, or the quiet bar.
+    private func setNeovim(_ on: Bool) {
+        guard on != neovim else { return }
+        neovim = on
+        barHeight.constant = on ? Self.neovimHeight : Self.quietHeight
+        effectiveAppearance.performAsCurrentDrawingAppearance { bar.layer?.backgroundColor = barColour.cgColor }
+        if on { countsHidden = false }
+        redrawCounts()
+    }
+
+    private var barColour: NSColor { neovim ? NSPalette.panel : NSPalette.background }
+
+    /// A key was typed: in focus mode the counts go until the pointer comes to the bar.
+    func noteTyping() {
+        if hidesCountsWhileTyping, !neovim, !pointerOver { countsHidden = true }
     }
 
     override func layout() {
@@ -147,7 +227,23 @@ final class EditorContainer: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            bar.layer?.backgroundColor = NSPalette.panel.cgColor
+            bar.layer?.backgroundColor = barColour.cgColor
         }
+        redrawCounts()
     }
+}
+
+/// The bar under the editor, which says when the pointer comes and goes.
+final class StatusBar: NSView {
+    var onPointer: ((Bool) -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func mouseEntered(with event: NSEvent) { onPointer?(true) }
+    override func mouseExited(with event: NSEvent) { onPointer?(false) }
 }

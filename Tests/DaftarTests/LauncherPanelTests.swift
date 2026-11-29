@@ -225,8 +225,8 @@ private struct KeysProbe: NSViewRepresentable {
         try await wait { find(LauncherField.Field.self, in: window.contentView)?.currentEditor() != nil }
         let field = try #require(find(LauncherField.Field.self, in: window.contentView))
         let panel = try #require(field.delegate as? LauncherField.Coordinator)
-        model.switcherQuery = "> task board"
-        try await wait { field.stringValue == "> task board" && field.accessibilityLabel() == "Command Palette" }
+        model.switcherQuery = "> board"
+        try await wait { field.stringValue == "> board" && field.accessibilityLabel() == "Command Palette" }
         #expect(field.accessibilityLabel() == "Command Palette")
         #expect(panel.take(#selector(NSResponder.insertNewline(_:))))
         #expect(!model.launcherOpen)
