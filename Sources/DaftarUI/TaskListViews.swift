@@ -296,7 +296,11 @@ struct TaskListCard: View {
     var folds = true
     /// The task whose buttons show with no pointer on it: a picture's way to see them.
     var shownActions: String?
+    /// The project whose New Task button shows with no pointer on it: a picture's way to see it.
+    var shownAdd: String?
     @Environment(VaultStore.self) private var store
+    /// The project heading under the pointer, which shows its New Task button.
+    @ViewState private var hoveredSection: String?
 
     var body: some View {
         if !tasks.isEmpty {
@@ -348,6 +352,20 @@ struct TaskListCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            if !section.project.isEmpty, hoveredSection == section.id || shownAdd == section.id {
+                Button { add(in: section) } label: {
+                    Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(color)
+                        .frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("New task in \(section.project)")
+                .accessibilityLabel("New task in \(section.project)")
+            }
+        }
+        .onHover { inside in
+            if inside { hoveredSection = section.id } else if hoveredSection == section.id { hoveredSection = nil }
+        }
         .padding(.horizontal, TaskRow.wash).padding(.vertical, 3)
         .background(color.opacity(chosen ? 0.2 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(color.opacity(chosen ? 0.55 : 0)))
@@ -358,6 +376,29 @@ struct TaskListCard: View {
         .accessibilityLabel("\(Vault.title(of: section.path)), \(section.project), \(Spoken.count(section.count, "task"))")
         .accessibilityValue(open ? "open" : "folded")
         .accessibilityHint(open ? "Folds the project" : "Shows the project's tasks")
+        .accessibilityActions {
+            if !section.project.isEmpty { Button("New Task in \(section.project)") { add(in: section) } }
+        }
+    }
+
+    private func add(in section: TaskLists.Section) {
+        if let new = Self.newTask(in: section, store: store) { model.taskNew = new }
+    }
+
+    /// New Task's form for the end of [section]'s project in its note, the
+    /// heading found by line (`TaskLists.headingLine`); nil, with the reason
+    /// in the notice, in a read-only vault or when the heading is gone.
+    static func newTask(in section: TaskLists.Section, store: VaultStore) -> NewTask? {
+        guard !store.readOnly else {
+            store.notice = VaultStore.readOnlyNotice
+            return nil
+        }
+        let headings = Sections.headings(in: store.text(of: section.path) ?? "")
+        guard let line = TaskLists.headingLine(of: section, in: headings) else {
+            store.notice = "\(section.project) is no longer a heading of \(Vault.title(of: section.path))."
+            return nil
+        }
+        return NewTask(path: section.path, headingLine: line)
     }
 
     @ViewBuilder

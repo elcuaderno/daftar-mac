@@ -32,6 +32,10 @@ final class WindowModel {
     /// the place it had among the rows, for when it leaves the page.
     var todaySelected: String?
     @ObservationIgnored var todaySelectedAt = 0
+    /// Counts the times the Today page's keys asked for quick add's field
+    /// (N), and the times the field gave the keys back to the page (Escape).
+    var todayAdd = 0
+    var todayKeysBack = 0
     /// A page, not a note, is on screen.
     var showsPage: Bool { page != nil }
     /// The note panes: one, or two side by side after Split Right. The

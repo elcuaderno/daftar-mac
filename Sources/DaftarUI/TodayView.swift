@@ -47,6 +47,8 @@ struct TodayView: View {
             }
             .onAppear(perform: takeKeys)
             .onChange(of: model.isShown) { takeKeys() }
+            // Escape in quick add's field.
+            .onChange(of: model.todayKeysBack) { takeKeys() }
             // A note took the page's place: its page has the keys, which this one let go of only now.
             .onDisappear {
                 let model = model
@@ -134,7 +136,10 @@ struct TodayPage: View {
                     }
                 }
             }
+            // Quick add stands over the first list of tasks, or the calm card in their place.
+            let addsBefore = sections.first { $0 == .calm || TodayLayout.taskSections.contains($0) }
             ForEach(sections, id: \.self) { section in
+                if section == addsBefore { TodayQuickAdd(model: model) }
                 part(section, facts, meetingsListed: sections.contains(.meetings))
                     .id(section)
             }
@@ -142,7 +147,7 @@ struct TodayPage: View {
                 Text(TodayKeys.legend)
                     .font(.caption).faint()
                     .frame(maxWidth: .infinity, alignment: .center)
-                    .accessibilityLabel("Keys: arrows move, Space completes, Return opens the note, E edits, T moves to today, P postpones a day, left and right fold")
+                    .accessibilityLabel("Keys: arrows move, Space completes, Return opens the note, E edits, T moves to today, P postpones a day, left and right fold, N adds a task")
             }
         }
     }

@@ -209,6 +209,66 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(TodayKeys.action(key: "x") == nil)
     }
 
+    @Test func quickAddWritesATaskForTodayAtTheEndOfTodaysScratchpadSection() async throws {
+        let today = Day.today()
+        try "# Inbox\n\n## 2020-01-01\n- an old line\n".write(to: root.appending(path: "Scratchpad.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        let line = try #require(TaskLists.quickTask("Buy milk", today: today).flatMap(TaskLine.written))
+        #expect(await TodayQuickAdd.add(line, store: store) == "Scratchpad.md")
+        let text = try String(contentsOf: root.appending(path: "Scratchpad.md"), encoding: .utf8)
+        // Every line it had stays; the task is under today's heading, made at the end.
+        #expect(text == "# Inbox\n\n## 2020-01-01\n- an old line\n\n## \(today)\n\n- [ ] Buy milk ➕ \(today) ⏳ \(today)\n")
+        // A second one goes under the first, in the same section.
+        let next = try #require(TaskLists.quickTask("Call Sara", today: today).flatMap(TaskLine.written))
+        #expect(await TodayQuickAdd.add(next, store: store) == "Scratchpad.md")
+        let twice = try String(contentsOf: root.appending(path: "Scratchpad.md"), encoding: .utf8)
+        #expect(twice.hasSuffix("- [ ] Buy milk ➕ \(today) ⏳ \(today)\n- [ ] Call Sara ➕ \(today) ⏳ \(today)\n"))
+        // It is due today on the page once the index has the write (a batch of file events, a quarter second later).
+        for _ in 0..<40 where !store.taskGroups().today.contains(where: { $0.task.text == "Buy milk" }) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(store.taskGroups().today.map(\.task.text).contains("Buy milk"))
+        // N on the page asks for the field.
+        let model = WindowModel()
+        #expect(TodayKeys.action(key: "n") == .add && TodayKeys(model: model, store: store).perform(.add) && model.todayAdd == 1)
+    }
+
+    @Test func quickAddInAReadOnlyVaultWritesNothing() async throws {
+        let git = Git(root: root)
+        try await git.run(["init", "-q", "-b", "main"])
+        try await git.run(["config", "--local", "daftar.readonly", "true"])
+        let readOnly = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        readOnly.openSynchronously(root)
+        #expect(readOnly.readOnly)
+        #expect(await TodayQuickAdd.add("- [ ] Buy milk", store: readOnly) == nil)
+        #expect(readOnly.notice == VaultStore.readOnlyNotice)
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "Scratchpad.md").path))
+        // A project's New Task is refused the same way.
+        let section = try #require(readOnly.taskSections(readOnly.taskGroups().slipped).first)
+        readOnly.notice = nil
+        #expect(TaskListCard.newTask(in: section, store: readOnly) == nil && readOnly.notice == VaultStore.readOnlyNotice)
+    }
+
+    @Test func aProjectsPlusFilesTheNewTaskAtTheEndOfThatSection() throws {
+        let sections = store.taskSections(store.taskGroups().slipped)
+        let kit = try #require(sections.first { $0.project == "Kit" })
+        let garden = try #require(sections.first { $0.project == "Garden" })
+        let new = try #require(TaskListCard.newTask(in: kit, store: store))
+        #expect(new.path == "Tasks/Home.md" && new.headingLine == 0)
+        #expect(TaskListCard.newTask(in: garden, store: store)?.headingLine == 22)
+        // The form's write: at the end of Kit, before ## Trip, and every other line kept.
+        let before = try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8)
+        var fields = TaskFields.new(today: .today())
+        fields.text = "Sand the edges"
+        #expect(store.addTask(fields, to: new.path, headingLine: new.headingLine))
+        let after = try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8).components(separatedBy: "\n")
+        let trip = try #require(after.firstIndex(of: "## Trip"))
+        #expect(after[trip - 1] == "- [ ] Sand the edges ➕ \(Day.today())")
+        var kept = after
+        kept.remove(at: trip - 1)
+        #expect(kept.joined(separator: "\n") == before)
+    }
+
     @Test func picture() async throws {
         guard let tasksPicture else { return }
         let overdue = store.taskGroups().overdue
@@ -226,6 +286,14 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         try await draw(selected, size: CGSize(width: 824, height: 1100), to: "\(tasksPicture)-selected.png")
         model.todaySelected = TodayKeys(model: model, store: store).cursor.places.first { $0.task == nil }?.id
         try await draw(selected, size: CGSize(width: 824, height: 2300), to: "\(tasksPicture)-heading.png")
+        // A project's New Task button, as the pointer on its heading shows it.
+        let slipped = store.taskGroups().slipped
+        try await draw(
+            TaskListCard(
+                title: "Slipped", symbol: "hourglass", tasks: slipped, color: Palette.yellow, model: WindowModel(),
+                shownAdd: store.taskSections(slipped).first?.id
+            ).padding(32).frame(maxHeight: .infinity, alignment: .top),
+            size: CGSize(width: 824, height: 260), to: "\(tasksPicture)-add.png")
         let empty = try Self.emptyVault()
         try await draw(page, size: CGSize(width: 824, height: 500), to: "\(tasksPicture)-empty.png", store: empty)
     }

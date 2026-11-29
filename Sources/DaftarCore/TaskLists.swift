@@ -271,6 +271,32 @@ public enum TaskLists {
         }
     }
 
+    /// The line of the heading [section] is filed under in its note, found
+    /// by the line of its first task, never by the heading's name: a note
+    /// with two `## Work` sections has two places. A project is the nearest
+    /// heading of level 1 or 2 above the task (`ParsedTask.project`), else
+    /// the nearest heading of any level (`ParsedTask.section`). Nil for
+    /// tasks above every heading, and when [headings] no longer has it.
+    public static func headingLine(of section: Section, in headings: [Heading]) -> Int? {
+        guard !section.project.isEmpty, let first = section.rows.first?.task.task else { return nil }
+        let above = headings.filter { $0.line < first.line }
+        let heading = first.project.isEmpty ? above.last : above.last { $0.level <= 2 }
+        guard let heading, heading.text == section.project else { return nil }
+        return heading.line
+    }
+
+    /// Quick add's task: [text] as typed, made on [today] and scheduled for
+    /// it, so it is in Due today at once. The fields New Task's form starts
+    /// with, so the line is the one New Task writes. Nil for a blank line.
+    public static func quickTask(_ text: String, today: Day) -> TaskFields? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        var fields = TaskFields.new(today: today)
+        fields.text = text
+        fields.scheduled = today.description
+        return fields
+    }
+
     /// The text of a `tasks.folders` value as the folders it names.
     public static func folders(_ values: [String]) -> [String] {
         values.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }.filter { !$0.isEmpty }

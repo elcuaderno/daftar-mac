@@ -22,6 +22,8 @@ struct TodayKeys {
         case unfold
         case fold
         case clear
+        /// N: quick add's field has the keys.
+        case add
     }
 
     /// What a key does on the page; nil for a key that is not the page's,
@@ -39,12 +41,13 @@ struct TodayKeys {
         case .rightArrow, "l": return .unfold
         case .leftArrow, "h": return .fold
         case .escape: return .clear
+        case "n": return .add
         default: return nil
         }
     }
 
     /// The keys, said once at the foot of the page.
-    static let legend = "↑ ↓ move  ·  Space done  ·  Return open  ·  E edit  ·  T today  ·  P postpone a day  ·  ← → fold"
+    static let legend = "↑ ↓ move  ·  Space done  ·  Return open  ·  E edit  ·  T today  ·  P postpone a day  ·  ← → fold  ·  N new task"
 
     /// The places of the page as it is drawn now.
     var cursor: TaskLists.Cursor {
@@ -74,6 +77,9 @@ struct TodayKeys {
         case .clear:
             guard model.todaySelected != nil else { return false }
             model.todaySelected = nil
+            return true
+        case .add:
+            model.todayAdd += 1
             return true
         default: break
         }

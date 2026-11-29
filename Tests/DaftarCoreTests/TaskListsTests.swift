@@ -237,4 +237,47 @@ import Testing
         let none = TaskLists.Cursor()
         #expect(none.moved(from: nil, by: 1) == nil && none.moved(from: "x", by: -1) == nil)
     }
+
+    @Test func aProjectsHeadingIsFoundByItsLineAndNotItsName() {
+        let text = """
+            - [ ] loose ⏳ 2026-11-01
+            ## Work
+            - [ ] first ⏳ 2026-11-01
+            ### Detail
+            - [ ] deeper ⏳ 2026-11-01
+            ## Home
+            - [ ] chores ⏳ 2026-11-01
+            ## Work
+            - [ ] second ⏳ 2026-11-01
+            """
+        let parsed = NoteParser.parse(text)
+        let headings = Sections.headings(in: text)
+        let listed = parsed.tasks.map { VaultTask(path: "Tasks/Work.md", task: $0) }
+        // Each task alone, so the two Work sections are two sections, as two notes would make them.
+        func line(_ words: String) -> Int? {
+            let task = listed.filter { $0.task.text == words }
+            return TaskLists.sections(task) { _ in parsed.tasks }.first.flatMap { TaskLists.headingLine(of: $0, in: headings) }
+        }
+        #expect(line("first") == 1 && line("second") == 7)
+        // A ### under a project does not split it: the task is filed under the ## above.
+        #expect(line("deeper") == 1 && line("chores") == 5)
+        // Above every heading there is no section to file in.
+        #expect(line("loose") == nil)
+        // Under a ### with no project above, the ### is the section.
+        let lone = "### Inbox\n- [ ] note ⏳ 2026-11-01\n"
+        let loneTasks = NoteParser.parse(lone).tasks
+        let section = TaskLists.sections(loneTasks.map { VaultTask(path: "A.md", task: $0) }) { _ in loneTasks }[0]
+        #expect(section.project == "Inbox" && TaskLists.headingLine(of: section, in: Sections.headings(in: lone)) == 0)
+        // A heading renamed since the list was made is not a place.
+        #expect(TaskLists.headingLine(of: section, in: [Heading(level: 3, text: "Other", line: 0)]) == nil)
+    }
+
+    @Test func quickAddMakesATaskForTodayAsNewTaskWritesIt() throws {
+        #expect(TaskLists.quickTask("   ", today: today) == nil)
+        let fields = try #require(TaskLists.quickTask("  Buy **milk**  ", today: today))
+        #expect(TaskLine.written(fields) == "- [ ] Buy **milk** ➕ 2026-11-29 ⏳ 2026-11-29")
+        // It is in Due today at once.
+        let groups = TaskLists.groups(tasks(TaskLine.written(fields)!), today: today)
+        #expect(groups.today.map(\.task.text) == ["Buy **milk**"])
+    }
 }
