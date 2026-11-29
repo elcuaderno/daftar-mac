@@ -25,6 +25,11 @@ struct BoardCard: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     private static let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+    /// The width the title row keeps at its end for the two buttons: the pill
+    /// (two 22-point buttons, 2 apart, in 2 of padding) and its 5 from the
+    /// card's edge, less the card's 10 of padding and the row's 8 of spacing,
+    /// and 3 more so the words do not touch it.
+    private static let actionsRoom: CGFloat = 50 + 5 - 10 - 8 + 3
 
     var body: some View {
         let rtl = TextDirection.startsRtl(task.task.text)
@@ -47,7 +52,11 @@ struct BoardCard: View {
                     .multilineTextAlignment(rtl ? .trailing : .leading)
                     .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
                 // The two buttons stand where the badge is: it gives way to them, and the card keeps its lines.
-                TaskStatusBadge(status: task.task.status).opacity(lit ? 0 : 1)
+                // Their room is kept with no badge too (a To Do task has none), or they would cover the words.
+                ZStack(alignment: .trailing) {
+                    Text(verbatim: " ").font(.caption2).frame(width: Self.actionsRoom).hidden().accessibilityHidden(true)
+                    TaskStatusBadge(status: task.task.status).opacity(lit ? 0 : 1)
+                }
             }
             if let reason = task.task.reason { TaskReasonLabel(reason: reason).padding(.leading, 24) }
             HStack(spacing: 5) {
