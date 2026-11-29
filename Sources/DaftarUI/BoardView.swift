@@ -1,4 +1,3 @@
-import AppKit
 import DaftarCore
 import SwiftUI
 
@@ -51,7 +50,7 @@ struct BoardView: View {
             (TaskBoard.columns(tasks, by: grouping, today: today, closedWithin: allClosed ? nil : 14, statuses: statuses), tasks.filter { $0.task.isOpen(in: statuses) }.count)
         }
         VStack(spacing: 0) {
-            header(count: open)
+            BoardHeader(count: open, files: files, grouping: $grouping, file: $file, query: $query, allClosed: $allClosed, checklists: $checklists)
             if columns.allSatisfy(\.tasks.isEmpty) {
                 ContentUnavailableView {
                     Label(query.isEmpty ? "No tasks" : "No task matches “\(query)”", systemImage: "checklist")
@@ -59,9 +58,9 @@ struct BoardView: View {
                     Text("A task is a line like `- [ ] Call Sara 📅 2026-11-02` in any note.")
                 }
             } else {
-                ScrollView(.horizontal) {
+                BoardScroll(.horizontal) {
                     HStack(alignment: .top, spacing: 14) {
-                        ForEach(columns) { column($0, tasks: tasks) }
+                        ForEach(columns) { BoardColumnView(column: $0, tasks: tasks, grouping: grouping, model: model, target: $target) }
                     }
                     .padding(16)
                 }
@@ -115,258 +114,62 @@ struct BoardView: View {
             }
             .map(\.path)
     }
+}
 
-    private func color(_ column: TaskBoard.Column) -> Color {
-        switch column.id {
-        case "todo", "today": Palette.accent
-        case "doing", "week": Palette.blue
-        case "done": Palette.green
-        case "overdue": Palette.red
-        case "slipped": Palette.yellow
-        case "tomorrow": Palette.chartreuse
-        case let id where id.hasPrefix("status:"): Palette.purple
-        case "later": Palette.purple
-        case "cancelled", "none": Palette.muted
-        default: Palette.named(NSPalette.tagColor(column.title))
-        }
+/// True where the board is drawn for a picture or measured by a test: an
+/// off-screen snapshot leaves glass and scroll views white, so the board
+/// stands in plain stacks on panel fills there. Only tests set it; the
+/// cards, the headers and the spacing are the same views either way.
+struct BoardPlainKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var boardPlain: Bool {
+        get { self[BoardPlainKey.self] }
+        set { self[BoardPlainKey.self] = newValue }
+    }
+}
+
+/// The board's scroll view, or its content alone in a picture.
+struct BoardScroll<Content: View>: View {
+    /// How many cards of a column a picture draws: it cannot scroll to the rest.
+    static var plainCards: Int { 12 }
+
+    var axes: Axis.Set
+    @ViewBuilder var content: Content
+    @Environment(\.boardPlain) private var plain
+
+    init(_ axes: Axis.Set, @ViewBuilder content: () -> Content) {
+        self.axes = axes
+        self.content = content()
     }
 
-    // MARK: Parts
-
-    private func header(count: Int) -> some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "rectangle.split.3x1.fill")
-                    .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(LinearGradient(colors: [Palette.purple, Palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Board").font(.headline)
-                    Text("\(count) open \(count == 1 ? "task" : "tasks")").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Picker("Group by", selection: $grouping) {
-                    Label("Status", systemImage: "circle.dashed").tag(TaskBoard.Grouping.status)
-                    Label("Day", systemImage: "calendar").tag(TaskBoard.Grouping.day)
-                    Label("File", systemImage: "doc.text").tag(TaskBoard.Grouping.file)
-                    Label("Project", systemImage: "number").tag(TaskBoard.Grouping.project)
-                }
-                .pickerStyle(.segmented).fixedSize().labelsHidden()
-                Menu {
-                    Button("All Notes") { file = nil }
-                    Divider()
-                    ForEach(files, id: \.self) { path in
-                        Button(Vault.title(of: path)) { file = path }
-                    }
-                } label: {
-                    Label(file.map(Vault.title(of:)) ?? "All Notes", systemImage: "line.3.horizontal.decrease.circle")
-                }
-                .fixedSize()
-                .glassEffect(.regular.interactive(), in: .capsule)
-                if !store.settings.taskFolders.isEmpty, file == nil {
-                    Toggle(isOn: $checklists) { Label("Checklists", systemImage: "list.bullet.indent") }
-                        .toggleStyle(.button)
-                        .help("Show the boxes with no date in notes outside \(store.settings.taskFolders.joined(separator: ", ")) too")
-                }
-                if grouping == .status {
-                    Toggle(isOn: $allClosed) { Label("All closed", systemImage: "archivebox") }
-                        .toggleStyle(.button)
-                        .help("Show every done and cancelled task, not only the last two weeks'")
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                    TextField("Filter", text: $query).textFieldStyle(.plain).frame(width: 150)
-                        .accessibilityLabel("Filter tasks")
-                }
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .glassEffect(.regular, in: .capsule)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-        }
-        // The controls ask for more than a narrow window has: they are cut,
-        // and the window's minimum size does not grow, which AppKit refuses
-        // in the middle of a layout.
-        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .clipped()
-    }
-
-    private func column(_ column: TaskBoard.Column, tasks: [VaultTask]) -> some View {
-        let color = color(column)
-        let lit = target == column.id
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle().fill(color).frame(width: 9, height: 9).accessibilityHidden(true)
-                Text(column.title).font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("\(column.tasks.count)").font(.caption.monospacedDigit().weight(.semibold))
-                    .padding(.horizontal, 7).padding(.vertical, 1)
-                    .background(color.opacity(0.18), in: Capsule())
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(column.title), \(Spoken.count(column.tasks.count, "task"))")
-            .accessibilityAddTraits(.isHeader)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .glassEffect(.regular.tint(color.opacity(0.22)), in: .rect(cornerRadius: 12))
-            ScrollView {
-                LazyVStack(spacing: 8) {
-                    ForEach(column.tasks) { card($0, color: color) }
-                }
-                .padding(.bottom, 8)
-            }
-            .scrollIndicators(.never)
-        }
-        .padding(8)
-        .frame(width: 300)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(color.opacity(lit ? 0.16 : 0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(color.opacity(lit ? 0.8 : 0), lineWidth: 2))
-        .motionAnimation(.snappy, value: lit)
-        .dropDestination(for: String.self) { ids, _ in
-            guard let drop = column.drop else { return false }
-            var moved = false
-            for id in ids {
-                guard let task = tasks.first(where: { $0.id == id }) else { continue }
-                if asksReason(task, drop) {
-                    model.taskCancel = TaskCancel(task: task)
-                    return true
-                }
-                withMotion(.snappy) { moved = store.moveTask(task, to: drop) || moved }
-            }
-            return moved
-        } isTargeted: { over in
-            if over, column.drop != nil { target = column.id } else if target == column.id { target = nil }
-        }
-    }
-
-    private func card(_ task: VaultTask, color: Color) -> some View {
-        let rtl = TextDirection.startsRtl(task.task.text)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Button {
-                    store.toggleTask(path: task.path, line: task.task.line, status: task.task.status)
-                } label: {
-                    Image(systemName: symbol(task.task.status)).font(.body.weight(.semibold)).foregroundStyle(color)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(.plain)
-                .help(task.task.isOpen ? "Complete" : "Open again")
-                Text(TaskRow.styled(task.task.text))
-                    .strikethrough(!task.task.isOpen, color: .secondary)
-                    .foregroundStyle(task.task.isOpen ? .primary : .secondary)
-                    .lineLimit(4)
-                    .multilineTextAlignment(rtl ? .trailing : .leading)
-                    .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
-                TaskStatusBadge(status: task.task.status)
-            }
-            if let reason = task.task.reason { TaskReasonLabel(reason: reason).padding(.leading, 24) }
-            HStack(spacing: 5) {
-                Text(Vault.title(of: task.path)).foregroundStyle(Palette.aqua)
-                if !task.task.group.isEmpty { Text("› \(task.task.group)").foregroundStyle(.secondary) }
-                Spacer(minLength: 0)
-                TaskMarks(task: task.task)
-                // A closed card says when it closed; an open one, when it is for.
-                if !task.task.isOpen, let closed = task.task.done ?? task.task.cancelled, let day = Day(closed) {
-                    Label(RelativeDay.label(day, today: .today()), systemImage: task.task.done != nil ? "checkmark" : "xmark")
-                        .foregroundStyle(Palette.muted)
-                        .help("\(task.task.done != nil ? "Done" : "Cancelled") \(closed)")
-                } else {
-                    TaskDayPills(task: task.task, closed: !task.task.isOpen)
-                }
-            }
-            .font(.caption).lineLimit(1)
-        }
-        .padding(10)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(alignment: .leading) {
-            UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 11).fill(color).frame(width: 3)
-        }
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
-        .contentShape(RoundedRectangle(cornerRadius: 11))
-        .onTapGesture { model.open(task.path, line: task.task.line, store: store) }
-        // A card is reached with Tab: Return opens its note, Space ticks it.
-        .focusable(interactions: .activate)
-        .onKeyPress(.return) {
-            model.open(task.path, line: task.task.line, store: store)
-            return .handled
-        }
-        .onKeyPress(.space) {
-            store.toggleTask(path: task.path, line: task.task.line, status: task.task.status)
-            return .handled
-        }
-        // For VoiceOver the card is one element: the task in words, with
-        // what the mouse does as its actions.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Spoken.task(task.task, note: Vault.title(of: task.path), today: .today()))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Opens the note at the task")
-        .accessibilityAction(.default) { model.open(task.path, line: task.task.line, store: store) }
-        .accessibilityAction(named: task.task.isOpen ? "Complete" : "Open Again") {
-            store.toggleTask(path: task.path, line: task.task.line, status: task.task.status)
-        }
-        .accessibilityAction(named: "Edit Task") { model.taskEdit = TaskRef(path: task.path, line: task.task.line) }
-        .accessibilityActions {
-            ForEach(TaskBoard.columns([], by: grouping, today: .today()).filter { $0.drop != nil }) { column in
-                Button("Move to \(column.title)") { move(task, to: column.drop!) }
-            }
-        }
-        .draggable(task.id) {
-            Text(TaskRow.plain(task.task.text)).lineLimit(2).padding(10).frame(width: 260, alignment: .leading)
-                .background(Palette.panel, in: RoundedRectangle(cornerRadius: 11))
-        }
-        .contextMenu {
-            Button("Open Note") { model.open(task.path, line: task.task.line, store: store) }
-            Button("Edit Task…") { model.taskEdit = TaskRef(path: task.path, line: task.task.line) }
-            StatusMenu(task: task, model: model)
-            PostponeMenu(task: task)
-            Divider()
-            ForEach(TaskBoard.columns([], by: grouping, today: .today()).filter { $0.drop != nil }) { column in
-                Button("Move to \(column.title)") { move(task, to: column.drop!) }
-            }
-        }
-        .help(task.path)
-    }
-
-    /// A card moved to a column: to Cancelled, the reason is asked first.
-    private func move(_ task: VaultTask, to drop: TaskBoard.Drop) {
-        if asksReason(task, drop) { model.taskCancel = TaskCancel(task: task) }
-        else { withMotion(.snappy) { _ = store.moveTask(task, to: drop) } }
-    }
-
-    /// A drop that cancels a task that is not cancelled yet.
-    private func asksReason(_ task: VaultTask, _ drop: TaskBoard.Drop) -> Bool {
-        guard case .status(let status, _) = drop else { return false }
-        let statuses = store.index.statuses
-        return statuses.type(status) == .cancelled && statuses.type(task.task.status) != .cancelled
-    }
-
-    private func symbol(_ status: Character) -> String {
-        switch store.index.statuses.type(status) {
-        case .inProgress: "square.inset.filled"
-        case .done: "checkmark.square.fill"
-        case .cancelled: "xmark.square"
-        case .nonTask: "minus.square"
-        case .todo: "square"
+    var body: some View {
+        if plain {
+            // As a scroll view, it takes the room it is given, whatever its content asks for.
+            Color.clear.overlay(alignment: .topLeading) { content }.clipped()
+        } else {
+            ScrollView(axes) { content }
         }
     }
 }
 
-/// A value kept until its key changes: what a view works out from the whole
-/// vault (every task, every note) is worked out when the vault's revision or
-/// a filter changes, not each time SwiftUI draws the view again. A class, so
-/// keeping the value is not a change of the view's state.
-@MainActor
-final class Memo<Key: Equatable, Value> {
-    private var kept: (key: Key, value: Value)?
-    /// How many times the value was worked out, for the tests.
-    private(set) var made = 0
+/// Glass, or the panel's fill in a picture.
+private struct BoardGlass<S: Shape>: ViewModifier {
+    var glass: Glass
+    var shape: S
+    @Environment(\.boardPlain) private var plain
 
-    func value(for key: Key, _ make: () -> Value) -> Value {
-        if let kept, kept.key == key { return kept.value }
-        let value = make()
-        made += 1
-        kept = (key, value)
-        return value
+    func body(content: Content) -> some View {
+        if plain {
+            content.background(Palette.panel, in: shape)
+        } else {
+            content.glassEffect(glass, in: shape)
+        }
     }
+}
+
+extension View {
+    func boardGlass<S: Shape>(_ glass: Glass, in shape: S) -> some View { modifier(BoardGlass(glass: glass, shape: shape)) }
 }

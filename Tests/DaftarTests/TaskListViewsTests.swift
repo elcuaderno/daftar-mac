@@ -9,8 +9,11 @@ import Testing
 /// Where `TaskListViewsTests.picture` writes Today and the board, when asked:
 /// `DAFTAR_TASKS_PICTURE=/tmp/tasks swift test --filter TaskListViewsTests/picture`
 /// writes `/tmp/tasks-today.png`, drawn by the view itself with no window
-/// on screen. The board is not drawn this way: its columns are glass in a
-/// scroll view, which an off-screen snapshot leaves white.
+/// on screen, and `TaskListViewsTests/boardPicture` the board, dark and
+/// light (`/tmp/tasks-board-status.png`, `-board-narrow.png`, each with a
+/// `-light` twin). The board's columns are glass in a scroll view, which an
+/// off-screen snapshot leaves white, so it is drawn with `boardPlain`:
+/// plain stacks on panel fills, the same cards and headers.
 private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PICTURE"]
 
 /// The lists of tasks as the views draw them, on a made-up vault: projects
@@ -88,11 +91,102 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         try await draw(TodayView(model: WindowModel()), size: CGSize(width: 900, height: 2200), to: "\(tasksPicture)-today.png")
     }
 
-    private func draw<V: View>(_ view: V, size: CGSize, to path: String) async throws {
+    /// The board as a picture: by status at a wide window's size, and in a narrow one.
+    @Test func boardPicture() async throws {
+        guard let tasksPicture else { return }
+        for dark in [true, false] {
+            let name = dark ? "" : "-light"
+            try await draw(BoardView(model: WindowModel()).environment(\.boardPlain, true), size: CGSize(width: 1700, height: 900),
+                to: "\(tasksPicture)-board-status\(name).png", dark: dark)
+            try await draw(BoardView(model: WindowModel()).environment(\.boardPlain, true), size: CGSize(width: 700, height: 900),
+                to: "\(tasksPicture)-board-narrow\(name).png", dark: dark)
+        }
+    }
+
+    /// The board laid out with no screen: every column is inside the window,
+    /// each card is inside its column, and no card lies over another.
+    @Test func theBoardsColumnsAndCardsDoNotOverlap() async throws {
+        let size = CGSize(width: 1700, height: 900)
+        let found = try await frames(BoardView(model: WindowModel()).environment(\.boardPlain, true), size: size)
+        let tasks = BoardView.shown(store.index.tasks, excluded: store.excluded, file: nil, query: "", folders: store.settings.taskFolders)
+        let columns = TaskBoard.columns(tasks, by: .status, today: .today(), statuses: store.index.statuses)
+        #expect(columns.count == 5)
+        var cards = 0
+        for (title, tasks) in columns.map({ ($0.title, $0.tasks) }) {
+            let header = try #require(found.first { $0.name == "\(title), \(Spoken.count(tasks.count, "task"))" }, "no header for \(title)")
+            // The header is named inside its padding (12) and the column's (8): the column is that much wider.
+            let column = header.frame.insetBy(dx: -20, dy: 0)
+            #expect(column.minX >= 0 && column.maxX <= size.width, "\(header.name) is at \(column)")
+            var above = header.frame
+            for task in tasks.prefix(BoardScroll<EmptyView>.plainCards) {
+                let name = Spoken.task(task.task, note: Vault.title(of: task.path), today: .today())
+                let card = try #require(found.first { $0.name == name }, "no card for \(task.task.text)")
+                #expect(card.frame.minX >= column.minX && card.frame.maxX <= column.maxX, "\(task.task.text) is at \(card.frame), outside \(column)")
+                #expect(card.frame.minY >= above.maxY - 0.5, "\(task.task.text) at \(card.frame) lies over \(above)")
+                #expect(card.frame.height > 20)
+                above = card.frame
+                cards += 1
+            }
+        }
+        #expect(cards > 12)
+    }
+
+    /// One element of a view's accessibility tree, and where it is in the
+    /// view: from the left and from the top.
+    struct Placed {
+        var name: String
+        var frame: CGRect
+    }
+
+    /// [view] in a window off screen, and where each named element of it is.
+    private func frames<V: View>(_ view: V, size: CGSize) async throws -> [Placed] {
+        _ = NSApplication.shared
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXManualAccessibility"))
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: view.environment(store).frame(width: size.width, height: size.height))
+        window.contentView = hosting
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        _ = hosting.accessibilityChildren()
+        _ = window.accessibilityChildren()
+        try await Task.sleep(for: .milliseconds(800))
+        hosting.layoutSubtreeIfNeeded()
+        let whole = window.convertToScreen(hosting.convert(hosting.bounds, to: nil))
+        var out: [Placed] = []
+        func walk(_ node: Any, depth: Int) {
+            // Read as an assistive app reads: by the protocol's getters,
+            // or the AX attributes of an element that has only those.
+            guard depth < 40, let element = node as? NSObject else { return }
+            func get(_ getter: String, _ attribute: NSAccessibility.Attribute) -> Any? {
+                let selector = NSSelectorFromString(getter)
+                if element.responds(to: selector), let found = element.perform(selector)?.takeUnretainedValue(), (found as? String)?.isEmpty != true { return found }
+                return element.accessibilityAttributeNames().contains(attribute) ? element.accessibilityAttributeValue(attribute) : nil
+            }
+            func text(_ any: Any?) -> String { any as? String ?? (any as? NSAttributedString)?.string ?? "" }
+            let label = text(get("accessibilityLabel", .description))
+            let name = label.isEmpty ? text(get("accessibilityTitle", .title)) : label
+            // A frame is a struct, which `perform` cannot give back: key-value coding boxes it.
+            let frame = element.responds(to: NSSelectorFromString("accessibilityFrame")) ? (element.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue : nil
+            if !name.isEmpty, let frame, frame.width > 0 {
+                // The screen counts from the bottom; a view is read from the top.
+                out.append(Placed(name: name, frame: CGRect(x: frame.minX - whole.minX, y: whole.maxY - frame.maxY, width: frame.width, height: frame.height)))
+            }
+            guard text(get("accessibilityRole", .role)) != NSAccessibility.Role.scrollBar.rawValue else { return }
+            for child in get("accessibilityChildren", .children) as? [Any] ?? [] { walk(child, depth: depth + 1) }
+        }
+        walk(hosting, depth: 0)
+        return out
+    }
+
+    private func draw<V: View>(_ view: V, size: CGSize, to path: String, dark: Bool = true) async throws {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let hosting = NSHostingView(rootView: view.environment(store).frame(width: size.width, height: size.height).background(Palette.background))
         window.contentView = hosting
         window.orderBack(nil)
