@@ -84,6 +84,12 @@ struct TodayKeys {
         default: break
         }
         guard let place = cursor.place(selected) else { return false }
+        // The row that moved up into a place that left is not drawn as selected yet: the
+        // key shows it selected and acts on nothing, so a tick never lands on an unseen row.
+        guard place.id == model.todaySelected else {
+            select(place.id, in: cursor)
+            return true
+        }
         select(place.id, in: cursor)
         guard let task = place.task else {
             // A project's heading: Space, Return and the arrows open and fold it.

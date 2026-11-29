@@ -209,6 +209,29 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(TodayKeys.action(key: "x") == nil)
     }
 
+    /// A selected row that left by another hand (a click on its box, a pull) gives its place to the
+    /// row that moved up, which is not drawn selected yet: the first key only selects it, so Space never
+    /// ticks a task the person did not see selected.
+    @Test func aKeyAfterTheSelectedRowLeftOnlySelectsTheRowThatMovedUp() async throws {
+        let model = WindowModel()
+        let keys = TodayKeys(model: model, store: store)
+        #expect(keys.perform(.move(1)))
+        let gone = try #require(keys.cursor.place(model.todaySelected)?.task)
+        #expect(gone.task.text == "Renew the passport")
+        store.toggleTask(path: gone.path, line: gone.task.line, status: gone.task.status)
+        let before = try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8)
+        // The index has the tick after its batch of file events.
+        for _ in 0..<40 where keys.cursor.place(model.todaySelected) != nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(keys.cursor.place(model.todaySelected) == nil)
+        #expect(keys.perform(.tick))
+        #expect(try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8) == before)
+        let shown = try #require(keys.cursor.place(model.todaySelected)?.task)
+        #expect(shown.task.text == "Book the train")
+        // Now that it is drawn selected, Space ticks it.
+        #expect(keys.perform(.tick))
+        #expect(try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8).contains("- [x] Book the train"))
+    }
+
     /// A key typed in quick add's field is the field's: it comes to the page's key handler
     /// first, and there j, Space, T and P moved, ticked and moved rows of the vault.
     @Test func aKeyTypedInQuickAddIsTypedAndActsOnNoRow() async throws {
