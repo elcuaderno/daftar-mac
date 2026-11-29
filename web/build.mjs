@@ -120,7 +120,7 @@ const calloutIcons = [
 const calloutCss = [
   `.callout { --callout-icon: ${icon("pencil")}; }`,
   ...calloutIcons.map(([kinds, name]) => `${kinds.map((kind) => `.callout[data-callout="${kind}"]`).join(", ")} { --callout-icon: ${icon(name)}; }`),
-  `:root { --icon-copy: ${icon("copy")}; --icon-copied: ${icon("check-check")}; --icon-search: ${icon("search")}; --icon-up: ${icon("chevron-up")}; --icon-down: ${icon("chevron-down")}; --icon-close: ${icon("x")}; }`,
+  `:root { --icon-copy: ${icon("copy")}; --icon-copied: ${icon("check-check")}; --icon-wrap: ${icon("wrap-text")}; --icon-search: ${icon("search")}; --icon-up: ${icon("chevron-up")}; --icon-down: ${icon("chevron-down")}; --icon-close: ${icon("x")}; }`,
 ];
 writeFileSync(`${out}/callouts.css`, calloutCss.join("\n") + "\n");
 

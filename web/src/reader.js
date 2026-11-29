@@ -5,7 +5,7 @@
 import { render, renderInline, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
 import { renderView } from "./bases.js";
 import { renderCanvas, bounds, fit } from "./canvas.js";
-import { codeHead, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress } from "./controls.js";
+import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress } from "./controls.js";
 import { headingPath, leftOut } from "./sectionbar.js";
 import { sortOrder, nextSort, sortMark, sortWord, keptSorts } from "./tablesort.js";
 import { PanZoom, percent, svgSize } from "./viewer.js";
@@ -1021,6 +1021,31 @@ function linkDetected(root, items) {
   }
 }
 
+/**
+ * Whether a code block's long lines wrap, by its language, as the person
+ * set it with a block's Wrap button: kept while the page lives, so every
+ * block of the language, in this note and the next, reads the same way. A
+ * language not set wraps when it is plain text (`codeWraps`).
+ */
+const codeWrapping = new Map();
+const wrapsCode = (lang) => codeWrapping.get(lang.toLowerCase()) ?? codeWraps(lang);
+
+/** The Wrap button of a block of [lang] was pressed: every block of the language on the page follows. */
+function toggleCodeWrap(lang) {
+  const wrapped = !wrapsCode(lang);
+  codeWrapping.set(lang.toLowerCase(), wrapped);
+  document.querySelectorAll(".code-block").forEach((block) => {
+    if ((block.dataset.lang ?? "").toLowerCase() !== lang.toLowerCase()) return;
+    block.classList.toggle("is-wrapped", wrapped);
+    block.querySelector(":scope > .code-head > .code-wrap")?.setAttribute("aria-pressed", String(wrapped));
+  });
+  announce(wrapped ? "Long lines wrap" : "Long lines scroll");
+  // The blocks are taller or shorter: what was measured of the page is measured again.
+  forgetPage();
+  reading.redraw();
+  onScroll();
+}
+
 /** The blocks being read aloud, so the app can name one by its number. */
 const speech = { blocks: [] };
 
@@ -1083,12 +1108,20 @@ function decorate(root) {
     if (pre.parentElement?.classList.contains("code-block")) return;
     const lang = /language-([\w+#-]+)/.exec(code.className)?.[1] ?? "";
     const block = document.createElement("div");
-    block.className = "code-block";
-    block.style.setProperty("--lang-color", `var(${languageColor(lang)})`);
+    const panel = codePanel(lang, languageColor(lang), wrapsCode(lang));
+    block.className = panel.classes;
+    block.style.cssText = panel.style;
+    block.dataset.lang = lang;
+    // The language and the buttons are in the block's corner, over its
+    // first line's end: no row of their own.
     const head = document.createElement("div");
     head.className = "code-head";
-    head.innerHTML = codeHead(lang);
-    head.querySelector("button").addEventListener("click", (event) => {
+    head.innerHTML = codeHead(lang, wrapsCode(lang));
+    head.querySelector(".code-wrap").addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleCodeWrap(lang);
+    });
+    head.querySelector(".code-copy").addEventListener("click", (event) => {
       event.stopPropagation();
       post({ kind: "copy", text: code.textContent });
       announce("Copied");
@@ -2406,7 +2439,7 @@ const reading = {
     const nested = block.tagName === "LI" ? block.querySelector(":scope > ul, :scope > ol") : null;
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) =>
-        (nested && nested.contains(node)) || node.parentElement.closest(".katex-mathml, .fold-toggle, .heading-link, .code-copy")
+        (nested && nested.contains(node)) || node.parentElement.closest(".katex-mathml, .fold-toggle, .heading-link, .code-head")
           ? NodeFilter.FILTER_REJECT
           : NodeFilter.FILTER_ACCEPT,
     });

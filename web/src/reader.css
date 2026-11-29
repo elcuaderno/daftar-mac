@@ -558,34 +558,54 @@ a.tag:hover { text-decoration: none; background: color-mix(in oklch, var(--tag-c
 
 code { border-radius: 5px; }
 
-/* Code blocks: a header with the language, and a copy button. */
+/* Code blocks: the language and the buttons in the block's corner, not in a
+   row of their own, so a one-line command is one line high. They stand on a
+   patch of the block's own ground, which hides the code that scrolls under
+   it. Long lines scroll sideways, or wrap (`is-wrapped`: the Wrap button, and
+   plain text from the start). The corner's room (--head-room, from the
+   language's length) is kept clear of the code: a block that scrolls ends its
+   lines before it, and one that wraps turns its first line before it. */
 .code-block {
   --lang-color: var(--accent);
+  --head-room: 0em;
+  position: relative;
   margin: 0 0 1em;
   border-radius: 12px;
   background: var(--code-background);
   overflow: hidden;
 }
-.code-block > pre { margin: 0; border-radius: 0; background: none; padding-top: 0.5em; }
+.code-block.has-lang { --head-room: calc(0.9em + var(--lang-chars, 4) * 0.55em); }
+.code-block > pre { margin: 0; border-radius: 0; background: none; }
+/* As a block the code would set its lines by its own smaller size: it keeps the line a wrapped block and a bare `pre` have. */
+.code-block:not(.is-wrapped) > pre > code { display: block; box-sizing: border-box; width: max-content; min-width: 100%; padding-right: var(--head-room); line-height: calc(1.65 / 0.85); }
+.code-block.is-wrapped > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-block.is-wrapped.has-lang > pre::before { content: ""; float: right; width: var(--head-room); height: 1.3em; }
+/* The corner is the end of the block's first line, as high as the line and
+   out to the block's edge, so no code shows over, under or after it. */
 .code-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0.35em 0.6em 0 1.1em; direction: ltr;
+  position: absolute; top: 0.9em; right: 0; z-index: 1;
+  display: flex; align-items: center; gap: 0.1em; direction: ltr;
+  min-height: 1.65em; padding: 0 0.65em 0 0.3em; border-start-start-radius: 8px; border-end-start-radius: 8px;
+  background: var(--code-background);
 }
 .code-lang {
   font-family: var(--font-mono); font-size: 0.72em; font-weight: 600; text-transform: lowercase;
-  color: var(--lang-color);
+  color: var(--lang-color); padding: 0 0.45em; order: 1;
 }
-.code-copy {
-  display: inline-flex; align-items: center; gap: 0.35em;
+.code-copy, .code-wrap {
+  display: none; align-items: center; gap: 0.35em;
   font: inherit; font-size: 0.75em; color: var(--text-muted);
   background: none; border: 1px solid transparent; border-radius: 6px; padding: 0.15em 0.5em; cursor: pointer;
-  opacity: 0; transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+  transition: color 0.15s, border-color 0.15s;
 }
-.code-block:hover .code-copy, .code-copy.is-done { opacity: 1; }
-.code-copy:hover { color: var(--text); border-color: var(--table-hairline); }
-.code-copy .icon { width: 1.1em; height: 1.1em; background: currentColor; -webkit-mask: var(--icon-copy) center / contain no-repeat; }
+/* The buttons come with the pointer or the keyboard, before the language. */
+.code-block:hover :is(.code-copy, .code-wrap), .code-block:focus-within :is(.code-copy, .code-wrap), .code-copy.is-done { display: inline-flex; }
+:is(.code-copy, .code-wrap):hover { color: var(--text); border-color: var(--table-hairline); }
+:is(.code-copy, .code-wrap) .icon { width: 1.1em; height: 1.1em; background: currentColor; -webkit-mask: var(--icon-copy) center / contain no-repeat; mask: var(--icon-copy) center / contain no-repeat; }
+.code-wrap .icon { -webkit-mask-image: var(--icon-wrap); mask-image: var(--icon-wrap); }
+.code-wrap[aria-pressed="true"] { color: var(--accent); }
 .code-copy.is-done { color: var(--spring-green); }
-.code-copy.is-done .icon { -webkit-mask-image: var(--icon-copied); }
+.code-copy.is-done .icon { -webkit-mask-image: var(--icon-copied); mask-image: var(--icon-copied); }
 
 /* Quotes: a bar in the accent, nothing behind the text. */
 blockquote { color: var(--text); border-inline-start: 3px solid var(--quote-color); border-radius: 0; padding: 0.1em 1em; }
@@ -975,10 +995,14 @@ body { position: relative; }
 @media print {
   :root { color-scheme: light; }
   html, body { background: #ffffff !important; }
-  #progress, #reading-cursor, #reading-line, .fold-toggle, .heading-link, .code-copy, .find-bar, .preview, #section-bar, #table-head, .sort-mark { display: none !important; }
+  #progress, #reading-cursor, #reading-line, .fold-toggle, .heading-link, .code-copy, .code-wrap, .find-bar, .preview, #section-bar, #table-head, .sort-mark { display: none !important; }
   .folded-away { display: revert !important; }
   .fold-hint { display: none; }
   .is-speaking { background: none !important; box-shadow: none !important; }
+  /* Paper does not scroll: every code line wraps, and no line is cut. */
+  pre, .code-block > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .code-block > pre > code { display: inline; width: auto; min-width: 0; padding-right: 0; }
+  .code-block.has-lang > pre::before { content: ""; float: right; width: var(--head-room); height: 1.3em; }
   #note { max-width: none; padding: 0; margin: 0; }
   h1, h2, h3, h4, h5, h6 { break-after: avoid; }
   pre, blockquote, .callout, figure, img, tr, .code-block { break-inside: avoid; }
@@ -1086,8 +1110,7 @@ a.detected:hover { color: var(--link-color, var(--accent)); }
 }
 .canvas-node:focus-visible { outline-width: 3px; outline-offset: 3px; border-radius: 10px; }
 #note img:focus-visible { outline-offset: 4px; }
-.fold-toggle:focus-visible, .heading-link:focus-visible, .code-copy:focus-visible,
-.code-block:focus-within .code-copy { opacity: 1; }
+.fold-toggle:focus-visible, .heading-link:focus-visible { opacity: 1; }
 
 /* A closed find bar or preview is not a Tab stop and not read. */
 .find-bar:not(.is-open), .preview:not(.is-open) { visibility: hidden; transition-property: transform, opacity, visibility; transition-delay: 0s, 0s, 0.18s; }

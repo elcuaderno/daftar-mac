@@ -4,6 +4,7 @@
 // reader.js does to the page after `render` is done on the string.
 
 import { render, hue, languageColor, setRemoteImages } from "./render.js";
+import { codeLabel, codePanel } from "./controls.js";
 
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -34,9 +35,12 @@ export function preview({ title = "", text = "", path = "", links = {}, properti
   );
   body = body.replace(/<pre((?![^>]*class="mermaid")[^>]*)><code([^>]*)>([\s\S]*?)<\/code><\/pre>/g, (_, pre, code, inner) => {
     const lang = /language-([\w+#-]+)/.exec(code)?.[1] ?? "";
+    // The panel the reader makes, without its buttons: nothing here can be clicked.
+    const panel = codePanel(lang, languageColor(lang));
+    const label = codeLabel(lang);
     return (
-      `<div class="code-block" style="--lang-color: var(${languageColor(lang)})">` +
-      `<div class="code-head"><span class="code-lang">${escapeHtml(lang || "code")}</span></div>` +
+      `<div class="${panel.classes}" style="${panel.style}">` +
+      (label ? `<div class="code-head"><span class="code-lang">${escapeHtml(label)}</span></div>` : "") +
       `<pre${pre}><code${code}>${inner}</code></pre></div>`
     );
   });

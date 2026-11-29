@@ -5,12 +5,43 @@
 
 import { escapeHtml as escape } from "./render.js";
 
-/** A code block's header: its language and a Copy button. */
-export function codeHead(lang) {
+/**
+ * The language a code block names, as its corner says it: none for a block
+ * with no language and for `text`, which says nothing a reader needs.
+ */
+export function codeLabel(lang) {
+  const name = String(lang ?? "").trim();
+  return /^(text|txt|plain|plaintext)?$/i.test(name) ? "" : name;
+}
+
+/** A block of plain text, with or without the word, reads as prose: its long lines wrap unless the person says otherwise. */
+export function codeWraps(lang) {
+  return codeLabel(lang) === "";
+}
+
+/**
+ * What stands in a code block's corner: its language, when it says
+ * something, then a button that wraps its long lines or lets them scroll
+ * ([wrapped] is how they are now) and a Copy button.
+ */
+export function codeHead(lang, wrapped = codeWraps(lang)) {
+  const label = codeLabel(lang);
   return (
-    `<span class="code-lang">${escape(lang || "code")}</span>` +
+    (label ? `<span class="code-lang">${escape(label)}</span>` : "") +
+    `<button type="button" class="code-wrap" title="Wrap long lines" aria-label="Wrap long lines" aria-pressed="${wrapped ? "true" : "false"}"><span class="icon" aria-hidden="true"></span></button>` +
     `<button type="button" class="code-copy" title="Copy" aria-label="Copy code"><span class="icon" aria-hidden="true"></span><span class="label">Copy</span></button>`
   );
+}
+
+/**
+ * A code block's panel around its `<pre>`, opened: its classes and the
+ * language's colour and length, which `reader.css` keeps the corner's room
+ * by. Quick Look writes it on a string, the page sets the same on its element.
+ */
+export function codePanel(lang, color, wrapped = codeWraps(lang)) {
+  const label = codeLabel(lang);
+  const classes = ["code-block", label && "has-lang", wrapped && "is-wrapped"].filter(Boolean).join(" ");
+  return { classes, style: `--lang-color: var(${color}); --lang-chars: ${[...label].length}` };
 }
 
 /** The find bar: a search field, its count (said as it changes), and three buttons. */

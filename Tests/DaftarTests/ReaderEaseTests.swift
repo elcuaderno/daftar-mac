@@ -47,6 +47,9 @@ import WebKit
         try "".write(to: root.appending(path: "Blank.md"), atomically: true, encoding: .utf8)
         try "# Embeds\n\n![[Hotel#Address]]\n\n![[Hotel#Gone]]\n\n![[Blank]]\n\n![[Hotel#^nope]]\n".write(
             to: root.appending(path: "Embeds.md"), atomically: true, encoding: .utf8)
+        let long = "adb shell am start -a android.intent.action.VIEW -d \"https://www.google.com/maps/timeline\" com.google.android.apps.maps --and --more --flags"
+        try "Run it:\n\n```bash\n\(long)\n```\n\n```bash\nls\n```\n\n```text\n\(long) \(long)\n```\n\n```\nplain\n```\n\n```go\nx := 1\n```\n".write(
+            to: root.appending(path: "Code.md"), atomically: true, encoding: .utf8)
         try "[reader]\nfolded = true\n".write(to: root.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
         store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
     }
@@ -70,7 +73,7 @@ import WebKit
         window.orderBack(nil)
         for _ in 0..<40 {
             try await Task.sleep(for: .milliseconds(150))
-            if let web, try await web.evaluateJavaScript("!!document.querySelector('#note h1[data-heading]')") as? Bool == true { return (web, window) }
+            if let web, try await web.evaluateJavaScript("!!document.querySelector('#note h1')") as? Bool == true { return (web, window) }
         }
         throw CancellationError()
     }
@@ -299,5 +302,53 @@ import WebKit
         _ = try await run(web, Self.rest(on: "#note a[href^='https://example.org']"))
         try await Task.sleep(for: .milliseconds(600))
         #expect(try await run(web, "String(document.querySelector('.preview.is-open') === null)") == "true")
+    }
+
+    // MARK: - Code blocks have no header row
+
+    @Test func aCodeBlocksLanguageAndButtonsAreInItsCornerAndLongLinesCanWrap() async throws {
+        let (web, window) = try await page("Code.md")
+        defer { window.orderOut(nil) }
+        #expect(try await wait(web, "document.querySelectorAll('#note .code-block').length === 5"))
+        // The language where it says something: not for plain text, not for a block with none.
+        #expect(try await run(web, "[...document.querySelectorAll('#note .code-block')].map((block) => block.querySelector('.code-lang')?.textContent ?? '-').join('|')") == "bash|bash|-|-|go")
+        // Plain text wraps from the start; code scrolls.
+        let wrapped = "[...document.querySelectorAll('#note .code-block')].map((block) => (block.classList.contains('is-wrapped') ? 'wrap' : 'scroll') + ':' + block.querySelector('.code-wrap').getAttribute('aria-pressed')).join('|')"
+        #expect(try await run(web, wrapped) == "scroll:false|scroll:false|wrap:true|wrap:true|scroll:false")
+        // The corner is over the block, not a row above the code: a one-line block is one line and its padding high.
+        let heights = """
+            (() => {
+              const block = document.querySelectorAll('#note .code-block')[1];
+              const pre = block.querySelector('pre');
+              const style = getComputedStyle(pre);
+              return String(Math.abs(block.offsetHeight - pre.offsetHeight) < 1 && pre.offsetHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) < 1.5 * parseFloat(style.lineHeight));
+            })()
+            """
+        #expect(try await run(web, heights) == "true")
+        // A long line that scrolls ends before the corner when it is scrolled to its end.
+        let clear = """
+            (() => {
+              const block = document.querySelector('#note .code-block');
+              const pre = block.querySelector('pre');
+              if (pre.scrollWidth <= pre.clientWidth) return 'does not scroll';
+              pre.scrollLeft = pre.scrollWidth;
+              const range = document.createRange();
+              range.selectNodeContents(pre.querySelector('code'));
+              const end = Math.max(...[...range.getClientRects()].map((box) => box.right));
+              const corner = block.querySelector('.code-head').getBoundingClientRect().left;
+              return end <= corner + 1 ? 'true' : `the line ends at ${end}, the corner starts at ${corner}`;
+            })()
+            """
+        let ends = try await run(web, clear)
+        #expect(ends == "true")
+        // The plain text block wraps: nothing to scroll, and more than one line.
+        #expect(try await run(web, "(() => { const pre = document.querySelectorAll('#note .code-block')[2].querySelector('pre'); return String(pre.scrollWidth <= pre.clientWidth + 1 && pre.offsetHeight > 3 * parseFloat(getComputedStyle(pre).lineHeight)); })()") == "true")
+        // Wrap on one bash block is for every bash block, and no other language.
+        _ = try await run(web, "document.querySelector('#note .code-block .code-wrap').click(); 1")
+        #expect(try await run(web, wrapped) == "wrap:true|wrap:true|wrap:true|wrap:true|scroll:false")
+        #expect(try await run(web, "(() => { const pre = document.querySelector('#note .code-block pre'); return String(pre.scrollWidth <= pre.clientWidth + 1); })()") == "true")
+        // The choice holds for the page: the note drawn again keeps it.
+        _ = try await run(web, "document.querySelectorAll('#note .code-block')[1].querySelector('.code-wrap').click(); 1")
+        #expect(try await run(web, wrapped) == "scroll:false|scroll:false|wrap:true|wrap:true|scroll:false")
     }
 }
