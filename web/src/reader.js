@@ -197,23 +197,27 @@ function heading(root, anchor) {
   return headings.find((h) => plain(h.dataset.heading) === wanted) ?? headings.find((h) => plain(h.textContent) === wanted);
 }
 
-/** The part of a note an embed names: the section under a heading, or all of it. */
+/**
+ * The part of a note an embed names: the section under a heading, a block,
+ * or all of it. Null when the note has no such heading or block.
+ */
 function section(root, anchor) {
   if (!anchor) return root;
   if (anchor.startsWith("^")) {
     const block = root.querySelector(`[id="${CSS.escape(anchor)}"]`);
+    if (!block) return null;
     const wrap = document.createElement("div");
-    if (block?.tagName === "LI") {
+    if (block.tagName === "LI") {
       // An item alone, with what is nested under it, in a list of its kind.
       const list = block.parentElement.cloneNode(false);
       list.appendChild(block.cloneNode(true));
       wrap.appendChild(list);
-    } else if (block) wrap.appendChild(block.cloneNode(true));
+    } else wrap.appendChild(block.cloneNode(true));
     return wrap;
   }
   const start = heading(root, anchor);
+  if (!start) return null;
   const wrap = document.createElement("div");
-  if (!start) return wrap;
   const level = Number(start.tagName.slice(1));
   for (let node = start.nextElementSibling; node; node = node.nextElementSibling) {
     if (/^H[1-6]$/.test(node.tagName) && Number(node.tagName.slice(1)) <= level) break;
@@ -222,25 +226,46 @@ function section(root, anchor) {
   return wrap;
 }
 
-/** Fills each `![[note]]` embed, one level deep: an embed inside an embed stays a link. */
+/**
+ * Fills each `![[note]]` embed, one level deep: an embed inside an embed
+ * stays a link. The notes are asked for together and the embeds filled in
+ * the page's order, so a note with several settles once. An embed with
+ * nothing to show says why, in one line: its box is never left empty.
+ */
 async function fillEmbeds(root) {
-  const embeds = [...root.querySelectorAll(".embed")];
-  for (const embed of embeds) {
+  const embeds = [...root.querySelectorAll(".embed")].filter((embed) => embed.querySelector(":scope > .embed-body"));
+  // Until its note comes, an empty embed says it is loading (reader.css).
+  for (const embed of embeds) embed.classList.add("is-loading");
+  const notes = await Promise.all(
+    embeds.map(async (embed) => {
+      try {
+        return (await app?.embed?.postMessage({ path: embed.dataset.path })) ?? null;
+      } catch (error) {
+        return null;
+      }
+    }),
+  );
+  for (const [at, embed] of embeds.entries()) {
     // A note shown since took this one's embeds off the page.
     if (!embed.isConnected) continue;
-    const body = embed.querySelector(".embed-body");
+    embed.classList.remove("is-loading");
+    const body = embed.querySelector(":scope > .embed-body");
+    const note = notes[at];
+    const anchor = embed.dataset.anchor ?? "";
     try {
-      const note = await app?.embed?.postMessage({ path: embed.dataset.path });
-      if (!note || !embed.isConnected) continue;
+      if (!note) throw new Error("no note");
       const holder = document.createElement("div");
       holder.innerHTML = render(note.text, { path: embed.dataset.path, links: note.links });
       holder.querySelectorAll(".embed").forEach(embedAsLink);
       // A checkbox in an embed belongs to another file; it is shown, not ticked.
       holder.querySelectorAll("input[type=checkbox]").forEach((box) => (box.disabled = true));
-      body.replaceChildren(...section(holder, embed.dataset.anchor).childNodes);
+      const part = section(holder, anchor);
+      if (!part) body.replaceChildren(cardLine(anchor.startsWith("^") ? `No block “${anchor}” in this note.` : `No section “${anchor}” in this note.`));
+      else if (part.childNodes.length === 0) body.replaceChildren(cardLine(anchor ? "This section is empty." : "The note is empty."));
+      else body.replaceChildren(...part.childNodes);
       await drawDiagrams(body);
     } catch (error) {
-      body.textContent = "";
+      body.replaceChildren(cardLine("Could not read this note."));
     }
   }
 }
@@ -448,7 +473,7 @@ async function showPreview(link) {
   holder.querySelectorAll(".tasks-query, .base-query").forEach((inner) => inner.remove());
   holder.querySelectorAll("input[type=checkbox]").forEach((box) => (box.disabled = true));
   const part = cut ? holder : section(holder, anchor);
-  const body = part.childNodes.length > 0 ? [...part.childNodes] : [cardLine("The note is empty.")];
+  const body = part?.childNodes.length > 0 ? [...part.childNodes] : [cardLine("The note is empty.")];
   const title = note.title ?? (path.split("/").pop() ?? path).replace(/\.md$/i, "");
   openCard(link, previewHead({ title, anchor, folder: path.split("/").slice(0, -1).join("/") }), body, "note");
   await drawDiagrams(preview.card);
@@ -538,8 +563,9 @@ document.addEventListener("mouseover", (event) => {
   }
   if (!preview.on) return;
   const link = event.target.closest?.("a.internal-link");
-  // Not inside another card, and not for a file that is no note.
-  if (!link || link.closest(".preview") || link.classList.contains("attachment")) return;
+  // Not inside another card, not for a file that is no note, and not for an
+  // embed's title: the card would say what is right under it.
+  if (!link || link.closest(".preview") || link.classList.contains("attachment") || link.classList.contains("embed-title")) return;
   const path = link.dataset.path ?? "";
   if (path ? !/\.md$/i.test(path) : !link.dataset.target) return;
   if (path === current.path && !link.dataset.anchor) return;

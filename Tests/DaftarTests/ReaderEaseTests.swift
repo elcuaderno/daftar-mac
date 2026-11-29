@@ -44,6 +44,9 @@ import WebKit
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Self.trip.write(to: root.appending(path: "Trip.md"), atomically: true, encoding: .utf8)
         try "# Hotel\n\nOne room by the sea.\n\n## Address\n\nA street.\n".write(to: root.appending(path: "Hotel.md"), atomically: true, encoding: .utf8)
+        try "".write(to: root.appending(path: "Blank.md"), atomically: true, encoding: .utf8)
+        try "# Embeds\n\n![[Hotel#Address]]\n\n![[Hotel#Gone]]\n\n![[Blank]]\n\n![[Hotel#^nope]]\n".write(
+            to: root.appending(path: "Embeds.md"), atomically: true, encoding: .utf8)
         try "[reader]\nfolded = true\n".write(to: root.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
         store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
     }
@@ -236,5 +239,27 @@ import WebKit
         _ = try await run(web, Self.type("nothing of the kind"))
         #expect(try await wait(web, "\(Self.count) === 'No match'"))
         #expect(try await run(web, Self.shut) == "Trip|Seats|Hotel")
+    }
+
+    // MARK: - An embed says where it is from
+
+    @Test func anEmbedNamesItsNoteOpensItAndIsNeverAnEmptyBox() async throws {
+        let opened = Opened()
+        let (web, window) = try await page("Embeds.md", opened: opened)
+        defer { window.orderOut(nil) }
+        #expect(try await wait(web, "document.querySelectorAll('#note .embed:not(.is-loading)').length === 4"))
+        let bodies = "[...document.querySelectorAll('#note .embed > .embed-body')].map((body) => body.textContent.trim()).join('|')"
+        #expect(try await run(web, bodies) == "A street.|No section “Gone” in this note.|The note is empty.|No block “^nope” in this note.")
+        #expect(try await run(web, "[...document.querySelectorAll('#note .embed > .embed-title')].map((title) => title.textContent).join('|')")
+            == "Hotel › Address|Hotel › Gone|Blank|Hotel › nope")
+        // The title is a link: a click opens the note at the heading, and ⌘ and ⌥ are the link's.
+        _ = try await run(web, Self.click("#note .embed > .embed-title"))
+        _ = try await run(web, Self.click("#note .embed > .embed-title", modifiers: "metaKey: true"))
+        _ = try await run(web, Self.click("#note .embed > .embed-title", modifiers: "altKey: true"))
+        for _ in 0..<20 where opened.all.count < 2 || opened.beside.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(opened.all.map(\.path) == ["Hotel.md", "Hotel.md"])
+        #expect(opened.all.map(\.anchor) == ["Address", "Address"])
+        #expect(opened.all.map(\.newTab) == [false, true])
+        #expect(opened.beside == ["Hotel.md"])
     }
 }

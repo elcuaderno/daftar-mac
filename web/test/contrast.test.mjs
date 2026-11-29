@@ -94,7 +94,7 @@ const words = {
   ".base-list-values": "--background",
   ".image-info": "--panel",
   ".find-count": "--panel",
-  ".embed-title": "--background",
+  "a.internal-link.embed-title": "--background",
   "figure.figure figcaption": "--background",
   ".footnotes": "--background",
   ".section-crumb": "--background",

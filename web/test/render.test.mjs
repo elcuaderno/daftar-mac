@@ -25,6 +25,18 @@ test("a note embed is a placeholder the page fills", () => {
   assert.match(render("![[Other#Part]]", { links }), /class="embed" data-path="Other.md" data-anchor="Part"/);
 });
 
+test("an embed's title is a link to the note and the heading it is from", () => {
+  const html = render("![[Other#Part]]", { links });
+  // The same data a wikilink has, so a click, ⌘-click and ⌥-click open it as they open a link.
+  assert.match(html, /<a class="internal-link embed-title" href="#" data-path="Other.md" data-target="Other" data-anchor="Part" dir="auto">Other<span class="embed-anchor"> › Part<\/span><\/a><div class="embed-body"><\/div>/);
+  // The note's name, not its folder; a block's `^` is not shown; no heading, no mark.
+  const nested = render("![[Deep/Other#^abc123]]", { links: { "Deep/Other": "Deep/Other.md" } });
+  assert.match(nested, /data-target="Deep\/Other" data-anchor="\^abc123" dir="auto">Other<span class="embed-anchor"> › abc123<\/span>/);
+  assert.match(render("![[Other]]", { links }), /data-anchor="" dir="auto">Other<\/a>/);
+  // What the note wrote is text, never markup.
+  assert.match(render('![[Other#<b>x"]]', { links }), /data-anchor="&lt;b&gt;x&quot;" dir="auto">Other<span class="embed-anchor"> › &lt;b&gt;x&quot;<\/span>/);
+});
+
 test("a task knows the file line it is on, front matter counted", () => {
   const text = "---\ntags: [a]\n---\n# Title\n\n- [ ] first\n- [x] second\n";
   assert.equal(frontMatterLines(text), 3);

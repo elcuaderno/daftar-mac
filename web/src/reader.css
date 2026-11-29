@@ -378,7 +378,16 @@ figure.figure .figure-number { color: var(--accent); font-weight: 600; }
   padding-inline-start: 1em;
   margin: 0 0 1em;
 }
-.embed-title { font-size: 0.8em; color: var(--text-muted); margin-bottom: 0.3em; }
+/* An embed's title is a link to where its text is from: the note, then the heading. */
+.embed-title { display: block; width: fit-content; max-width: 100%; font-size: 0.8em; color: var(--text-muted); margin-bottom: 0.3em; }
+.embed-anchor { font-weight: 500; opacity: 0.85; }
+/* An embed is never an empty box: while its note is asked for it says so, on
+   the line its first line will take, so the page does not jump when it comes.
+   Only the page sets `is-loading`: Quick Look fills no embed, and shows its title alone. */
+.embed.is-loading > .embed-body:empty { min-height: 1.65em; }
+.embed.is-loading > .embed-body:empty::before { content: "Loading…"; color: var(--text-muted); font-style: italic; font-size: 0.9em; }
+.embed-body > .preview-empty:only-child { margin: 0; font-size: 0.9em; }
+.embed-body > :last-child { margin-bottom: 0; }
 
 .math-block { overflow-x: auto; margin: 0 0 1em; }
 pre.mermaid { background: none; text-align: center; }
@@ -659,7 +668,8 @@ table.properties td { color: var(--text); }
   background: color-mix(in oklch, var(--panel) 45%, transparent);
   padding: 0.6em 1em;
 }
-.embed-title { color: var(--accent); font-weight: 600; }
+a.internal-link.embed-title { color: var(--accent); font-weight: 600; text-decoration: none; }
+a.internal-link.embed-title:hover { text-decoration: underline; text-decoration-color: currentColor; }
 
 /* Pictures have a small shadow, a little more under the pointer. */
 #note img { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); transition: box-shadow 0.15s; }
