@@ -38,16 +38,17 @@ struct IconPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
+            // The tile is the icon being chosen, in its colour: a preview, so it is the picker's own.
+            SheetHeader(title: "Set Icon", subtitle: target.path) {
                 IconicImage(icon: chosen, fallback: target.folder ? "folder.fill" : "doc.text", fallbackColor: Palette.muted)
-                    .scaleEffect(2.4)
+                    .scaleEffect(2)
                     .accessibilityHidden(true)
-                    .frame(width: 52, height: 52)
-                    .glassEffect(.regular.tint(color.flatMap(IconicImage.color)?.opacity(0.25)), in: .rect(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Set Icon").font(.title2.weight(.semibold))
-                    Text(target.path).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                }
+                    .frame(width: IconTile.Size.large.rawValue, height: IconTile.Size.large.rawValue)
+                    .glassEffect(
+                        .regular.tint(color.flatMap(IconicImage.color)?.opacity(0.25)),
+                        in: .rect(cornerRadius: IconTile.Size.large.corner, style: .continuous))
+            } trailing: {
+                EmptyView()
             }
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -72,7 +73,7 @@ struct IconPicker: View {
                                 .foregroundStyle(on ? .white : (color.flatMap(IconicImage.color) ?? .primary))
                                 .frame(width: 40, height: 36)
                                 .background(on ? AnyShapeStyle((color.flatMap(IconicImage.color) ?? Palette.accent).gradient) : AnyShapeStyle(.quaternary.opacity(0.4)),
-                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    in: RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .help(String(icon.dropFirst("lucide-".count)))

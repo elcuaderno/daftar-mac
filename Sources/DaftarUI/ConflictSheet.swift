@@ -61,23 +61,12 @@ struct ConflictSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.triangle.merge")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
-                .background(LinearGradient(colors: [Palette.accent, Palette.red], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Sync Conflicts").font(.title3.weight(.semibold))
-                Text(store.unstashing
-                    ? "The pull changed these files, and so did you since the last commit. Choose what to keep; the sync waits until you finish."
-                    : "These files changed on the remote and on this Mac. Choose what to keep; the sync waits until you finish.")
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer()
-        }
+        SheetHeader(
+            symbol: "arrow.triangle.merge", colors: [Palette.accent, Palette.red], title: "Sync Conflicts",
+            subtitle: store.unstashing
+                ? "The pull changed these files, and so did you since the last commit. Choose what to keep; the sync waits until you finish."
+                : "These files changed on the remote and on this Mac. Choose what to keep; the sync waits until you finish.",
+            subtitleLines: 2)
     }
 
     // MARK: The files
@@ -203,7 +192,7 @@ struct ConflictSheet: View {
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+        .insetPanel()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Conflict \(number + 1) of \(count)")
     }
@@ -223,8 +212,8 @@ struct ConflictSheet: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(color.opacity(kept ? 0.16 : 0.06), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(color.opacity(kept ? 0.6 : 0), lineWidth: 1))
+                .background(color.opacity(kept ? 0.16 : 0.06), in: .rect(cornerRadius: Metrics.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous).strokeBorder(color.opacity(kept ? 0.6 : 0), lineWidth: 1))
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
@@ -290,8 +279,8 @@ struct ConflictSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(color.opacity(kept ? 0.16 : 0.06), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(kept ? 0.6 : 0), lineWidth: 1))
+        .background(color.opacity(kept ? 0.16 : 0.06), in: .rect(cornerRadius: Metrics.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.radius, style: .continuous).strokeBorder(color.opacity(kept ? 0.6 : 0), lineWidth: 1))
     }
 
     // MARK: State

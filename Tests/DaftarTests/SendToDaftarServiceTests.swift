@@ -58,6 +58,20 @@ import Testing
         #expect(try text("Scratchpad.md") == before)
     }
 
+    /// A start whose vault folder is gone opens no vault (`WelcomeView`): a service does not wait a minute for one.
+    @Test func aVaultThatIsNotThereIsNotWaitedFor() async throws {
+        let config = root.appending(path: "gone-config/config.toml")
+        try FileManager.default.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "vault = \"\(root.appending(path: "Unplugged").path)\"\n".write(to: config, atomically: true, encoding: .utf8)
+        let gone = VaultStore(settings: AppSettings(url: config))
+        #expect(gone.root == nil)
+        let services = DaftarServices()
+        services.store = { gone }
+        let start = ContinuousClock.now
+        #expect(await services.loadedStore(waiting: .seconds(5)) == nil)
+        #expect(ContinuousClock.now - start < .seconds(1))
+    }
+
     @Test func newDaftarTaskFillsTheForm() async throws {
         let services = DaftarServices()
         services.store = { self.store }

@@ -72,20 +72,10 @@ struct VaultReplaceSheet: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "text.magnifyingglass")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
-                .background(LinearGradient(colors: [Palette.accent, Palette.pink], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Replace in Vault").font(.title3.weight(.semibold))
-                Text(folder.isEmpty ? "Every note of \(store.name), without the excluded files" : "The notes in \(folder)")
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
+        SheetHeader(
+            symbol: "text.magnifyingglass", colors: [Palette.accent, Palette.pink], title: "Replace in Vault",
+            subtitle: folder.isEmpty ? "Every note of \(store.name), without the excluded files" : "The notes in \(folder)"
+        ) {
             Picker("Look in", selection: $folder) {
                 Text("Whole Vault").tag("")
                 Divider()
@@ -162,7 +152,7 @@ struct VaultReplaceSheet: View {
             .padding(10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+        .insetPanel()
     }
 
     private func noteRow(_ note: NoteMatches) -> some View {
@@ -196,7 +186,7 @@ struct VaultReplaceSheet: View {
                 DiffRow(kind: .removed, old: match.line + 1, new: nil, text: Text(marked(match, replaced: false)))
                 DiffRow(kind: .added, old: nil, new: match.line + 1, text: Text(marked(match, replaced: true)))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous))
             .opacity(on.wrappedValue ? 1 : 0.45)
         }
         .padding(.leading, 22)

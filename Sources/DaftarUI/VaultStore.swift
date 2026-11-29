@@ -162,6 +162,8 @@ final class VaultStore {
     let todayFolds = TodayFoldBook()
     /// Which folders of the sidebar's tree are open, for every window.
     @ObservationIgnored let treeBook = TreeBook()
+    /// How the views of this vault were left (the inspector, a panel's filter), kept across launches.
+    @ObservationIgnored let viewMemory = ViewMemoryStore()
     /// The audit's findings, its fixes, and format on save (`daftar-cli`).
     let checks = VaultChecks()
     /// What the sidebar's list shows, set only when it changes.
@@ -171,7 +173,9 @@ final class VaultStore {
         self.settings = settings
         checks.store = self
         settings.vaultWriter = { [weak self] key, value in self?.writeVaultSetting(key, value) }
-        if openVault, let path = settings.vaultPath { open(URL(filePath: path)) }
+        // A vault whose folder is not there (a disk that is not connected) is not
+        // opened as an empty one: the window says so and offers the others (`WelcomeView`).
+        if openVault, let path = settings.vaultPath, WelcomeView.folderExists(path) { open(URL(filePath: path)) }
         // `git config daftar.readonly` in a shell changes no file of the
         // vault: the switch is read again when the app comes to the front.
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) {
@@ -436,6 +440,7 @@ final class VaultStore {
         todayFolds.load(root: url, directory: settings.stateDirectory)
         todayFolds.listed = { [weak self] in self?.todayFoldIds }
         treeBook.load(root: url, directory: settings.stateDirectory)
+        viewMemory.load(root: url, directory: settings.stateDirectory)
         loading = true
         watcher = FileWatcher(root: url) { [weak self] paths in
             Task { @MainActor in self?.changed(paths) }
@@ -541,6 +546,7 @@ final class VaultStore {
         todayFolds.load(root: url, directory: settings.stateDirectory)
         todayFolds.listed = { [weak self] in self?.todayFoldIds }
         treeBook.load(root: url, directory: settings.stateDirectory)
+        viewMemory.load(root: url, directory: settings.stateDirectory)
         search = SearchIndex()
         index = Vault.index(url, search: search)
         treeBook.prune(to: TreeExpansion.folders(in: index.tree))

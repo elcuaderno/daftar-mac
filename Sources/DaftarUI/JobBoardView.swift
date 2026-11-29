@@ -11,7 +11,6 @@ struct JobBoardView: View {
     @Bindable var model: WindowModel
     @Environment(VaultStore.self) private var store
     @ViewState private var search: JobSearch?
-    @ViewState private var showsClosed = false
     @ViewState private var showsChannels = false
     @ViewState private var target: String?
 
@@ -36,7 +35,7 @@ struct JobBoardView: View {
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 14) {
                             ForEach(board.going) { column($0, in: search, now: now) }
-                            if showsClosed {
+                            if store.viewMemory.jobClosed {
                                 ForEach(board.closed) { column($0, in: search, now: now) }
                             } else {
                                 closedSummary(board.closed, in: search)
@@ -62,12 +61,7 @@ struct JobBoardView: View {
         let going = search.applications.count - closed
         return GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "briefcase.fill")
-                    .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(LinearGradient(colors: [Palette.green, Palette.blue], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .accessibilityHidden(true)
+                IconTile(symbol: "briefcase.fill", colors: [Palette.green, Palette.blue])
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Job Search").font(.headline)
                     Text("\(going) going · \(closed) closed · \(booked) booked in \(Self.eventDays) days")
@@ -77,7 +71,7 @@ struct JobBoardView: View {
                 Button { showsChannels.toggle() } label: { Label("Channels", systemImage: "point.3.connected.trianglepath.dotted") }
                     .help("How each channel did: its applications and how many got past applied")
                     .popover(isPresented: $showsChannels, arrowEdge: .bottom) { ChannelsTable(channels: search.channels()) }
-                Toggle(isOn: Binding(get: { showsClosed }, set: { on in withMotion(.snappy) { showsClosed = on } })) {
+                Toggle(isOn: Binding(get: { store.viewMemory.jobClosed }, set: { on in withMotion(.snappy) { store.viewMemory.jobClosed = on } })) {
                     Label("Closed", systemImage: "archivebox")
                 }
                 .toggleStyle(.button)
@@ -150,7 +144,7 @@ struct JobBoardView: View {
     private func closedSummary(_ columns: [JobSearch.Column], in search: JobSearch) -> some View {
         let count = columns.reduce(0) { $0 + $1.applications.count }
         return VStack(alignment: .leading, spacing: 10) {
-            Button { withMotion(.snappy) { showsClosed = true } } label: {
+            Button { withMotion(.snappy) { store.viewMemory.jobClosed = true } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "archivebox.fill").foregroundStyle(Palette.muted).accessibilityHidden(true)
                     Text("Closed").font(.subheadline.weight(.semibold))
@@ -158,13 +152,14 @@ struct JobBoardView: View {
                     Text("\(count)").font(.caption.monospacedDigit().weight(.semibold))
                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
                 }
+                .padding(.horizontal, 12).padding(.vertical, 8)
                 .contentShape(Rectangle())
+                .hoverHighlight(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Closed, \(Spoken.count(count, "application"))")
             .accessibilityHint("Shows a column for each closed stage")
             .help("Show a column for each closed stage")
-            .padding(.horizontal, 12).padding(.vertical, 8)
             .glassEffect(.regular.tint(Palette.muted.opacity(0.22)), in: .rect(cornerRadius: 12))
             ForEach(columns) { column in
                 let color = Self.color(column.stage)
@@ -319,7 +314,7 @@ struct JobCard: View {
         .overlay(alignment: .leading) {
             UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 11).fill(color).frame(width: 3)
         }
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
+        .hoverBorder(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 11))
         .onTapGesture { model.open(application.path, store: store) }
         // A card is reached with Tab: Return opens the company's note.
@@ -366,7 +361,7 @@ struct JobEventTile: View {
         .padding(10)
         .frame(width: 250, alignment: .leading)
         .background(Palette.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Palette.green.opacity(0.25)))
+        .hoverBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), tint: Palette.green, rest: 0.25)
         .contentShape(RoundedRectangle(cornerRadius: 11))
         .onTapGesture { model.open(application.path, store: store) }
         .accessibilityElement(children: .ignore)

@@ -204,7 +204,32 @@ struct HomeView: View {
                 if !recent.isEmpty { noteList("Recent", icon: "clock", paths: recent) }
                 if !bookmarked.isEmpty { noteList("Bookmarks", icon: "bookmark", paths: bookmarked) }
             }
+        } else if Home.offersStart(lists: false, notes: store.index.files.lazy.filter(Vault.isNote).prefix(Home.fewNotes).count, loading: store.loading) {
+            starter
         }
+    }
+
+    /// A new vault has no note read and none bookmarked: where to start, each with its key.
+    private var starter: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            EmptyHint("Nothing here yet. Start with one of these.", symbol: "sparkles")
+            HomeActionRow(title: "New Note", symbol: "square.and.pencil", keys: "⌘N", spoken: "Command N") {
+                model.focus(pane)
+                model.fileAction = .newNote(folder: "")
+            }
+            .disabled(store.readOnly)
+            HomeActionRow(title: "Scratchpad", symbol: "tray.and.arrow.down", keys: "⌥⌘S", spoken: "Option Command S") {
+                model.focus(pane)
+                model.openScratchpad(store: store)
+            }
+            HomeActionRow(title: "Quick Open", symbol: "magnifyingglass", keys: "⌘P", spoken: "Command P") {
+                model.focus(pane)
+                model.openSwitcher()
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
     }
 
     private func noteList(_ title: String, icon: String, paths: [String]) -> some View {
@@ -250,7 +275,6 @@ struct HomeView: View {
 private struct HomeNoteRow: View {
     var path: String
     var action: () -> Void
-    @ViewState private var hover = false
 
     var body: some View {
         let folder = (path as NSString).deletingLastPathComponent
@@ -264,12 +288,39 @@ private struct HomeNoteRow: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
-            .background(hover ? Color.primary.opacity(0.08) : .clear, in: .rect(cornerRadius: 8))
+            .hoverHighlight()
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
         .help(path)
         .accessibilityLabel(folder.isEmpty ? Vault.title(of: path) : "\(Vault.title(of: path)), in \(folder)")
+    }
+}
+
+/// Something to do from the home page of a new vault: its name, and its key faint after it.
+private struct HomeActionRow: View {
+    var title: String
+    var symbol: String
+    var keys: String
+    /// The key as VoiceOver says it.
+    var spoken: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 18).accessibilityHidden(true)
+                Text(title)
+                Spacer(minLength: 0)
+                Text(keys).font(.callout.monospaced()).faint().accessibilityHidden(true)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .hoverHighlight()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint(spoken)
     }
 }
 

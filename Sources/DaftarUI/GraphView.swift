@@ -45,18 +45,11 @@ struct GraphView: View {
     // MARK: Parts
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "point.3.connected.trianglepath.dotted")
-                .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(LinearGradient(colors: [Palette.purple, Palette.blue], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(wholeVault ? "Graph of \(store.name)" : "Graph of \(model.path.map(Vault.title(of:)) ?? "the note")").font(.headline)
-                Text("\(graph.nodes.count) notes · \(graph.edges.count) links").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
+        SheetHeader(
+            symbol: "point.3.connected.trianglepath.dotted", colors: [Palette.purple, Palette.blue],
+            title: wholeVault ? "Graph of \(store.name)" : "Graph of \(model.path.map(Vault.title(of:)) ?? "the note")",
+            subtitle: "\(graph.nodes.count) notes · \(graph.edges.count) links"
+        ) {
             if !wholeVault {
                 Stepper("\(depth) \(depth == 1 ? "step" : "steps") away", value: $depth, in: 1...4).fixedSize()
             }
@@ -71,7 +64,7 @@ struct GraphView: View {
             }
             .help("Fit the graph to the window")
             .accessibilityLabel("Fit to Window")
-            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.glassProminent)
         }
         .padding(12)
     }
@@ -195,7 +188,7 @@ struct GraphView: View {
                     Text("\(node.degree) \(node.degree == 1 ? "link" : "links") · \(node.path)").font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(10)
-                .glassEffect(.regular.tint(color(of: node.group).opacity(0.25)), in: .rect(cornerRadius: 12))
+                .glassEffect(.regular.tint(color(of: node.group).opacity(0.25)), in: .rect(cornerRadius: Metrics.radius, style: .continuous))
                 .padding(12)
             }
         }

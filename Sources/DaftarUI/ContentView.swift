@@ -311,6 +311,9 @@ private struct WindowFollowing: ViewModifier {
                 // The voice reads the note it started on, and stops when this window leaves it.
                 if ReadAloud.shared.path != nil, ReadAloud.shared.path != path, model.readerView === ReadAloud.shared.view { ReadAloud.shared.stop() }
             }
+            // The inspector is as the person left it in this vault, and a change of it is kept.
+            .onChange(of: store.root, initial: true) { _, _ in tabs.take(store.viewMemory) }
+            .onChange(of: model.inspector) { _, shown in store.viewMemory.inspector = shown }
             // A setting that could not be saved is said, not dropped in silence.
             .onChange(of: store.settings.problem, initial: true) { _, problem in
                 if let problem { store.notice = problem }
@@ -624,22 +627,6 @@ struct ReadOnlyBadge: View {
             .help(Self.explanation)
             .accessibilityLabel("Read-only vault")
             .accessibilityHint(Self.explanation)
-    }
-}
-
-struct WelcomeView: View {
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 128, height: 128).accessibilityHidden(true)
-            Text("Daftar").font(.largeTitle.bold())
-            Text("Open the folder of an Obsidian vault. The app reads it where it is, and changes only what you change.")
-                .multilineTextAlignment(.center).frame(maxWidth: 360).foregroundStyle(.secondary)
-            Button("Open Vault…") { chooseVault(store) }.keyboardShortcut(.defaultAction)
-        }
-        .padding(40)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

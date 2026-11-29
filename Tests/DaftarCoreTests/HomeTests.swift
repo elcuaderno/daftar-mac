@@ -95,4 +95,13 @@ import Testing
         #expect(places.recentlyRead(1) == ["Same second.md"])
         #expect(ReadingPlaces(data: places.data).recentlyRead(10) == places.recentlyRead(10))
     }
+
+    @Test func aNewVaultIsOfferedWhereToStart() {
+        #expect(Home.offersStart(lists: false, notes: 0, loading: false))
+        #expect(Home.offersStart(lists: false, notes: 4, loading: false))
+        // Not over a list, not in a vault with notes, and not while the vault is still being read.
+        #expect(!Home.offersStart(lists: true, notes: 0, loading: false))
+        #expect(!Home.offersStart(lists: false, notes: Home.fewNotes, loading: false))
+        #expect(!Home.offersStart(lists: false, notes: 0, loading: true))
+    }
 }
