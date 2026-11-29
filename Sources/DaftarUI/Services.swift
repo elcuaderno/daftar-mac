@@ -108,13 +108,19 @@ extension VaultStore {
     /// Adds [line] to the scratchpad (`scratchpad.note`), made when it is
     /// not there, at the end of [day]'s `## YYYY-MM-DD` section, made at the
     /// note's end by the day's first line. The editors save first and the
-    /// file is read again, as quick capture does. Its vault path.
+    /// file is read again, as quick capture does. Its vault path. With
+    /// [asTask] the line is a new task (Today's quick add), an edit that can
+    /// be taken back as New Task's is (`VaultStore.addTask(line:to:heading:)`).
     @discardableResult
-    func addToScratchpad(_ line: String, on day: Day = .today()) async throws -> String {
+    func addToScratchpad(_ line: String, on day: Day = .today(), asTask: Bool = false) async throws -> String {
         guard root != nil else { throw CaptureFailure.noVault }
         guard !loading else { throw CaptureFailure.loading }
         await flushEditors()
         let path = try scratchpad()
+        if asTask {
+            try addTask(line: line, to: path, heading: SendToDaftar.heading(on: day))
+            return path
+        }
         guard let text = text(of: path) else { throw CaptureFailure.unreadable(path) }
         try write(QuickCapture.append(line, to: text, heading: SendToDaftar.heading(on: day)), to: path)
         return path

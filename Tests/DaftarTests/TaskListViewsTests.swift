@@ -320,6 +320,10 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         // N on the page asks for the field.
         let model = WindowModel()
         #expect(TodayKeys.action(key: "n") == .add && TodayKeys(model: model, store: store).perform(.add) && model.todayAdd == 1)
+        // A task added here is an edit that can be taken back, as New Task's is: the last line goes, and only it.
+        #expect(store.undoable.last?.action == "Add Task" && store.undoable.last?.path == "Scratchpad.md")
+        #expect(store.undoLastEdit())
+        #expect(try String(contentsOf: root.appending(path: "Scratchpad.md"), encoding: .utf8) == text)
     }
 
     @Test func quickAddInAReadOnlyVaultWritesNothing() async throws {

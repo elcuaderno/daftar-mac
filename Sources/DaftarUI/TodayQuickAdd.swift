@@ -93,7 +93,7 @@ struct TodayQuickAdd: View {
             return nil
         }
         do {
-            return try await store.addToScratchpad(line)
+            return try await store.addToScratchpad(line, asTask: true)
         } catch {
             store.notice = (error as? LocalizedError)?.errorDescription ?? "The task could not be added: \(error.localizedDescription)"
             return nil

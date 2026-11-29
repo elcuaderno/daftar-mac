@@ -1250,6 +1250,23 @@ final class VaultStore {
         }
     }
 
+    /// [line], a task already written, at the end of [heading]'s section of
+    /// [path] (made at the note's end when it is not there): Today's quick
+    /// add to the scratchpad. It goes through the same gate as every other
+    /// edit and can be taken back as New Task's can. The caller has had the
+    /// editors save (`addToScratchpad`).
+    func addTask(line: String, to path: String, heading: String) throws {
+        guard let root else { throw CaptureFailure.noVault }
+        defer {
+            changed([path])
+            requestSync()
+        }
+        try ownEdit(path, in: root, undo: .added(note: Vault.title(of: path))) { text in
+            QuickCapture.append(line, to: text, heading: heading)
+        }
+        textual[path] = nil
+    }
+
     // MARK: Whole notes
 
     /// The tasks of [path] sorted as the vault's Task Sorter plugin does:
