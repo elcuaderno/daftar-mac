@@ -197,6 +197,66 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         }
     }
 
+    // MARK: The status line
+
+    /// The colours of a label's text, run by run.
+    static func colours(_ field: NSTextField) -> [NSColor] {
+        let text = field.attributedStringValue
+        var out: [NSColor] = []
+        text.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            if let colour = value as? NSColor, !out.contains(colour) { out.append(colour) }
+        }
+        return out
+    }
+
+    @Test func theStatusLineIsQuietUntilNeovimNeedsItsBand() throws {
+        let container = EditorContainer(scroll: NoteTextView.scrollableNoteView())
+        // Numbers as the system writes them: 1,204 or 1.204.
+        let many = 1204.formatted(), chars = 6880.formatted()
+        container.setCounts(words: 1204, characters: 6880, selectedWords: nil, selectedCharacters: nil)
+        // Words only, faint, regular weight, on the page's colour, 20 points high.
+        #expect(container.counts.stringValue == "\(many) words")
+        #expect(Self.colours(container.counts) == [NSPalette.faint])
+        let font = try #require(container.counts.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        #expect(NSFontManager.shared.weight(of: font) <= 5)
+        #expect(container.barHeight.constant == 20 && container.bar.layer?.backgroundColor == NSPalette.background.cgColor)
+        #expect(container.counts.toolTip == "\(many) words, \(chars) characters, about 5 minutes to read")
+        // A selection: its numbers a step brighter, and the characters with them.
+        container.setCounts(words: 1204, characters: 6880, selectedWords: 12, selectedCharacters: 80)
+        #expect(container.counts.stringValue == "12 of \(many) words  ·  80 of \(chars) characters")
+        #expect(Set(Self.colours(container.counts)) == [NSPalette.muted, NSPalette.faint])
+        // The pointer on the bar shows the characters too.
+        container.setCounts(words: 1, characters: 3, selectedWords: nil, selectedCharacters: nil)
+        container.bar.onPointer?(true)
+        #expect(container.counts.stringValue == "1 word  ·  3 characters")
+        #expect(container.counts.toolTip == "1 word, 3 characters, about 1 minute to read")
+        container.bar.onPointer?(false)
+        #expect(container.counts.stringValue == "1 word")
+        // Neovim mode keeps its band, 24 points, and its coloured numbers.
+        container.setStatus("written", mode: "NORMAL")
+        #expect(container.barHeight.constant == 24 && container.counts.stringValue == "1 word  ·  3 characters")
+        #expect(Self.colours(container.counts).contains(NSPalette.accent))
+        container.setStatus(nil, mode: nil)
+        #expect(container.barHeight.constant == 20 && container.counts.stringValue == "1 word")
+    }
+
+    @Test func focusModeHidesTheCountsWhileTyping() {
+        let container = EditorContainer(scroll: NoteTextView.scrollableNoteView())
+        container.setCounts(words: 3, characters: 12, selectedWords: nil, selectedCharacters: nil)
+        container.noteTyping()
+        #expect(container.counts.alphaValue == 1)
+        container.hidesCountsWhileTyping = true
+        container.noteTyping()
+        #expect(container.counts.alphaValue == 0)
+        // The pointer on the bar brings them back.
+        container.bar.onPointer?(true)
+        #expect(container.counts.alphaValue == 1)
+        container.bar.onPointer?(false)
+        container.noteTyping()
+        container.hidesCountsWhileTyping = false
+        #expect(container.counts.alphaValue == 1)
+    }
+
     @Test func enterTabEscapeSpaceAndBackspace() throws {
         try open("Top\n\n")
         end()

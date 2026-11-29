@@ -748,6 +748,7 @@ final class EditorController: NSObject, NSTextStorageDelegate, NSTextViewDelegat
 
     func textDidChange(_ notification: Notification) {
         if view?.extras.linkHover != nil { view?.closeLinkCard() }
+        container?.noteTyping()
         updateCounts()
         saveTask?.cancel()
         saveTask = Task { [weak self] in

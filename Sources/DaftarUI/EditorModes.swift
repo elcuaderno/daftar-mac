@@ -13,6 +13,7 @@ extension EditorController {
         let spelling = store.settings.spellCheck
         if view.isContinuousSpellCheckingEnabled != spelling { view.isContinuousSpellCheckingEnabled = spelling }
         if !store.settings.typewriter { endTypewriter() }
+        container?.hidesCountsWhileTyping = store.settings.focusMode
         dim()
     }
 
