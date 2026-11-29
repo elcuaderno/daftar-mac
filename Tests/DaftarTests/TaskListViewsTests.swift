@@ -343,6 +343,56 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")[moved.task.line].hasPrefix("- [\(symbol)] \(moved.task.text)"))
     }
 
+    /// Words typed in a date field, then a chip: the chip's day is set and the words go, so
+    /// Return saves again and a cleared date's field starts empty.
+    @Test func aChipTakesTheWordsTypedAway() async throws {
+        _ = NSApplication.shared
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil)).environment(store))
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        func dueField() -> NSTextField? { fields(hosting).first { $0.placeholderString == "tomorrow, fri, +3d…" } }
+        /// Presses the element VoiceOver names [name].
+        func press(_ name: String) -> Bool {
+            var done = false
+            func walk(_ node: Any, depth: Int) {
+                guard !done, depth < 40, let element = node as? NSObject else { return }
+                let label = element.responds(to: NSSelectorFromString("accessibilityLabel")) ? element.perform(NSSelectorFromString("accessibilityLabel"))?.takeUnretainedValue() as? String : nil
+                if label == name, element.responds(to: NSSelectorFromString("accessibilityPerformPress")) {
+                    _ = element.perform(NSSelectorFromString("accessibilityPerformPress"))
+                    done = true
+                    return
+                }
+                let children = element.responds(to: NSSelectorFromString("accessibilityChildren")) ? element.perform(NSSelectorFromString("accessibilityChildren"))?.takeUnretainedValue() as? [Any] : nil
+                for child in children ?? [] { walk(child, depth: depth + 1) }
+            }
+            walk(hosting, depth: 0)
+            return done
+        }
+        let due = try #require(dueField())
+        window.makeFirstResponder(due)
+        let editor = try #require(due.currentEditor() as? NSTextView)
+        editor.insertText("fr", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(300))
+        _ = hosting.accessibilityChildren()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(press("Due Tomorrow"))
+        try await Task.sleep(for: .milliseconds(500))
+        _ = hosting.accessibilityChildren()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(placed(in: hosting).contains { $0.name == "Clear Due" })
+        #expect(press("Clear Due"))
+        try await Task.sleep(for: .milliseconds(500))
+        hosting.layoutSubtreeIfNeeded()
+        #expect(try #require(dueField()).stringValue == "", "the words typed before the chip are gone")
+    }
+
     /// The task form takes a day in words: "fri" typed in Due and Return set the next Friday.
     @Test func theTaskFormTakesADayInWords() async throws {
         _ = NSApplication.shared

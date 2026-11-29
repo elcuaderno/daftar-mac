@@ -474,7 +474,6 @@ struct DateField: View {
                     .frame(width: 128)
                     .onSubmit(take)
                     .accessibilityLabel("\(title) date")
-                    .onChange(of: words.isEmpty) { onTyping(!words.isEmpty) }
                 if !words.isEmpty {
                     let day = DayPhrase.parse(words, today: today)
                     Text(day.map { "\(RelativeDay.label($0, today: today)) · \($0.description)" } ?? "not a day")
@@ -484,6 +483,9 @@ struct DateField: View {
                 DayPickerButton(selected: nil, name: title) { value = $0.description }
             }
         }
+        // On the row, not the field: a chip or the picker sets the date and the field goes with the words still in it.
+        .onChange(of: words.isEmpty) { onTyping(!words.isEmpty) }
+        .onChange(of: value) { if value != nil { words = "" } }
         .onDisappear { if !words.isEmpty { onTyping(false) } }
     }
 
