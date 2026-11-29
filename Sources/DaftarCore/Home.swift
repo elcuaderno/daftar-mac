@@ -166,4 +166,15 @@ public enum Home {
         }
         return out
     }
+
+    /// A vault with fewer notes than this is new: its home page has nothing to list yet.
+    public static let fewNotes = 5
+
+    /// The home page offers where to start (a new note, the scratchpad,
+    /// quick open) in place of its lists: only when it has no list to show,
+    /// the vault is read, and it holds almost nothing. [notes] may stop
+    /// counting at `fewNotes`.
+    public static func offersStart(lists: Bool, notes: Int, loading: Bool) -> Bool {
+        !lists && !loading && notes < fewNotes
+    }
 }

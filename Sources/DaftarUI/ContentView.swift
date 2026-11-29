@@ -632,22 +632,6 @@ struct ReadOnlyBadge: View {
     }
 }
 
-struct WelcomeView: View {
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 128, height: 128).accessibilityHidden(true)
-            Text("Daftar").font(.largeTitle.bold())
-            Text("Open the folder of an Obsidian vault. The app reads it where it is, and changes only what you change.")
-                .multilineTextAlignment(.center).frame(maxWidth: 360).foregroundStyle(.secondary)
-            Button("Open Vault…") { chooseVault(store) }.keyboardShortcut(.defaultAction)
-        }
-        .padding(40)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 @MainActor
 func chooseVault(_ store: VaultStore) {
     let panel = NSOpenPanel()

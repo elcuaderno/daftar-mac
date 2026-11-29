@@ -132,7 +132,9 @@ final class VaultStore {
         self.settings = settings
         checks.store = self
         settings.vaultWriter = { [weak self] key, value in self?.writeVaultSetting(key, value) }
-        if openVault, let path = settings.vaultPath { open(URL(filePath: path)) }
+        // A vault whose folder is not there (a disk that is not connected) is not
+        // opened as an empty one: the window says so and offers the others (`WelcomeView`).
+        if openVault, let path = settings.vaultPath, WelcomeView.folderExists(path) { open(URL(filePath: path)) }
         // `git config daftar.readonly` in a shell changes no file of the
         // vault: the switch is read again when the app comes to the front.
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) {
