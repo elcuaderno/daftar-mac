@@ -259,7 +259,9 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         for (character, code) in [("k", UInt16(40)), (" ", 49), ("t", 17), ("p", 35), ("e", 14), ("j", 38)] {
             try await type(character, code)
         }
-        #expect(editor()?.string == "k tpej", "\(String(describing: window.firstResponder)) \(editor()?.string ?? "-") \(model.todayTyping) \(window.isKeyWindow)")
+        // The field's own text: the window's field editor may be another suite's by now.
+        for _ in 0..<20 where Self.quickAddField(in: window)?.stringValue != "k tpej" { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(Self.quickAddField(in: window)?.stringValue == "k tpej", "\(String(describing: window.firstResponder)) \(editor()?.string ?? "-") \(model.todayTyping) \(window.isKeyWindow)")
         #expect(model.todaySelected == places[0].id && model.taskEdit == nil)
         #expect(try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8) == before)
     }
@@ -280,14 +282,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         }
         try #require(editor() != nil)
         try await Self.type("a", 0, in: window)
-        // Quick add's own text field, which holds the line however the focus goes.
-        func field() -> NSTextField? {
-            func find(_ view: NSView) -> NSTextField? {
-                if let field = view as? NSTextField, field.placeholderString == "New task for today" { return field }
-                return view.subviews.lazy.compactMap(find).first
-            }
-            return window.contentView.flatMap(find)
-        }
+        func field() -> NSTextField? { Self.quickAddField(in: window) }
         for _ in 0..<20 where field()?.stringValue != "a" { try await Task.sleep(for: .milliseconds(50)) }
         let typed = try #require(field())
         #expect(typed.stringValue == "a")
@@ -406,6 +401,15 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
             try await Task.sleep(for: .milliseconds(50))
         }
         return window
+    }
+
+    /// Quick add's own text field in [window], which holds the line however the focus goes.
+    private static func quickAddField(in window: NSWindow) -> NSTextField? {
+        func find(_ view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.placeholderString == "New task for today" { return field }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return window.contentView.flatMap(find)
     }
 
     /// A key typed in [window], which is made the key window again first.
