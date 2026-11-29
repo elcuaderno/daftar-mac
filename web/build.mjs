@@ -82,6 +82,20 @@ const css = [
   `input.task-list-item-checkbox { --task-icon: ${icon("square-dashed")}; --task-color: var(--list-marker); }`,
   ...statuses.map(([status, name, color]) => `${selector(status)} { --task-icon: ${icon(name)}; --task-color: var(${color}); }`),
 ];
+// A task's fields, each with the icon of its kind before its words: the
+// note's emoji are for its source, and a reader sees one quiet set.
+const chips = [
+  ["is-due", "calendar"],
+  ["is-late", "calendar-x"],
+  ["is-past", "calendar"],
+  ["is-scheduled", "hourglass"],
+  ["is-start", "plane-takeoff"],
+  ["is-done", "check"],
+  ["is-cancelled", "x"],
+  ["is-created", "plus"],
+  ["is-repeat", "repeat"],
+];
+css.push(...chips.map(([kind, name]) => `.query-date.${kind} { --chip-icon: ${icon(name)}; }`));
 writeFileSync(`${out}/tasks.css`, css.join("\n") + "\n");
 
 // Each callout kind's Lucide icon, as Obsidian draws them, with its aliases;

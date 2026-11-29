@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { render, taskLabel, baseName } from "../src/render.js";
-import { codeHead, findBar, foldState, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo } from "../src/controls.js";
+import { codeHead, findBar, foldState, taskChip, relativeDay, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo } from "../src/controls.js";
 import { renderView } from "../src/bases.js";
 
 const links = { Inbox: "Notes/Inbox.md", "logo.png": "uploads/logo.png" };
@@ -57,7 +57,7 @@ test("a task chip says its colour: overdue, priority, repeat", () => {
   assert.match(taskChip({ emoji: "📅", day: "2026-10-20", closed: true, today: "2026-10-25" }), /aria-label="due 2026-10-20"/);
   assert.match(taskChip({ emoji: "⏳", day: "2026-10-30", closed: false, today: "2026-10-25" }), /aria-label="scheduled 2026-10-30"/);
   assert.match(taskChip({ priority: "⏫" }), /role="img" aria-label="high priority">⇈/);
-  assert.match(taskChip({ rule: " every week " }), /aria-label="repeats every week">🔁 every week/);
+  assert.match(taskChip({ rule: " every week " }), /aria-label="repeats every week">every week/);
 });
 
 test("a base's views are tabs, and its cells and cards have names", () => {
@@ -78,4 +78,29 @@ test("a picture's zoom bar is a toolbar of named buttons", () => {
   assert.match(imageBar({ external: true }), /<button type="button" class="image-external"[^>]*aria-label="Open in the default app">/);
   assert.equal(imageInfo(1200, 800, "245 KB", "PNG image"), "1200 × 800 · 245 KB · PNG image");
   assert.equal(imageInfo(0, 0, "3 KB", "SVG <image>"), "3 KB · SVG &lt;image&gt;");
+});
+
+test("a task's day is said as a reader says it, and only what needs the eye is marked", () => {
+  const today = "2026-11-29";
+  assert.equal(relativeDay("2026-11-29", today), "today");
+  assert.equal(relativeDay("2026-11-30", today), "tomorrow");
+  assert.equal(relativeDay("2026-11-28", today), "yesterday");
+  assert.equal(relativeDay("2026-12-03", today), "Thu");
+  assert.equal(relativeDay("2026-12-12", today), "12 Dec");
+  assert.equal(relativeDay("2027-01-05", today), "5 Jan 2027");
+  assert.equal(relativeDay("2026-11-24", today, true), "5 days late");
+  assert.equal(relativeDay("2026-11-24", today), "5 days ago");
+  assert.equal(relativeDay("2026-10-30", today), "4 weeks ago");
+  assert.equal(relativeDay("2026-06-01", today), "6 months ago");
+  // The chip shows the words and keeps the day itself in its tooltip.
+  assert.match(taskChip({ emoji: "📅", day: "2026-11-24", closed: false, today }), /class="query-date is-late"[^>]*title="due 2026-11-24, overdue"[^>]*>5 days late</);
+  assert.match(taskChip({ emoji: "⏳", day: "2026-11-24", closed: false, today }), /class="query-date is-scheduled is-slipped"/);
+  assert.match(taskChip({ emoji: "⏳", day: today, closed: false, today }), /class="query-date is-scheduled is-today"[^>]*>today</);
+  assert.match(taskChip({ emoji: "⏳", day: "2026-11-24", closed: true, today }), /class="query-date is-scheduled" /);
+});
+
+test("a task's own line is a span of its own, so a strike does not reach the tasks under it", () => {
+  const html = render("- [x] parent 📅 2026-11-01\n    - [ ] child\n");
+  assert.match(html, /<span class="task-line">parent 📅 2026-11-01<\/span>\s*<ul/);
+  assert.match(html, /<span class="task-line">child<\/span>/);
 });

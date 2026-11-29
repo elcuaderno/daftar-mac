@@ -29,9 +29,9 @@ test("a task knows the file line it is on, front matter counted", () => {
   const text = "---\ntags: [a]\n---\n# Title\n\n- [ ] first\n- [x] second\n";
   assert.equal(frontMatterLines(text), 3);
   const html = render(text);
-  assert.match(html, /data-line="5" data-status=" " aria-label="first">first/);
-  assert.match(html, /data-line="6" data-status="x" checked aria-label="second">second/);
-  assert.match(render("- [/] half"), /data-status="\/" aria-label="half, in progress">half/);
+  assert.match(html, /data-line="5" data-status=" " aria-label="first"><span class="task-line">first<\/span>/);
+  assert.match(html, /data-line="6" data-status="x" checked aria-label="second"><span class="task-line">second<\/span>/);
+  assert.match(render("- [/] half"), /data-status="\/" aria-label="half, in progress"><span class="task-line">half<\/span>/);
 });
 
 test("a callout has a title and a body, and a fold marker makes it a details", () => {

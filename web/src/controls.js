@@ -54,10 +54,38 @@ const DATE_WORDS = { "📅": "due", "⏳": "scheduled", "🛫": "starts", "✅":
 const META_KIND = { "📅": "is-due", "⏳": "is-scheduled", "🛫": "is-start", "✅": "is-done", "❌": "is-cancelled", "➕": "is-created" };
 export const PRIORITY = { "🔺": ["highest", "⇈!"], "⏫": ["high", "⇈"], "🔼": ["medium", "↑"], "🔽": ["low", "↓"], "⏬": ["lowest", "⇊"] };
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const span = (days) => (days < 14 ? count(days, "day") : days < 70 ? count(Math.floor(days / 7), "week") : count(Math.floor(days / 30), "month"));
+
 /**
- * One of the Tasks plugin's fields as a chip in its colour: a date, a
- * repeat rule or a priority. A late due date is red to the eye and
- * "overdue" to a screen reader; an arrow is "high priority".
+ * A day as a reader says it, as the app's lists do (`RelativeDay` in
+ * TaskLists.swift): "today", "tomorrow", "Thu" in the coming week,
+ * "12 Dec" after it; "yesterday", then "5 days late" for a due day that
+ * passed and "5 days ago" for any other.
+ */
+export function relativeDay(day, today, due = false) {
+  const at = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  const days = Math.round((at(day) - at(today)) / 86400000);
+  if (Number.isNaN(days)) return day;
+  if (days === 0) return "today";
+  if (days === 1) return "tomorrow";
+  if (days === -1) return "yesterday";
+  if (days >= 2 && days <= 6) return WEEKDAYS[new Date(at(day)).getUTCDay()];
+  if (days >= 7) {
+    const text = `${+day.slice(8, 10)} ${MONTHS[+day.slice(5, 7) - 1]}`;
+    return day.slice(0, 4) === today.slice(0, 4) ? text : `${text} ${day.slice(0, 4)}`;
+  }
+  return `${span(-days)} ${due ? "late" : "ago"}`;
+}
+
+/**
+ * One of the Tasks plugin's fields as a chip: a date, a repeat rule or a
+ * priority. A date is said as a reader says it, with the day itself in
+ * its tooltip; its icon is its kind (`chips.css`), and only what needs
+ * the eye has a colour: a late due date, a day that is today, a
+ * scheduled day that slipped. A screen reader hears the kind and the day.
  */
 export function taskChip({ emoji, day, rule, priority, closed, today }) {
   if (priority) {
@@ -65,13 +93,16 @@ export function taskChip({ emoji, day, rule, priority, closed, today }) {
     return `<span class="task-priority is-${name}" title="${name} priority" role="img" aria-label="${name} priority">${arrow}</span>`;
   }
   // [rule] comes from text escaped already.
-  if (rule !== undefined) return `<span class="query-date is-repeat" role="img" aria-label="repeats ${rule.trim()}">🔁 ${rule.trim()}</span>`;
+  if (rule !== undefined) return `<span class="query-date is-repeat" role="img" aria-label="repeats ${rule.trim()}">${rule.trim()}</span>`;
   let kind = META_KIND[emoji];
   const late = kind === "is-due" && !closed && day < today;
+  const slipped = kind === "is-scheduled" && !closed && day < today;
+  const now = (kind === "is-due" || kind === "is-scheduled" || kind === "is-start") && !closed && day === today;
   if (late) kind = "is-late";
   if (kind === "is-due" && closed) kind = "is-past";
+  const classes = [kind, slipped && "is-slipped", now && "is-today"].filter(Boolean).join(" ");
   const words = `${DATE_WORDS[emoji]} ${day}${late ? ", overdue" : ""}`;
-  return `<span class="query-date ${kind}" role="img" aria-label="${words}">${emoji} ${day}</span>`;
+  return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}">${relativeDay(day, today, kind === "is-late")}</span>`;
 }
 
 /** A base's views as tabs: a tab list, the chosen tab selected and the only one in the Tab order. */

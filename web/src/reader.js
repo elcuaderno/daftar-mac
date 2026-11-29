@@ -277,12 +277,11 @@ async function fillQueries(root) {
       const checked = closed ? " checked" : "";
       // Each date as a chip in its own colour; a due date in the past is red.
       const today = new Date().toLocaleDateString("sv");
-      const chip = (kind, emoji, day) => `<span class="query-date ${kind}">${emoji} ${escape(day)}</span>`;
+      const chip = (emoji, day) => taskChip({ emoji, day: escape(day), closed, today });
       const dates = [
-        task.due && !closed && chip(task.due < today ? "is-late" : "is-due", "📅", task.due),
-        task.due && closed && chip("is-past", "📅", task.due),
-        task.scheduled && chip("is-scheduled", "⏳", task.scheduled),
-        task.done && chip("is-done", "✅", task.done),
+        task.due && chip("📅", task.due),
+        task.scheduled && chip("⏳", task.scheduled),
+        task.done && chip("✅", task.done),
         // That it repeats and its priority, as a note's own task line shows them.
         task.recurring && taskChip({ rule: escape(task.recurring) }),
         task.priority && taskChip({ priority: task.priority }),
@@ -736,6 +735,41 @@ function taskChips(item, today) {
     span.innerHTML = html.replace(/(<\/span>)\s+(?=<span class="query-date)/g, "$1");
     node.replaceWith(...span.childNodes);
   }
+  tightenMarks(item);
+  // The day a task was written is not on its line: the box says it.
+  const created = [...item.querySelectorAll(".query-date.is-created")].find((chip) => chip.closest("li") === item);
+  const box = item.querySelector(":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox");
+  if (created && box) box.title = `Added ${created.dataset.day}`;
+}
+
+/**
+ * The marks of a task's line stand apart by their margins, not by spaces:
+ * a space would be struck through with a closed task's text.
+ */
+function tightenMarks(item) {
+  item.querySelectorAll(".query-date, .task-priority, .task-reason, .task-progress").forEach((mark) => {
+    if (mark.closest("li") !== item || !mark.parentElement.classList.contains("task-line")) return;
+    const before = mark.previousSibling;
+    if (before?.nodeType === Node.TEXT_NODE) before.data = before.data.trimEnd();
+    const after = mark.nextSibling;
+    if (after?.nodeType === Node.TEXT_NODE && !after.data.trim()) after.remove();
+  });
+}
+
+/** After a task with tasks under it, how many of them are closed: "2/5". */
+function taskProgress(item) {
+  const under = item.querySelectorAll(":scope > ul > li.task-list-item, :scope > ol > li.task-list-item");
+  const line = item.querySelector(":scope > .task-line, :scope > p > .task-line");
+  line?.querySelector(":scope > .task-progress")?.remove();
+  if (!under.length || !line) return;
+  const done = [...under].filter((child) => child.classList.contains("is-checked")).length;
+  const mark = document.createElement("span");
+  mark.className = `task-progress${done === under.length ? " is-complete" : ""}`;
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", `${done} of ${under.length} done`);
+  mark.textContent = `${done}/${under.length}`;
+  line.append(mark);
+  tightenMarks(item);
 }
 
 /**
@@ -959,6 +993,7 @@ function decorate(root) {
     if (item.dataset.chips) return;
     item.dataset.chips = "1";
     taskChips(item, today);
+    taskProgress(item);
   });
   // An in-progress task is a half box: neither checked nor not.
   root.querySelectorAll('input.task-list-item-checkbox[data-status="/"]').forEach((box) => (box.indeterminate = true));

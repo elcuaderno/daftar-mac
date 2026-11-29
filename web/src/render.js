@@ -591,12 +591,18 @@ function tasks(md) {
       first.content = first.content.slice(match[0].length);
       const box = new state.Token("task_checkbox", "", 0);
       box.meta = { status, line: tokens[i - 2].map[0] + offset, label: taskLabel(inline.content.replace(TASK, ""), status) };
-      inline.children.unshift(box);
+      // The task's own line in a span: a strike or a colour on it does not reach the tasks under it.
+      const open = new state.Token("task_line_open", "", 0);
+      const close = new state.Token("task_line_close", "", 0);
+      inline.children.unshift(box, open);
+      inline.children.push(close);
       tokens[i - 2].attrJoin("class", "task-list-item");
       tokens[i - 2].attrSet("data-task", status);
       if (isClosed(status)) tokens[i - 2].attrJoin("class", "is-checked");
     }
   });
+  md.renderer.rules.task_line_open = () => '<span class="task-line">';
+  md.renderer.rules.task_line_close = () => "</span>";
   md.renderer.rules.task_checkbox = (tokens, idx) => {
     const { status, line, label } = tokens[idx].meta;
     return `<input type="checkbox" class="task-list-item-checkbox" data-line="${line}" data-status="${escapeHtml(status)}"${isClosed(status) ? " checked" : ""} aria-label="${escapeHtml(label)}">`;

@@ -303,9 +303,11 @@ input.task-list-item-checkbox {
 input.task-list-item-checkbox:hover { transform: scale(1.12); }
 input.task-list-item-checkbox:disabled { cursor: default; opacity: 0.7; }
 li.task-list-item > input, li.task-list-item > p > input { margin-inline: -1.55em 0.5em; }
-li.task-list-item.is-checked[data-task="x"], li.task-list-item.is-checked[data-task="X"] { color: var(--done-color); }
-li.task-list-item.is-checked[data-task="x"] > p, li.task-list-item.is-checked[data-task="x"]:not(:has(> p)) { text-decoration: line-through; text-decoration-color: var(--text-faint); }
-li.task-list-item[data-task="-"] { color: var(--done-color); text-decoration: line-through; }
+/* A closed task of any status is muted and struck on its own line: the tasks under it keep their own look. */
+li.task-list-item.is-checked > .task-line, li.task-list-item.is-checked > p > .task-line, li.task-list-item.is-checked > .query-text { color: var(--done-color); text-decoration: line-through; text-decoration-color: var(--text-faint); }
+/* How many of the tasks under it are closed. */
+.task-progress { display: inline-block; font-size: 0.8em; font-variant-numeric: tabular-nums; color: var(--text-muted); border: 1px solid color-mix(in oklch, var(--text-muted) 35%, transparent); border-radius: 1em; padding: 0 0.5em; text-decoration: none; vertical-align: 0.08em; }
+.task-progress.is-complete { color: var(--spring-green); border-color: color-mix(in oklch, var(--spring-green) 45%, transparent); }
 /* A task's reason, after its text: muted, never struck through. */
 .task-reason { color: var(--text-muted); font-size: 0.9em; display: inline-block; text-decoration: none; }
 .task-status-name {
@@ -718,16 +720,20 @@ iframe.media-pdf { width: 100%; height: 75vh; border: 1px solid var(--table-hair
 }
 .query-group.level-2 { background: none; }
 .query-dates { display: inline-flex; gap: 0.3em; flex-wrap: wrap; vertical-align: 0.05em; }
-.query-date { --date-color: var(--text-muted); color: var(--date-color); background: color-mix(in oklch, var(--date-color) 14%, transparent); border-radius: 1em; padding: 0 0.5em; font-size: 0.92em; }
-/* A date reads left to right in a Persian line too: `2026-10-30`, never `30-10-2026`. */
+/* A date is quiet: its icon and its words, muted. Only what needs the eye has a colour and a ground. */
+.query-date { --date-color: var(--text-muted); color: var(--date-color); border-radius: 1em; font-size: 0.86em; }
+/* A date reads left to right in a Persian line too. */
 .query-date { unicode-bidi: isolate; direction: ltr; }
-/* A chip is one piece: it never breaks between its emoji and its day, and a done task's strike does not cross it. */
-.query-date { display: inline-block; white-space: nowrap; }
-.query-date + .query-date { margin-inline-start: 0.3em; }
+/* A chip is one piece: it never breaks between its icon and its day, and a done task's strike does not cross it. */
+.query-date { display: inline-block; white-space: nowrap; text-decoration: none; }
+.query-date::before { content: ""; display: inline-block; width: 0.95em; height: 0.95em; margin-inline-end: 0.28em; vertical-align: -0.12em; background-color: currentColor; -webkit-mask: var(--chip-icon) center / contain no-repeat; mask: var(--chip-icon) center / contain no-repeat; opacity: 0.85; }
+.query-date + .query-date { margin-inline-start: 0.6em; }
 .query-date.is-due { --date-color: var(--orange); }
-.query-date.is-late { --date-color: var(--red); font-weight: 600; }
-.query-date.is-scheduled { --date-color: var(--blue); }
-.query-date.is-done, .query-date.is-past { --date-color: var(--spring-green); }
+.query-date.is-late, .query-date.is-today, .query-date.is-slipped { background: color-mix(in oklch, var(--date-color) 14%, transparent); padding: 0 0.55em; font-weight: 600; }
+.query-date.is-late { --date-color: var(--red); }
+.query-date.is-today { --date-color: var(--orange); }
+.query-date.is-slipped { --date-color: var(--orange); font-weight: 500; }
+.query-date.is-done { --date-color: var(--text-muted); }
 a.query-source {
   color: var(--aqua); text-decoration: none !important;
   background: color-mix(in oklch, var(--aqua) 12%, transparent); border-radius: 1em; padding: 0 0.55em;
@@ -750,15 +756,18 @@ a.query-source {
 .base-table td.numeric { color: var(--aqua); font-weight: 500; }
 .base-table input[type=checkbox] { accent-color: var(--spring-green); }
 .base-query .query-count, .base-file .query-count { color: var(--accent); }
-.query-date.is-start { --date-color: var(--purple); }
-.query-date.is-created { --date-color: var(--text-muted); }
-.query-date.is-cancelled { --date-color: var(--red); text-decoration: line-through; }
-.query-date.is-repeat { --date-color: var(--pink); }
-li.task-list-item .query-date { margin-inline: 0.15em; }
-li.task-list-item.is-checked .query-date { text-decoration: none; opacity: 0.75; }
+.query-date.is-cancelled { --date-color: var(--text-muted); }
+li.task-list-item .query-date { margin-inline: 0.5em 0; }
+.task-line > :is(.task-reason, .task-progress) { margin-inline-start: 0.5em; }
+.query-dates .query-date { font-size: 1.08em; margin-inline: 0; }
+/* The day a task was written is the box's tooltip, not a word on its line. */
+li.task-list-item .query-date.is-created { display: none; }
+/* A closed task says when it closed, and no more: its plan is over. */
+li.task-list-item.is-checked > :is(.task-line, .query-dates) > :is(.query-date:not(.is-done, .is-cancelled), .task-priority),
+li.task-list-item.is-checked > p > .task-line > :is(.query-date:not(.is-done, .is-cancelled), .task-priority) { display: none; }
 .task-priority {
   display: inline-block; min-width: 1.3em; text-align: center; font-weight: 700; font-size: 0.85em;
-  border-radius: 0.4em; padding: 0 0.25em; margin-inline: 0.15em;
+  border-radius: 0.4em; padding: 0 0.25em; margin-inline: 0.45em 0;
   --priority-color: var(--accent);
   color: var(--priority-color); background: color-mix(in oklch, var(--priority-color) 16%, transparent);
 }
