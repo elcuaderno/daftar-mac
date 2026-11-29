@@ -201,6 +201,11 @@ struct AppCommands: Commands {
             Button("Forward", systemImage: "chevron.right") { window?.goForward() }
                 .keyboardShortcut("]")
                 .disabled(!(window?.canGoForward ?? false))
+            // The reader's `f` and `F`: no key here, or the letters could not be typed.
+            Button("Link Hints", systemImage: "character.textbox") { window?.linkHints(newTab: false) }
+                .disabled(window?.showsText != true || window?.editing == true)
+            Button("Link Hints for a New Tab", systemImage: "plus.rectangle.on.rectangle") { window?.linkHints(newTab: true) }
+                .disabled(window?.showsText != true || window?.editing == true)
             Divider()
             Button("Home", systemImage: "house") { window?.goHome() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

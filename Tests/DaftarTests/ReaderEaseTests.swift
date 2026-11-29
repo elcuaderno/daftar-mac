@@ -438,6 +438,11 @@ import WebKit
         #expect(opened.all.last?.path == "Hotel.md")
         #expect(opened.all.last?.anchor == "Address")
         #expect(opened.all.last?.newTab == true)
+        // Go › Link Hints and the palette start the same mode through the page's API.
+        _ = try await run(web, "daftar.linkHints(true); 1")
+        #expect(try await run(web, Self.hinted) == "a|s|d|f|g")
+        #expect(try await run(web, "String(document.getElementById('link-hints').classList.contains('is-new-tab'))") == "true")
+        _ = try await run(web, Self.key("Escape"))
         // Escape, a key that is no hint's letter, and a scroll each end the mode, and follow nothing.
         for end in [Self.key("Escape"), Self.key("j"), Self.key("x"), Self.key("ArrowDown"), "window.dispatchEvent(new Event('scroll')); 1"] {
             _ = try await run(web, Self.key("f"))

@@ -162,6 +162,17 @@ enum PaletteCommands {
                 tabs.reopenClosed(store: store)
             })
         }
+        // The reader's `f` and `F`, which nothing else names.
+        if note != nil, !model.editing, model.showsText {
+            out += [
+                PaletteCommand(id: "link-hints", title: "Link Hints", group: "Go", symbol: "character.textbox", color: Palette.accent) {
+                    model.linkHints(newTab: false)
+                },
+                PaletteCommand(id: "link-hints-tab", title: "Link Hints for a New Tab", group: "Go", symbol: "plus.rectangle.on.rectangle", color: Palette.accent) {
+                    model.linkHints(newTab: true)
+                },
+            ]
+        }
         if let note {
             let bookmarked = store.bookmarks.contains(note)
             out += [

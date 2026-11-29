@@ -102,6 +102,14 @@ final class WindowModel {
         guard showsImage, let view = readerView else { return }
         view.callAsyncJavaScript("return daftar.imageCommand(name)", arguments: ["name": command], in: nil, in: .page)
     }
+    /// Go › Link Hints: the reader labels each link on screen with letters,
+    /// and the letters typed open it (in a new tab with [newTab]); the
+    /// reader's own keys are `f` and `F`. The page takes the keys for them.
+    func linkHints(newTab: Bool) {
+        guard showsText, !editing, let view = readerView else { return }
+        view.window?.makeFirstResponder(view)
+        view.callAsyncJavaScript("daftar.linkHints(newTab)", arguments: ["newTab": newTab], in: nil, in: .page)
+    }
     /// The source line the focused pane's cursor is on.
     var cursorLine: Int? {
         get { focused.cursorLine }

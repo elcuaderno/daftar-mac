@@ -2137,6 +2137,11 @@ window.daftar = {
     return true;
   },
 
+  /** Go › Link Hints, from the app's menu or the palette: the `f` and `F` keys. */
+  linkHints(newTab) {
+    if (!hints.start({ newTab: Boolean(newTab) })) announce("No link on screen");
+  },
+
   /** Edit › Find, Find Next and Find Previous, from the app's menu. */
   findCommand(action) {
     if (action === "open" || !finder.bar?.classList.contains("is-open")) openFind();
