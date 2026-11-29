@@ -280,41 +280,64 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         defer { window.orderOut(nil) }
         hosting.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(500))
-        func type(_ characters: String, code: UInt16 = 0) async throws {
+        // Every suite runs at once and windows come and go: the window is made key again before
+        // each key, and each step is waited for, not timed.
+        func type(_ characters: String, code: UInt16 = 0) throws {
+            if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
             let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
                 characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
             window.sendEvent(event)
-            try await Task.sleep(for: .milliseconds(300))
+        }
+        func spin() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        func eventually(_ condition: () -> Bool) async -> Bool {
+            for _ in 0..<100 where !condition() {
+                // The run loop turns too: SwiftUI moves the keys at the end of one.
+                spin()
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+            return condition()
+        }
+        /// E on the card with the keys, once it has them: [task] is edited.
+        func edits(_ task: VaultTask) async throws -> Bool {
+            let wanted = TaskRef(path: task.path, line: task.task.line)
+            for _ in 0..<20 {
+                // The keys move a turn after the arrow: wait for it before E.
+                spin()
+                try await Task.sleep(for: .milliseconds(100))
+                model.taskEdit = nil
+                try type("e", code: 14)
+                if await eventually({ model.taskEdit != nil }), model.taskEdit == wanted {
+                    model.taskEdit = nil
+                    try await Task.sleep(for: .milliseconds(200))
+                    return true
+                }
+            }
+            return false
         }
         let columns = TaskBoard.visible(TaskBoard.columns(store.index.tasks.filter { $0.path.hasPrefix("Tasks/") }, by: .status, today: .today(), statuses: store.index.statuses))
-        let ref = { (task: VaultTask) in TaskRef(path: task.path, line: task.task.line) }
 
         model.find(.showFindInterface)
         #expect(model.boardFind == 1)
-        try await Task.sleep(for: .milliseconds(300))
-        try await type("e", code: 14)
-        #expect(model.board.query == "e", "the letter went to the filter")
+        #expect(await eventually { window.firstResponder is NSTextView }, "the filter has the keys")
+        try type("e", code: 14)
+        #expect(await eventually { model.board.query == "e" }, "the letter went to the filter")
         #expect(model.taskEdit == nil, "no card took the letter")
-        try await type("\u{1b}", code: 53)
-        #expect(model.board.query.isEmpty)
-        try await type("e", code: 14)
-        #expect(model.taskEdit == ref(columns[0].tasks[0]))
-        model.taskEdit = nil
-        try await type("j", code: 38)
-        try await type("e", code: 14)
-        #expect(model.taskEdit == ref(columns[0].tasks[1]))
-        model.taskEdit = nil
-        try await type("l", code: 37)
-        try await type("e", code: 14)
-        #expect(model.taskEdit == ref(columns[1].tasks[0]))
+        try type("\u{1b}", code: 53)
+        #expect(await eventually { model.board.query.isEmpty && !(window.firstResponder is NSTextView) })
+        #expect(try await edits(columns[0].tasks[0]))
+        try type("j", code: 38)
+        #expect(try await edits(columns[0].tasks[1]))
+        try type("l", code: 37)
+        #expect(try await edits(columns[1].tasks[0]))
         // ⇧→ moves the card to the next column that takes it, as a drop there would write it.
         let moved = columns[1].tasks[0], next = try #require(TaskBoard.neighbourDrop(of: columns[1].id, .right, in: columns))
         guard case .status(let symbol, _) = next.drop else { Issue.record("\(next.drop)"); return }
         let shift = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift, .numericPad, .function], timestamp: 0, windowNumber: window.windowNumber,
             context: nil, characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124))
+        window.makeKeyAndOrderFront(nil)
         window.sendEvent(shift)
         let file = root.appending(path: moved.path)
-        for _ in 0..<40 where !(try String(contentsOf: file, encoding: .utf8)).contains("- [\(symbol)] \(moved.task.text)") {
+        for _ in 0..<100 where !(try String(contentsOf: file, encoding: .utf8)).contains("- [\(symbol)] \(moved.task.text)") {
             try await Task.sleep(for: .milliseconds(100))
         }
         #expect(try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")[moved.task.line].hasPrefix("- [\(symbol)] \(moved.task.text)"))
