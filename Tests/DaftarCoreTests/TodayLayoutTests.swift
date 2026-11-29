@@ -18,6 +18,14 @@ import Testing
         #expect(TodayLayout.next(TaskLists.Groups(), today: today) == "No task has a day in the next week.")
     }
 
+    @Test func aVaultWithNoWeekNotesHasNoMeetingsCard() {
+        var counts = TodayLayout.Counts()
+        counts.calendar = false
+        #expect(TodayLayout.sections(counts) == [.calm, .jobs, .review])
+        counts.today = 2
+        #expect(TodayLayout.sections(counts) == [.today, .jobs, .review])
+    }
+
     @Test func aDayOfMeetingsOnlyHasItsTimelineAndNoSecondListOfThem() {
         var counts = TodayLayout.Counts()
         counts.timeline = true

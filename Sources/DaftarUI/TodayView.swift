@@ -114,6 +114,8 @@ struct TodayPage: View {
         counts.free = day?.free
         counts.holidays = coming.count
         counts.cards = store.drill.counts.due
+        var folder: ObjCBool = false
+        counts.calendar = store.url(of: CalendarWeek.folder).map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &folder) && folder.boolValue } ?? false
         let first = days.first { $0.day == today.adding(days: 1) }?.meetings.first { !$0.allDay }
         return Facts(
             today: today, day: day, yesterday: days.first { $0.day == today.adding(days: -1) }, groups: groups, coming: coming,

@@ -38,6 +38,9 @@ public enum TodayLayout {
         public var holidays = 0
         /// The drill's cards that are due.
         public var cards = 0
+        /// The vault has a folder of week notes (`CalendarWeek.folder`). With
+        /// none, a list of meetings would only say there is no week note.
+        public var calendar = true
 
         public init() {}
 
@@ -58,7 +61,8 @@ public enum TodayLayout {
 
     /// The parts of the page, top to bottom. The day's shape first, then
     /// what must be done now; the list of meetings only when the timeline
-    /// does not already say it, or when one can be joined from it; then
+    /// does not already say it, or when one can be joined from it (and
+    /// never in a vault with no week notes at all); then
     /// the plans that slipped and what is ahead; what only informs last.
     /// The job search and the weekly review are always named: each draws
     /// nothing when it has nothing.
@@ -72,7 +76,7 @@ public enum TodayLayout {
             if counts.today > 0 { out.append(.today) }
             if counts.inProgress > 0 { out.append(.inProgress) }
         }
-        if !counts.timeline || counts.joinable > 0 { out.append(.meetings) }
+        if counts.calendar, !counts.timeline || counts.joinable > 0 { out.append(.meetings) }
         if counts.slipped > 0 { out.append(.slipped) }
         if counts.waiting > 0 { out.append(.waiting) }
         if counts.upcoming > 0 { out.append(.upcoming) }
