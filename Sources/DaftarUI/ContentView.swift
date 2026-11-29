@@ -276,7 +276,7 @@ private struct InspectorButton: View {
 
     var body: some View {
         Button { tabs.chrome.inspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
-            .help("Show or hide the outline and backlinks")
+            .help("Show or hide the outline and backlinks (⌥⌘I)")
     }
 }
 
@@ -293,7 +293,8 @@ private struct WindowFollowing: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationTitle(model.title(store: store))
-            .navigationSubtitle(model.showsPage ? store.name : model.path.map { folder(of: $0) } ?? "")
+            // A note's folders are said once, by the breadcrumb over it: a page has none and names the vault.
+            .navigationSubtitle(model.showsPage ? store.name : "")
             // A sync that stopped on a conflict opens the conflicts in the window in front.
             .onChange(of: store.conflictStops) { _, _ in
                 if store.rebasing, ActiveWindow.shared.model == nil || ActiveWindow.shared.model === model { model.conflicts = true }
@@ -314,11 +315,6 @@ private struct WindowFollowing: ViewModifier {
             .onChange(of: store.settings.problem, initial: true) { _, problem in
                 if let problem { store.notice = problem }
             }
-    }
-
-    private func folder(of path: String) -> String {
-        let parts = path.split(separator: "/").dropLast()
-        return parts.joined(separator: " › ")
     }
 }
 
