@@ -61,12 +61,7 @@ struct JobBoardView: View {
         let going = search.applications.count - closed
         return GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: "briefcase.fill")
-                    .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(LinearGradient(colors: [Palette.green, Palette.blue], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .accessibilityHidden(true)
+                IconTile(symbol: "briefcase.fill", colors: [Palette.green, Palette.blue])
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Job Search").font(.headline)
                     Text("\(going) going · \(closed) closed · \(booked) booked in \(Self.eventDays) days")
