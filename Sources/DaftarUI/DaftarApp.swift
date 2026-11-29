@@ -74,11 +74,14 @@ struct AppCommands: Commands {
     private var window: WindowModel? { focusedWindow ?? ActiveWindow.shared.model }
 
     var body: some Commands {
-        FileCommands(window: window, store: store)
-        EditorModeCommands(window: window, store: store)
-        ProblemsCommands(window: window, store: store)
-        FormatCommands(window: window, store: store)
-        HelpCommands(window: window)
+        // One group: a builder on the runner's Swift takes ten items at most.
+        Group {
+            FileCommands(window: window, store: store)
+            EditorModeCommands(window: window, store: store)
+            ProblemsCommands(window: window, store: store)
+            FormatCommands(window: window, store: store)
+            HelpCommands(window: window)
+        }
         // The window's own tabs (`WindowTabs`), where AppKit had its window tabs' commands.
         CommandGroup(after: .windowArrangement) {
             Button("Show Previous Tab", systemImage: "arrow.left.square") { window?.tabs?.step(-1) }
