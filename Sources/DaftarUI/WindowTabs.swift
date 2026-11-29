@@ -506,8 +506,9 @@ private struct TabButton: View {
             tabs.select(tab)
         } label: {
             // The tab's whole shape takes the click; its icon and name are drawn over it.
+            // Its height is fixed: a clear colour takes all the height it is offered, and the bar would fill the window.
             Color.clear
-                .frame(maxWidth: .infinity, minHeight: 24)
+                .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
