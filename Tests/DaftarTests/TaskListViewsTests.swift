@@ -269,6 +269,39 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8) == before)
     }
 
+    /// On a clear day the first task added turns the calm card into Due today: quick add is the
+    /// same field through that, so it keeps the keys for the next line and says where the task went.
+    @Test func quickAddKeepsTheKeysWhenItsTaskEndsACalmDay() async throws {
+        let empty = try Self.emptyVault()
+        let model = WindowModel()
+        model.showsToday = true
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 900, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: TodayView(model: model).environment(empty))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        func type(_ characters: String, _ code: UInt16) async throws {
+            window.sendEvent(try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        func editor() -> NSTextView? { window.firstResponder as? NSTextView }
+        for _ in 0..<60 where editor() == nil {
+            model.todayAdd += 1
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let field = try #require(editor())
+        try await type("a", 0)
+        try await type("\r", 36)
+        for _ in 0..<40 where empty.taskGroups().today.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(empty.taskGroups().today.map(\.task.text) == ["a"])
+        try await Task.sleep(for: .milliseconds(500))
+        // The same field, empty, with the keys.
+        #expect(editor() === field && field.string.isEmpty && model.todayTyping)
+    }
+
     @Test func quickAddWritesATaskForTodayAtTheEndOfTodaysScratchpadSection() async throws {
         let today = Day.today()
         try "# Inbox\n\n## 2020-01-01\n- an old line\n".write(to: root.appending(path: "Scratchpad.md"), atomically: true, encoding: .utf8)

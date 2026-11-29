@@ -139,9 +139,15 @@ struct TodayPage: View {
                 }
             }
             // Quick add stands over the first list of tasks, or the calm card in their place.
-            let addsBefore = sections.first { $0 == .calm || TodayLayout.taskSections.contains($0) }
-            ForEach(sections, id: \.self) { section in
-                if section == addsBefore { TodayQuickAdd(model: model) }
+            // It is one view whatever the sections are: the first task added on a clear day turns
+            // the calm card into Due today, and the field keeps its keys and its "Added to" line.
+            let addsBefore = sections.firstIndex { $0 == .calm || TodayLayout.taskSections.contains($0) } ?? sections.count
+            ForEach(sections[..<addsBefore], id: \.self) { section in
+                part(section, facts, meetingsListed: sections.contains(.meetings))
+                    .id(section)
+            }
+            TodayQuickAdd(model: model)
+            ForEach(sections[addsBefore...], id: \.self) { section in
                 part(section, facts, meetingsListed: sections.contains(.meetings))
                     .id(section)
             }
