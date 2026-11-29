@@ -30,6 +30,8 @@ final class WindowTabs {
         didSet { tabs.forEach(adopt) }
     }
     @ObservationIgnored var release: (WindowModel) -> Void = { _ in }
+    /// The commands run last from the command palette, first: every tab of the window has the same.
+    var recentCommands: [String] = []
     /// The window the tabs are in, for the keys' focus (`TabbedWindow`).
     @ObservationIgnored weak var window: NSWindow? {
         didSet { if let window { WindowTabs.byWindow.setObject(self, forKey: window) } }
@@ -262,7 +264,7 @@ extension WindowModel: Identifiable {
     /// page goes, which can be after the note that replaced it took them:
     /// the home page asks for this as it goes.
     func claimKeys(_ pane: NotePane) {
-        guard isShown, focused === pane, !pane.editing, !showsPage, let view = pane.readerView, let window = view.window, window.attachedSheet == nil else { return }
+        guard isShown, focused === pane, !pane.editing, !showsPage, !launcherOpen, let view = pane.readerView, let window = view.window, window.attachedSheet == nil else { return }
         guard window.firstResponder == nil || window.firstResponder === window else { return }
         window.makeFirstResponder(view)
     }
@@ -304,6 +306,8 @@ enum TabClose {
     @MainActor static func closesTab(_ window: NSWindow, sender: Any?) -> Bool {
         // The red button closes the window, tabs and all, as in a browser.
         if sender is NSButton { return false }
+        // With Quick Open or the command palette over the window, ⌘W closes that.
+        if WindowTabs.of(window)?.current.closeLauncher() == true { return true }
         guard let tabs = WindowTabs.of(window), tabs.tabs.count > 1, window.attachedSheet == nil else { return false }
         tabs.close(tabs.current)
         return true
@@ -325,7 +329,7 @@ enum TabKeys {
         case (48, [.control, .shift]), (33, [.command, .shift]): step = -1
         default: return false
         }
-        guard let tabs = WindowTabs.of(window), tabs.tabs.count > 1, window.attachedSheet == nil else { return false }
+        guard let tabs = WindowTabs.of(window), tabs.tabs.count > 1, window.attachedSheet == nil, !tabs.current.launcherOpen else { return false }
         tabs.step(step)
         return true
     }

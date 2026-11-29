@@ -164,6 +164,7 @@ struct HomeView: View {
         DispatchQueue.main.async {
             guard model.isShown, model.focused === pane, pane.request == nil, !model.showsPage else { return }
             if let window = NSApp.keyWindow, window.attachedSheet != nil { return }
+            if model.launcherOpen { return }
             searching = true
         }
     }

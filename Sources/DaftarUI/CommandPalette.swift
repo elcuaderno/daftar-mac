@@ -2,12 +2,15 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// One command of the palette.
+/// One command of the palette (⇧⌘P, or `>` in Quick Open), which
+/// `LauncherView` lists.
 struct PaletteCommand: Identifiable {
     var id: String
     var title: String
     var group: String
     var symbol: String
+    /// The colour of the command's kind. The panel's rows are quiet and draw
+    /// every icon in one colour; a list that groups commands by colour reads this.
     var color: Color
     var shortcut = ""
     var run: () -> Void
@@ -265,123 +268,5 @@ enum PaletteCommands {
             return a.1.score + boost(a.0.id) > b.1.score + boost(b.0.id)
         }
         .map { ($0.0, $0.1.positions) }
-    }
-}
-
-/// ⇧⌘P: every command by its name, as Obsidian's command palette.
-struct CommandPaletteView: View {
-    @Bindable var model: WindowModel
-    @Environment(VaultStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
-    @ViewState private var query = ""
-    @ViewState private var selected = 0
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        let commands = PaletteCommands.all(model: model, store: store, openWindow: openWindow, openSettings: openSettings)
-        let results = PaletteCommands.filter(commands, query, recent: model.recentCommands)
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "command").font(.title2.weight(.semibold))
-                    .foregroundStyle(LinearGradient(colors: [Palette.accent, Palette.pink], startPoint: .top, endPoint: .bottom))
-                    .accessibilityHidden(true)
-                TextField("Run a command", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.title2)
-                    .focused($focused)
-                    .accessibilityLabel("Command Palette")
-                    .accessibilityHint(results.isEmpty ? "No command matches" : Spoken.count(results.count, "command") + ". Up and Down Arrow choose, Return runs.")
-                    .onSubmit { run(results) }
-                    .onKeyPress(.downArrow) { selected = min(selected + 1, max(results.count - 1, 0)); return .handled }
-                    .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
-                    .onKeyPress(.escape) { dismiss(); return .handled }
-            }
-            .padding(14)
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        // A row is its place in the list, as `.id(index)` below says: with a
-                        // second identity, the result, macOS 27 left old rows on screen.
-                        ForEach(Array(results.enumerated()), id: \.offset) { index, result in
-                            row(result.command, positions: result.positions, chosen: index == selected)
-                                .onTapGesture { selected = index; run(results) }
-                                .accessibilityRow(
-                                    result.command.shortcut.isEmpty ? result.command.title : "\(result.command.title), \(result.command.shortcut)",
-                                    selected: index == selected
-                                ) {
-                                    selected = index
-                                    run(results)
-                                }
-                                .id(index)
-                        }
-                    }
-                    .padding(8)
-                }
-                .onChange(of: selected) { _, index in proxy.scrollTo(index) }
-            }
-            if results.isEmpty {
-                Text("No command matches “\(query)”.").foregroundStyle(.secondary).padding(20)
-            }
-        }
-        .frame(width: 620, height: 440)
-        .onAppear { focused = true }
-        .onChange(of: query) { selected = 0 }
-    }
-
-    private func row(_ command: PaletteCommand, positions: [Int], chosen: Bool) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: command.symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(command.color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(highlighted(command.title, positions, chosen: chosen)).lineLimit(1)
-                Text(command.group).font(.caption).foregroundStyle(chosen ? .white.opacity(0.75) : .secondary)
-            }
-            Spacer()
-            if !command.shortcut.isEmpty {
-                Text(command.shortcut)
-                    .font(.callout.monospaced().weight(.medium))
-                    .foregroundStyle(chosen ? .white : .secondary)
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(chosen ? .white.opacity(0.18) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
-            }
-        }
-        .foregroundStyle(chosen ? .white : .primary)
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(
-            chosen
-                ? AnyShapeStyle(LinearGradient(colors: [command.color, command.color.opacity(0.75)], startPoint: .leading, endPoint: .trailing))
-                : AnyShapeStyle(.clear),
-            in: RoundedRectangle(cornerRadius: 9))
-        .contentShape(Rectangle())
-    }
-
-    /// The letters the query matched, in the accent colour and bold.
-    private func highlighted(_ title: String, _ positions: [Int], chosen: Bool) -> AttributedString {
-        var out = AttributedString()
-        for (offset, character) in title.enumerated() {
-            var piece = AttributedString(String(character))
-            if positions.contains(offset) {
-                piece.font = .body.bold()
-                piece.foregroundColor = chosen ? .white : Palette.accent
-            }
-            out += piece
-        }
-        return out
-    }
-
-    private func run(_ results: [(command: PaletteCommand, positions: [Int])]) {
-        guard results.indices.contains(selected) else { return }
-        let command = results[selected].command
-        model.recentCommands.removeAll { $0 == command.id }
-        model.recentCommands.insert(command.id, at: 0)
-        dismiss()
-        // After the sheet is gone, so a command can open another one.
-        DispatchQueue.main.async { command.run() }
     }
 }
