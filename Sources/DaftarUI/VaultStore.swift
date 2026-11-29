@@ -743,6 +743,8 @@ final class VaultStore {
     private func undoNow(_ entry: EditUndo) -> Bool {
         // The editors saved in between, and another undo may have taken it.
         guard let at = undoable.lastIndex(of: entry) else { return false }
+        // The menu bar's line was this edit's: it must not go on to offer the one before it as just made.
+        undoableSince = nil
         let title = Vault.title(of: entry.path)
         guard let root, url(of: entry.path) != nil, index.files.contains(entry.path) else {
             undoable.removeAll { $0.path == entry.path }

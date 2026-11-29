@@ -127,7 +127,11 @@ private let noticePicture = ProcessInfo.processInfo.environment["DAFTAR_NOTICE_P
         store.toggleTask(path: "Notes/Plan.md", line: 7, status: " ")
         #expect(store.moveTask(try task("Book the train"), to: .status("/")))
         #expect(store.undoable.map(\.action) == ["Complete Task", "Complete Task", "Change Status"])
-        #expect(store.undoLastEdit() && store.undoLastEdit() && store.undoLastEdit())
+        #expect(store.undoableSince != nil)
+        #expect(store.undoLastEdit())
+        // The menu bar's line went with the edit it named: the older edits are not offered there as just made.
+        #expect(store.undoable.count == 2 && store.undoableSince == nil)
+        #expect(store.undoLastEdit() && store.undoLastEdit())
         #expect(text == Self.plan)
         #expect(!store.undoLastEdit())
     }
