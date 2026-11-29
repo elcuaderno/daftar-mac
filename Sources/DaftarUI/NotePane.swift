@@ -68,53 +68,91 @@ final class NotePane: Identifiable {
     /// The editor's Neovim while the pane reads, for the next edit.
     @ObservationIgnored let neovim = NeovimKeeper()
 
-    private var back: [ReaderRequest] = []
-    private var forward: [ReaderRequest] = []
+    /// Where the pane has been: notes, the home page and, for the pane that
+    /// had the focus when one was shown, the window's pages.
+    private(set) var history = NavigationHistory<Stop>()
 
     var path: String? { request?.path }
     /// A picture is a binary file: it has no editor, only the reader's page.
     var canEdit: Bool { path.map { !Vault.isImage($0) } ?? true }
-    var canGoBack: Bool { !back.isEmpty }
-    var canGoForward: Bool { !forward.isEmpty }
+    var canGoBack: Bool { history.canGoBack }
+    var canGoForward: Bool { history.canGoForward }
 
     func open(_ path: String, heading: String? = nil, line: Int? = nil) {
         // A note opens where it was being read, unless a link names a place in it.
         let line = line ?? (heading == nil ? places[path] : nil)
         var next = ReaderRequest(path: path, heading: heading, line: line)
-        if let current = request {
-            if current.path == path { next.generation = current.generation + 1 }
-            back.append(current)
-        }
-        forward.removeAll()
+        if let current = request, current.path == path { next.generation = current.generation + 1 }
+        history.visit(.note(next))
         request = next
         cursorLine = line
     }
 
     /// The home page: no note. Back returns to the note that was open.
     func goHome() {
-        guard let current = request else { return }
-        back.append(current)
-        forward.removeAll()
+        history.visit(.home)
+        guard request != nil else { return }
         request = nil
         editing = false
     }
 
     /// The note of a new pane: [request], with no history.
     func show(_ request: ReaderRequest) {
-        self.request = ReaderRequest(path: request.path, line: places[request.path] ?? request.line)
-        cursorLine = self.request?.line
+        let shown = ReaderRequest(path: request.path, line: places[request.path] ?? request.line)
+        self.request = shown
+        history = NavigationHistory(.note(shown))
+        cursorLine = shown.line
     }
 
-    func goBack() {
-        guard let previous = back.popLast() else { return }
-        if let request { forward.append(request) }
-        request = returning(to: previous)
+    /// The pane shows the home page and has been nowhere else: a window's first pane.
+    func startAtHome() {
+        if history.isEmpty { history.visit(.home) }
     }
 
-    func goForward() {
-        guard let next = forward.popLast() else { return }
-        if let request { back.append(request) }
-        request = returning(to: next)
+    /// The pane was made on a note or a page and never showed the home page
+    /// it started with: Back does not lead there.
+    func startHere() {
+        if history.entries.first == .home { history.forgetFirst() }
+    }
+
+    /// The stop Back leads to is on screen; nil with nowhere to go. A page
+    /// is the window's to show (`WindowModel.goBack`).
+    @discardableResult func goBack() -> Stop? { history.back().map(arrive) }
+
+    @discardableResult func goForward() -> Stop? { history.forward().map(arrive) }
+
+    /// Straight to a stop of the Back or Forward button's menu, counted
+    /// from the nearest one.
+    @discardableResult func jump(back place: Int) -> Stop? { history.jump(toBack: place).map(arrive) }
+
+    @discardableResult func jump(forward place: Int) -> Stop? { history.jump(toForward: place).map(arrive) }
+
+    /// The window shows [page], or with nil shows this pane again, by
+    /// something other than Back and Forward. A page that is put away over
+    /// the note it was opened from is a step back, so Forward shows it again
+    /// and the note is not in the history twice.
+    func visited(page: Page?) {
+        if let page { return history.visit(.page(page)) }
+        let under = request.map(Stop.note) ?? .home
+        guard history.current != under else { return }
+        if history.backList.first == under { history.back() } else { history.visit(under) }
+    }
+
+    /// The pane shows [stop], a stop of its history.
+    private func arrive(_ stop: Stop) -> Stop {
+        switch stop {
+        case .note(let note):
+            // A note still under the page that goes stays as it is, at its place.
+            if request?.path != note.path { request = returning(to: note) }
+        case .home:
+            if request != nil {
+                request = nil
+                editing = false
+            }
+        case .page:
+            break
+        }
+        return stop
     }
 
     /// A note from the history, at the place it was left.
@@ -137,18 +175,64 @@ final class NotePane: Identifiable {
             return next
         }
         if let request { self.request = moved(request) }
-        back = back.map(moved)
-        forward = forward.map(moved)
+        history.rename { stop in
+            if case .note(let note) = stop { .note(moved(note)) } else { stop }
+        }
     }
 
-    /// After a delete: a note that is gone is no longer shown.
+    /// After a delete: a note that is gone is no longer shown, and is no stop.
     func forget(where gone: (String) -> Bool) {
-        back.removeAll { gone($0.path) }
-        forward.removeAll { gone($0.path) }
         if let current = request, gone(current.path) {
             request = nil
             editing = false
+            // The home page is where the note was.
+            if case .note = history.current { history.replace(.home) }
         }
+        history.remove { stop in
+            if case .note(let note) = stop { gone(note.path) } else { false }
+        }
+    }
+}
+
+/// A place a pane's history leads back to: a note, one of the window's
+/// pages, or the home page.
+enum Stop: Equatable {
+    case note(ReaderRequest)
+    case page(Page)
+    case home
+
+    /// A note is one stop wherever in it the person was: two requests for
+    /// the same file are the same stop.
+    static func == (a: Stop, b: Stop) -> Bool {
+        switch (a, b) {
+        case (.note(let a), .note(let b)): a.path == b.path
+        case (.page(let a), .page(let b)): a == b
+        case (.home, .home): true
+        default: false
+        }
+    }
+
+    /// What the Back button's menu calls the stop.
+    var title: String {
+        switch self {
+        case .note(let note): Vault.isNote(note.path) ? Vault.title(of: note.path) : String(note.path.split(separator: "/").last ?? "")
+        case .page(let page): page.title
+        case .home: "Home"
+        }
+    }
+
+    /// The stop's SF Symbol in that menu.
+    var symbol: String {
+        switch self {
+        case .note(let note): Stop.symbol(of: note.path)
+        case .page(let page): page.symbol
+        case .home: "house"
+        }
+    }
+
+    /// A file's symbol by its kind: a note, a base, a canvas, a picture.
+    static func symbol(of path: String) -> String {
+        Base.isBase(path) ? "tablecells" : Canvas.isCanvas(path) ? "rectangle.on.rectangle" : Vault.isImage(path) ? "photo" : "doc.text"
     }
 }
 

@@ -164,20 +164,45 @@ private struct WindowToolbar: ToolbarContent {
     }
 }
 
-/// Back or Forward, in the toolbar.
-private struct HistoryButton: View {
+/// Back or Forward, in the toolbar: a click goes one stop, and a press
+/// that is held lists where the tab has been (notes, pages and the home
+/// page), the nearest first, to go straight to one. With nowhere to go the
+/// button is dimmed, never left out: the toolbar keeps its one shape.
+struct HistoryButton: View {
     var tabs: WindowTabs
     var forward: Bool
 
+    /// The stops the menu lists, of all the history keeps.
+    static let listed = 12
+
     var body: some View {
         let model = tabs.chrome
-        if forward {
-            Button { model.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
-                .disabled(!model.canGoForward)
-        } else {
-            Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
-                .disabled(!model.canGoBack)
+        let stops = Array((forward ? model.forwardStops : model.backStops).prefix(Self.listed))
+        Menu {
+            ForEach(Array(stops.enumerated()), id: \.offset) { place, stop in
+                Button {
+                    if forward { model.jump(forward: place) } else { model.jump(back: place) }
+                } label: {
+                    Label(stop.title, systemImage: stop.symbol)
+                }
+            }
+        } label: {
+            Label(forward ? "Forward" : "Back", systemImage: forward ? "chevron.right" : "chevron.left")
+        } primaryAction: {
+            if forward { model.goForward() } else { model.goBack() }
         }
+        .menuIndicator(.hidden)
+        .disabled(stops.isEmpty)
+        .help(Self.help(forward: forward, to: stops.first))
+        .accessibilityLabel(forward ? "Forward" : "Back")
+        .accessibilityHint("Hold for the places this tab has been")
+    }
+
+    /// The button's tooltip: where a click leads.
+    static func help(forward: Bool, to stop: Stop?) -> String {
+        let key = forward ? "⌘]" : "⌘["
+        guard let stop else { return forward ? "Nothing to go forward to (\(key))" : "Nothing to go back to (\(key))" }
+        return "\(forward ? "Forward" : "Back") to \(stop.title) (\(key)); hold for more"
     }
 }
 

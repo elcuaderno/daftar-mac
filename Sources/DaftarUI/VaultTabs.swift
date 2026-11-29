@@ -71,6 +71,7 @@ extension WindowTabs {
             adopt(model)
             if let path = tab.path { model.open(path, store: store) }
             if let page = tab.page.flatMap(Page.init(rawValue:)) { model.page = page }
+            model.startHere()
             if place == kept?.front { front = made.count }
             made.append(model)
         }

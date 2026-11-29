@@ -52,6 +52,7 @@ final class WindowTabs {
         tab.inspector = current.inspector
         adopt(tab)
         fill(tab)
+        tab.startHere()
         let place = (tabs.firstIndex { $0 === current } ?? tabs.count - 1) + 1
         tabs.insert(tab, at: place)
         select(tab)
@@ -247,11 +248,7 @@ extension WindowModel: Identifiable {
 
     /// The tab's name: its page, its note, or the vault's name on the home page.
     func title(store: VaultStore) -> String {
-        if showsToday { return "Today" }
-        if showsBoard { return "Board" }
-        if showsDrill { return "Review Cards" }
-        if showsJobs { return "Job Search" }
-        return path.map(Vault.title(of:)) ?? store.name
+        page?.title ?? path.map(Vault.title(of:)) ?? store.name
     }
 
     /// The tab is the one its window shows. A model with no tabs is a window's only one.
