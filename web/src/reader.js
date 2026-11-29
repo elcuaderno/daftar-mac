@@ -867,6 +867,8 @@ const folds = {
     const key = this.key(heading);
     if (this.shut.has(key)) this.shut.delete(key);
     else this.shut.add(key);
+    // A fold the person set is theirs: a find that opened it does not shut it again.
+    finder.opened.folds.delete(key);
     this.apply();
     if (save) post({ kind: "folds", folds: [...this.shut] });
   },
@@ -874,6 +876,7 @@ const folds = {
   /** All shut, or all open. */
   all(shut) {
     this.shut = new Set(shut ? this.headings().filter((h) => this.holds(h)).map((h) => this.key(h)) : []);
+    finder.opened.folds.clear();
     this.apply();
     post({ kind: "folds", folds: [...this.shut] });
   },
@@ -885,18 +888,35 @@ const folds = {
     return next !== null && !(next.dataset.heading !== undefined && Number(next.tagName[1]) <= level);
   },
 
-  /** Opens every fold that hides [el]. */
-  reveal(el) {
-    let changed = false;
-    while (el.closest?.(".folded-away")) {
-      const shut = this.headings().filter((h) => h.classList.contains("is-folded") && h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-      const last = shut.at(-1);
-      if (!last) break;
-      this.shut.delete(this.key(last));
-      this.apply();
-      changed = true;
+  /**
+   * Opens every fold that hides [el], and gives the folds it opened. With
+   * [save] false the app is not told: a find looks into a section without
+   * changing the folds the person keeps for the note.
+   */
+  reveal(el, { save = true } = {}) {
+    if (!el.closest?.(".folded-away")) return [];
+    // Only the sections [el] is in: a section before it stays as it is.
+    const opened = this.over(el).map((heading) => this.key(heading)).filter((key) => this.shut.has(key));
+    if (opened.length === 0) return [];
+    for (const key of opened) this.shut.delete(key);
+    this.apply();
+    if (save) post({ kind: "folds", folds: [...this.shut] });
+    return opened;
+  },
+
+  /** The headings whose sections hold [el], the nearest first; a heading is not in its own section. */
+  over(el) {
+    let top = el;
+    while (top.parentElement && top.parentElement.id !== "note") top = top.parentElement;
+    const isHeading = (node) => node.dataset?.heading !== undefined && /^H[1-6]$/.test(node.tagName);
+    let level = isHeading(top) ? Number(top.tagName[1]) : 7;
+    const found = [];
+    for (let node = top.previousElementSibling; node && level > 1; node = node.previousElementSibling) {
+      if (!isHeading(node) || Number(node.tagName[1]) >= level) continue;
+      level = Number(node.tagName[1]);
+      found.push(node);
     }
-    if (changed) post({ kind: "folds", folds: [...this.shut] });
+    return found;
   },
 
   /** The heading of the section [block] is in. */
@@ -1397,7 +1417,23 @@ document.addEventListener(
  * brighter. Enter and ⌘G go forward, Shift-Enter and ⇧⌘G back, Escape closes.
  * The marks are CSS highlights, so the note's own HTML is never changed.
  */
-const finder = { bar: null, input: null, count: null, ranges: [], at: -1 };
+const finder = {
+  bar: null,
+  input: null,
+  count: null,
+  ranges: [],
+  at: -1,
+  /** The search that waits for a pause in the typing. */
+  waiting: 0,
+  /**
+   * What the find opened to show a match: folded sections, by their fold's
+   * name, and closed callouts. They are shut again when the search changes
+   * or the bar closes, unless the person set them meanwhile.
+   */
+  opened: { folds: new Set(), details: new Set() },
+};
+/** How long the typing rests before the note is searched. */
+const FIND_REST = 80;
 
 function findBar() {
   if (finder.bar) return finder.bar;
@@ -1409,11 +1445,17 @@ function findBar() {
   finder.bar = bar;
   finder.input = bar.querySelector("input");
   finder.count = bar.querySelector(".find-count");
-  finder.input.addEventListener("input", () => search(finder.input.value));
+  // A long note is not searched at every letter: at a pause in the typing.
+  finder.input.addEventListener("input", () => {
+    clearTimeout(finder.waiting);
+    finder.waiting = setTimeout(searchNow, FIND_REST);
+  });
   finder.input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      step(event.shiftKey ? -1 : 1);
+      // Return does not wait for the pause: the search it was waiting for goes to its first match.
+      if (finder.waiting) searchNow();
+      else step(event.shiftKey ? -1 : 1);
     } else if (event.key === "Escape") {
       event.preventDefault();
       closeFind();
@@ -1425,7 +1467,43 @@ function findBar() {
   return bar;
 }
 
+/** The search the typing was waiting for, now. */
+function searchNow() {
+  clearTimeout(finder.waiting);
+  finder.waiting = 0;
+  search(finder.input.value);
+}
+
+/**
+ * Shuts what the find opened, but for what holds [keep] (a match the person
+ * is at); the text on screen at [keep] stays where it is on screen.
+ */
+function shutFound(keep = null) {
+  const { folds: keys, details } = finder.opened;
+  if (keys.size === 0 && details.size === 0) return;
+  const at = keep?.startContainer.isConnected ? keep.startContainer.parentElement : null;
+  const before = at ? keep.getBoundingClientRect().top : 0;
+  for (const callout of details) {
+    if (callout.isConnected && !(at && callout.contains(at))) callout.open = false;
+  }
+  details.clear();
+  // The sections [keep] is in stay open.
+  const over = new Set(at ? folds.over(at).map((heading) => folds.key(heading)) : []);
+  let changed = false;
+  for (const key of keys) {
+    if (over.has(key) || folds.shut.has(key)) continue;
+    folds.shut.add(key);
+    changed = true;
+  }
+  keys.clear();
+  if (changed) folds.apply();
+  if (at) window.scrollBy(0, keep.getBoundingClientRect().top - before);
+}
+
 function search(text) {
+  // The sections and callouts the last search opened are shut again: only
+  // what holds the match being looked at is open.
+  shutFound();
   finder.ranges = [];
   finder.at = -1;
   if (text) {
@@ -1481,12 +1559,28 @@ function mark(name, ranges) {
   }
 }
 
-/** Text find does not count: TeX source, a closed fold, the code header's labels. */
+/**
+ * Text find does not count: TeX source, the code header's labels, a
+ * heading's buttons and what a folded heading says it holds. Text in a
+ * folded section or a closed callout is counted, and shown when it is gone to.
+ */
 function hidden(node) {
   const parent = node.parentElement;
-  if (!parent || parent.closest(".katex-mathml, annotation, .code-head, .heading-link, style, script")) return true;
-  const fold = parent.closest("details");
-  return Boolean(fold && !fold.open && !parent.closest("summary"));
+  return !parent || Boolean(parent.closest(".katex-mathml, annotation, .code-head, .heading-link, .fold-toggle, .fold-hint, style, script"));
+}
+
+/** Opens what hides the match [range]: the closed callouts it is in, then the folded sections over it. */
+function showFound(range) {
+  const parent = range.startContainer.parentElement;
+  if (!parent) return;
+  // A closed callout's own title is on the page as it is.
+  const title = parent.closest("summary");
+  for (let callout = parent.closest("details"); callout; callout = callout.parentElement?.closest("details")) {
+    if (callout.open || title?.parentElement === callout) continue;
+    callout.open = true;
+    finder.opened.details.add(callout);
+  }
+  for (const key of folds.reveal(parent, { save: false })) finder.opened.folds.add(key);
 }
 
 function step(direction) {
@@ -1494,6 +1588,8 @@ function step(direction) {
   finder.at = (finder.at + direction + finder.ranges.length) % finder.ranges.length;
   const range = finder.ranges[finder.at];
   mark("find-current", [range]);
+  // A match in a folded section or a closed callout is brought out before it is measured.
+  showFound(range);
   const box = range.getBoundingClientRect();
   if (box.top < 80 || box.bottom > window.innerHeight - 40) window.scrollBy({ top: box.top - window.innerHeight / 3, behavior: motion() });
   showCount();
@@ -1512,15 +1608,27 @@ function openFind() {
   if (selected && !selected.includes("\n")) finder.input.value = selected;
   finder.input.focus();
   finder.input.select();
-  search(finder.input.value);
+  searchNow();
 }
 
 function closeFind() {
+  clearTimeout(finder.waiting);
+  finder.waiting = 0;
   finder.bar?.classList.remove("is-open");
+  // The note is as it was folded, but for the place the find ended at: that
+  // is what the person looked for, and it stays open to be read.
+  shutFound(finder.ranges[finder.at] ?? null);
   mark("find", []);
   mark("find-current", []);
   finder.ranges = [];
+  finder.at = -1;
 }
+
+// A callout the person opens or shuts is theirs: the find does not shut it again.
+document.addEventListener("click", (event) => {
+  const callout = event.target.closest?.("summary")?.parentElement;
+  if (callout) finder.opened.details.delete(callout);
+});
 
 /** The front matter as a card; a value with `[[links]]` links, as in Obsidian. */
 function renderProperties(properties, note) {

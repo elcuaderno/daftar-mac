@@ -159,4 +159,82 @@ import WebKit
         let text = Double(try await run(web, "document.querySelector('#note').getBoundingClientRect().left + parseFloat(getComputedStyle(document.querySelector('#note')).paddingLeft)")) ?? 0
         #expect(right <= text + 0.5, "the chevron ends at \(right), the text starts at \(text), left \(left) width \(width)")
     }
+
+    // MARK: - Find reaches what is folded
+
+    /// Types [text] into the find bar, as the keyboard does.
+    static func type(_ text: String) -> String {
+        "(() => { const input = document.querySelector('.find-bar input'); input.value = \(quoted(text)); input.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()"
+    }
+
+    static let count = "document.querySelector('.find-count').textContent"
+
+    @Test func findOpensTheFoldedSectionOfItsMatchAndKeepsThePersonsFolds() async throws {
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        _ = try await run(web, "daftar.findCommand('open'); 1")
+        _ = try await run(web, Self.type("zeppelin"))
+        // The note is searched at a pause in the typing, not at the letter.
+        #expect(try await run(web, Self.count).isEmpty)
+        #expect(try await wait(web, "\(Self.count) === '1 of 1'"))
+        // Every section over the match is open, and the match is on screen.
+        #expect(try await run(web, Self.shut) == "Hotel")
+        let seen = """
+            (() => {
+              const block = [...document.querySelectorAll('#note > p')].find((p) => p.textContent.includes('zeppelin'));
+              const box = block.getBoundingClientRect();
+              return String(!block.classList.contains('folded-away') && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight);
+            })()
+            """
+        #expect(try await run(web, seen) == "true")
+        // Another search: what the last one opened is shut again, and a closed callout is opened and counted.
+        _ = try await run(web, Self.type("marmalade"))
+        #expect(try await wait(web, "document.querySelector('#note details').open"))
+        #expect(try await run(web, Self.count) == "1 of 1")
+        #expect(try await run(web, Self.shut) == "Flights [[Hotel]]|Seats")
+        #expect(try await run(web, "String(document.querySelector('#note details').open)") == "true")
+        // A search with no match: the note is folded as it was.
+        _ = try await run(web, Self.type("nothing of the kind"))
+        #expect(try await wait(web, "\(Self.count) === 'No match'"))
+        #expect(try await run(web, Self.shut) == "Trip|Flights [[Hotel]]|Seats|Hotel")
+        #expect(try await run(web, "String(document.querySelector('#note details').open)") == "false")
+        // The find told the app of no fold: the note still opens folded, as the person left it.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(store.places.keptFolds("Trip.md") == nil)
+    }
+
+    @Test func returnDoesNotWaitAndEscapeLeavesThePlaceFoundOpen() async throws {
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        _ = try await run(web, "daftar.findCommand('open'); 1")
+        _ = try await run(web, Self.type("room"))
+        let key = { (name: String) in
+            "document.querySelector('.find-bar input').dispatchEvent(new KeyboardEvent('keydown', { key: '\(name)', bubbles: true, cancelable: true })); 1"
+        }
+        // Return searches at once.
+        _ = try await run(web, key("Enter"))
+        #expect(try await run(web, Self.count) == "1 of 1")
+        #expect(try await run(web, Self.shut) == "Flights [[Hotel]]|Seats")
+        // Escape closes the bar, and the place that was found stays to be read.
+        _ = try await run(web, key("Escape"))
+        #expect(try await run(web, "String(document.querySelector('.find-bar').classList.contains('is-open'))") == "false")
+        #expect(try await run(web, Self.shut) == "Flights [[Hotel]]|Seats")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(store.places.keptFolds("Trip.md") == nil)
+    }
+
+    @Test func aFoldThePersonSetDuringAFindIsNotShutAgain() async throws {
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        _ = try await run(web, "daftar.findCommand('open'); 1")
+        _ = try await run(web, Self.type("zeppelin"))
+        #expect(try await wait(web, "\(Self.count) === '1 of 1'"))
+        // The person shuts and opens "Flights" by its chevron: it is theirs now.
+        let chevron = "document.querySelector('#note > h2[data-heading] > .fold-toggle').click(); 1"
+        _ = try await run(web, chevron)
+        _ = try await run(web, chevron)
+        _ = try await run(web, Self.type("nothing of the kind"))
+        #expect(try await wait(web, "\(Self.count) === 'No match'"))
+        #expect(try await run(web, Self.shut) == "Trip|Seats|Hotel")
+    }
 }
