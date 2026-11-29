@@ -45,6 +45,9 @@ final class WindowModel {
     @ObservationIgnored weak var tabs: WindowTabs?
     /// The tab's name while it is dragged, to another place or another window.
     @ObservationIgnored let tabID = UUID()
+    /// The tab has been in front: its views are in the window from then on
+    /// (`TabDetails`). A tab opened again behind the others has none yet.
+    var wasShown = false
     /// What had the keys when the tab was left, for when it is shown again.
     @ObservationIgnored weak var responder: NSResponder?
     var isSplit: Bool { panes.count > 1 }

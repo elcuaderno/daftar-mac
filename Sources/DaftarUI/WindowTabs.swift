@@ -17,7 +17,9 @@ import SwiftUI
 final class WindowTabs {
     private(set) var tabs: [WindowModel]
     /// The tab in front: its note is what the window shows.
-    private(set) var current: WindowModel
+    private(set) var current: WindowModel {
+        didSet { current.wasShown = true }
+    }
     /// The tab the window's sidebar, toolbar, inspector and title show:
     /// [current], a turn of the run loop later. The note of the tab comes
     /// first, in about 25 ms; what stands around it (60 ms more: the
@@ -54,6 +56,7 @@ final class WindowTabs {
         current = first
         chrome = first
         first.tabs = self
+        first.wasShown = true
     }
 
     /// A new tab after the one in front, which it replaces there. [fill]

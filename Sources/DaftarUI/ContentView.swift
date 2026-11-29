@@ -104,8 +104,14 @@ struct ContentView: View {
                 // Neovim mode: one pane edits at a time.
                 tab.oneEditor = store.settings.vimMode
             }
+            // The launch's first window: the tabs it had at the last quit.
+            store.restoreTabs(into: tabs)
         }
-        .onDisappear { tabs.releaseAll() }
+        .onDisappear {
+            // The window closes: its tabs are what the next launch opens.
+            store.keepTabs(of: tabs)
+            tabs.releaseAll()
+        }
         .onOpenURL { url in model.handle(url, store: store) }
         // A note chosen in Spotlight.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -327,11 +333,16 @@ private struct TabDetails: View {
         ZStack {
             ForEach(tabs.tabs) { tab in
                 let shown = tab === current
-                WindowDetail(model: tab)
-                    .opacity(shown ? 1 : 0)
-                    .allowsHitTesting(shown)
-                    .accessibilityHidden(!shown)
-                    .zIndex(shown ? 1 : 0)
+                // A tab opened again behind the others (a launch, a change of vault) is
+                // made when it is first shown, as a new tab is: eight tabs opened again
+                // load one page, not eight.
+                if shown || tab.wasShown {
+                    WindowDetail(model: tab)
+                        .opacity(shown ? 1 : 0)
+                        .allowsHitTesting(shown)
+                        .accessibilityHidden(!shown)
+                        .zIndex(shown ? 1 : 0)
+                }
             }
         }
     }

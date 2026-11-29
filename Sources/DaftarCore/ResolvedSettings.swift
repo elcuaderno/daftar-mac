@@ -153,6 +153,7 @@ public struct ResolvedSettings: Sendable, Equatable {
         "meaning.search": .bool,
         "meaning.refresh_minutes": .int(0...1_440),
         "home.new_tab": .choice(["home", "note"]),
+        "window.restore_tabs": .bool,
     ]
 
     /// The keys that differ by platform by nature: a change of one is
@@ -173,7 +174,7 @@ public struct ResolvedSettings: Sendable, Equatable {
     /// `[audit]`, `[reader]`, `[agents]`) is not an app setting.
     static let sections: Set<String> = [
         "appearance", "calendar", "editor", "git", "notifications", "terminal", "scratchpad", "capture", "meaning", "home", "files",
-        "wakatime", "export", "daily", "templates", "jobs",
+        "wakatime", "export", "daily", "templates", "jobs", "window",
     ]
 
     /// The keys at the top of `config.toml`, never the vault's to say.
