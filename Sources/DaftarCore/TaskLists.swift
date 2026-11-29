@@ -297,6 +297,58 @@ public enum TaskLists {
         return fields
     }
 
+    /// One list of the menu bar's popover: its rows and how many it left out.
+    public struct MenuSlice: Sendable, Equatable, Identifiable {
+        public enum Kind: String, Sendable { case inProgress, overdue, today }
+        public var kind: Kind
+        public var tasks: [VaultTask]
+        /// The tasks of the group that are not shown, for "and N more in Today".
+        public var hidden: Int
+        public var id: Kind { kind }
+        public var title: String {
+            switch kind {
+            case .inProgress: "In progress"
+            case .overdue: "Overdue"
+            case .today: "Due today"
+            }
+        }
+        /// Every task of the slice, shown or not.
+        public var total: Int { tasks.count + hidden }
+    }
+
+    /// The popover's lists: what is under way (at most [inProgress]), what
+    /// is overdue, what is due today, sharing [limit] rows. Each list that
+    /// has tasks gets one row first, then the rows left go in that order,
+    /// so a long overdue list never hides that something is due today. A
+    /// task under way with a day is in two groups; it is shown in the first
+    /// and counted there only. A group with no task gives no slice.
+    public static func menu(_ groups: Groups, limit: Int = 10, inProgress cap: Int = 3) -> [MenuSlice] {
+        var seen = Set<String>()
+        var lists: [(MenuSlice.Kind, [VaultTask])] = []
+        for (kind, tasks) in [(MenuSlice.Kind.inProgress, groups.inProgress), (.overdue, groups.overdue), (.today, groups.today)] {
+            let fresh = tasks.filter { !seen.contains($0.id) }
+            seen.formUnion(fresh.map(\.id))
+            if !fresh.isEmpty { lists.append((kind, fresh)) }
+        }
+        func most(_ kind: MenuSlice.Kind, _ count: Int) -> Int { kind == .inProgress ? min(count, cap) : count }
+        var shown = Array(repeating: 0, count: lists.count)
+        var left = max(0, limit)
+        // Every list here has a task, and a cap of at least one.
+        for index in lists.indices where left > 0 && most(lists[index].0, 1) > 0 {
+            shown[index] = 1
+            left -= 1
+        }
+        for index in lists.indices where left > 0 {
+            let more = min(left, most(lists[index].0, lists[index].1.count) - shown[index])
+            shown[index] += more
+            left -= more
+        }
+        return lists.indices.map { index in
+            let (kind, tasks) = lists[index]
+            return MenuSlice(kind: kind, tasks: Array(tasks.prefix(shown[index])), hidden: tasks.count - shown[index])
+        }
+    }
+
     /// The text of a `tasks.folders` value as the folders it names.
     public static func folders(_ values: [String]) -> [String] {
         values.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }.filter { !$0.isEmpty }

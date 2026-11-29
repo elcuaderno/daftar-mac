@@ -296,6 +296,9 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
             size: CGSize(width: 824, height: 260), to: "\(tasksPicture)-add.png")
         let empty = try Self.emptyVault()
         try await draw(page, size: CGSize(width: 824, height: 500), to: "\(tasksPicture)-empty.png", store: empty)
+        // The menu bar's popover: plain SwiftUI, no glass and no scroll view.
+        try await draw(MenuBarView().frame(maxHeight: .infinity, alignment: .top), size: CGSize(width: 360, height: 640), to: "\(tasksPicture)-menu.png")
+        try await draw(MenuBarView().frame(maxHeight: .infinity, alignment: .top), size: CGSize(width: 360, height: 240), to: "\(tasksPicture)-menu-empty.png", store: empty)
     }
 
     /// The page as the window lays it out, with no scroll view.

@@ -644,6 +644,8 @@ struct TimelineCard: View {
 
 struct MeetingRow: View {
     var meeting: Meeting
+    /// The time as wide as it is, not a column: the menu bar's narrow popover.
+    var compact = false
 
     var body: some View {
         let now = Date()
@@ -660,7 +662,8 @@ struct MeetingRow: View {
                 .font(.callout.monospacedDigit().weight(live ? .semibold : .regular))
                 .foregroundStyle(live ? Palette.accent : past ? .secondary : Palette.blue)
                 .lineLimit(1)
-                .frame(width: 140, alignment: .leading)
+                .frame(width: compact ? nil : 140, alignment: .leading)
+                .fixedSize(horizontal: compact, vertical: false)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {

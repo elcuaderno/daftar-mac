@@ -280,4 +280,34 @@ import Testing
         let groups = TaskLists.groups(tasks(TaskLine.written(fields)!), today: today)
         #expect(groups.today.map(\.task.text) == ["Buy **milk**"])
     }
+
+    @Test func theMenuSharesItsRowsAndSaysWhatItLeftOut() {
+        var text = ""
+        for index in 0..<12 { text += "- [ ] late \(index) 📅 2026-11-0\(index % 9 + 1)\n" }
+        for index in 0..<5 { text += "- [ ] now \(index) 📅 2026-11-29\n" }
+        var groups = TaskLists.groups(tasks(text), today: today)
+        #expect(groups.overdue.count == 12 && groups.today.count == 5)
+        var slices = TaskLists.menu(groups)
+        #expect(slices.map(\.kind) == [.overdue, .today])
+        // Ten rows in all; the overdue fill what is left after today's first.
+        #expect(slices.map(\.tasks.count) == [9, 1] && slices.map(\.hidden) == [3, 4])
+        #expect(slices.map(\.total) == [12, 5] && slices.reduce(0) { $0 + $1.tasks.count } == 10)
+        #expect(slices[1].title == "Due today" && slices[0].title == "Overdue")
+        // Under way: three at most, first, and a dated one is not shown twice.
+        text = ""
+        for index in 0..<5 { text += "- [/] doing \(index)\n" }
+        text += "- [/] doing today 📅 2026-11-29\n- [ ] now 📅 2026-11-29\n"
+        groups = TaskLists.groups(tasks(text), today: today)
+        #expect(groups.inProgress.count == 6 && groups.today.count == 2)
+        slices = TaskLists.menu(groups)
+        #expect(slices.map(\.kind) == [.inProgress, .today])
+        #expect(slices[0].tasks.count == 3 && slices[0].hidden == 3)
+        let shown = slices.flatMap(\.tasks).map(\.id)
+        #expect(Set(shown).count == shown.count)
+        #expect(slices[1].total + slices[0].total == 7)
+        // A budget smaller than the lists: the first ones get a row each.
+        #expect(TaskLists.menu(groups, limit: 1).map(\.tasks.count) == [1, 0])
+        // Nothing open, no slice.
+        #expect(TaskLists.menu(TaskLists.Groups()).isEmpty)
+    }
 }
