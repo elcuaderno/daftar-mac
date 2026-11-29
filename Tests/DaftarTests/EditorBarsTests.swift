@@ -100,7 +100,10 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         #expect(bar?.rows.map(\.id).drop { $0 != "task" }.prefix(2) == ["task", "task-new"])
         #expect(list.frame.width == 280 && list.frame.height <= 8 * 32 + 8)
         let slash = try #require(view.letterCaret(at: at("/")))
-        #expect(abs(list.frame.minX - slash.minX) < 0.5 && abs(list.frame.minY - (slash.maxY + 4)) < 0.5)
+        // 4 points under the slash, or over it when the editor has no room below (a small screen, as a runner's).
+        let under = abs(list.frame.minY - (slash.maxY + 4)) < 0.5
+        let over = abs(list.frame.maxY - (slash.minY - 4)) < 0.5
+        #expect(abs(list.frame.minX - slash.minX) < 0.5 && (under || over))
         #expect(list.lines.first == .header("Text") && list.lines.count == 37 + 6)
         // The list never has the keys.
         #expect(window.firstResponder === view && !list.acceptsFirstResponder)
