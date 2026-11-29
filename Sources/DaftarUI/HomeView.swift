@@ -274,7 +274,6 @@ struct HomeView: View {
 private struct HomeNoteRow: View {
     var path: String
     var action: () -> Void
-    @ViewState private var hover = false
 
     var body: some View {
         let folder = (path as NSString).deletingLastPathComponent
@@ -288,10 +287,9 @@ private struct HomeNoteRow: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
-            .background(hover ? Color.primary.opacity(0.08) : .clear, in: .rect(cornerRadius: 8))
+            .hoverHighlight()
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
         .help(path)
         .accessibilityLabel(folder.isEmpty ? Vault.title(of: path) : "\(Vault.title(of: path)), in \(folder)")
     }
@@ -305,8 +303,6 @@ private struct HomeActionRow: View {
     /// The key as VoiceOver says it.
     var spoken: String
     var action: () -> Void
-    @ViewState private var hover = false
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
@@ -319,10 +315,9 @@ private struct HomeActionRow: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
-            .background(hover && enabled ? Color.primary.opacity(0.08) : .clear, in: .rect(cornerRadius: 8))
+            .hoverHighlight()
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
         .accessibilityLabel(title)
         .accessibilityHint(spoken)
     }

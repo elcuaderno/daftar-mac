@@ -236,6 +236,10 @@ struct ProblemsPanel: View {
                     Text(problem.code).font(.caption.monospaced()).faint()
                 }
                 .contentShape(Rectangle())
+                // Outside the text, so the row lights and nothing moves.
+                .padding(.horizontal, 4).padding(.vertical, 2)
+                .hoverHighlight(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .padding(.horizontal, -4).padding(.vertical, -2)
             }
             .buttonStyle(.plain)
             .help("Open \(Vault.title(of: problem.path))\(problem.line > 0 ? " at line \(problem.line)" : "")")

@@ -158,13 +158,14 @@ struct JobBoardView: View {
                     Text("\(count)").font(.caption.monospacedDigit().weight(.semibold))
                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
                 }
+                .padding(.horizontal, 12).padding(.vertical, 8)
                 .contentShape(Rectangle())
+                .hoverHighlight(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Closed, \(Spoken.count(count, "application"))")
             .accessibilityHint("Shows a column for each closed stage")
             .help("Show a column for each closed stage")
-            .padding(.horizontal, 12).padding(.vertical, 8)
             .glassEffect(.regular.tint(Palette.muted.opacity(0.22)), in: .rect(cornerRadius: 12))
             ForEach(columns) { column in
                 let color = Self.color(column.stage)
@@ -319,7 +320,7 @@ struct JobCard: View {
         .overlay(alignment: .leading) {
             UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 11).fill(color).frame(width: 3)
         }
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary.opacity(0.06)))
+        .hoverBorder(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 11))
         .onTapGesture { model.open(application.path, store: store) }
         // A card is reached with Tab: Return opens the company's note.
@@ -366,7 +367,7 @@ struct JobEventTile: View {
         .padding(10)
         .frame(width: 250, alignment: .leading)
         .background(Palette.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Palette.green.opacity(0.25)))
+        .hoverBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), tint: Palette.green, rest: 0.25)
         .contentShape(RoundedRectangle(cornerRadius: 11))
         .onTapGesture { model.open(application.path, store: store) }
         .accessibilityElement(children: .ignore)

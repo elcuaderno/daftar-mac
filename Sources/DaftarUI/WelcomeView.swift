@@ -90,7 +90,6 @@ struct WelcomeView: View {
 struct WelcomeVaultRow: View {
     var vault: VaultStore.ListedVault
     var action: () -> Void
-    @ViewState private var hover = false
 
     var body: some View {
         Button(action: action) {
@@ -108,11 +107,10 @@ struct WelcomeVaultRow: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
-            .background(hover && !vault.missing ? Color.primary.opacity(0.08) : .clear, in: .rect(cornerRadius: 8, style: .continuous))
+            .hoverHighlight(on: !vault.missing)
         }
         .buttonStyle(.plain)
         .disabled(vault.missing)
-        .onHover { hover = $0 }
         .help(vault.missing ? "The folder is not there now; it may be on a disk that is not connected" : "Open this vault")
         .accessibilityLabel(vault.missing ? "\(vault.name), missing" : "\(vault.name), \(vault.folder)")
     }

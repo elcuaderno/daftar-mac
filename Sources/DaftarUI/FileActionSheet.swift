@@ -187,6 +187,7 @@ struct FileActionSheet: View {
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(chosen ? color : .clear, in: .rect(cornerRadius: Metrics.radiusSmall, style: .continuous))
                         .contentShape(Rectangle())
+                        .hoverHighlight(RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous), on: !chosen)
                         .onTapGesture { folder = candidate }
                         .onTapGesture(count: 2) {
                             folder = candidate
