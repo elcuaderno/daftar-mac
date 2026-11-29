@@ -193,6 +193,31 @@ import WebKit
         #expect(found.contains { $0.name == "Folder Work" })
     }
 
+    /// The breadcrumb in plain text says what it said with its icons and its
+    /// glass: the vault, each folder, the note, and how long the note is,
+    /// which a narrow pane does not draw until the pointer is over the bar.
+    @Test func theBreadcrumbNamesEachCrumbAndSaysTheWordCountInANarrowPaneToo() async throws {
+        try FileManager.default.createDirectory(at: root.appending(path: "Work/Deep"), withIntermediateDirectories: true)
+        try ("# Long\n\n" + Array(repeating: "word", count: 440).joined(separator: " ") + "\n")
+            .write(to: root.appending(path: "Work/Deep/Long.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        let model = WindowModel()
+        model.open("Work/Deep/Long.md", store: store)
+        for width in [Breadcrumb.roomy - 220, Breadcrumb.roomy + 180] {
+            let found = try await elements(Breadcrumb(path: "Work/Deep/Long.md", model: model), size: CGSize(width: width, height: 40))
+            expectNamedButtons(found)
+            let names = found.map(\.name)
+            #expect(names.contains("Path of the note"))
+            #expect(names.contains("Vault \(store.name)"))
+            #expect(names.contains("Folder Work") && names.contains("Folder Deep"))
+            #expect(names.contains("Long"))
+            #expect(names.contains("441 words, 2 minutes to read"), "at \(width) points: \(names)")
+            #expect(!names.contains("Close Pane"))
+        }
+        #expect(Breadcrumb.reading(441).drawn == "441 words · 2 min")
+        #expect(Breadcrumb.reading(60).said == "60 words, 1 minutes to read")
+    }
+
     @Test func reviewCardsSaysTheQuestionAndHidesTheAnswer() async throws {
         let deck = root.appending(path: Drill.folder)
         try FileManager.default.createDirectory(at: deck, withIntermediateDirectories: true)

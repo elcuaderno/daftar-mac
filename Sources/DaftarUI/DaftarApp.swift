@@ -323,6 +323,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             store?.places.write()
             store?.todayFolds.write()
+            // The tabs of the window in front, for the next launch.
+            store?.keepTabs(quitting: true)
             guard let store, !store.flushers.isEmpty || store.checks.formatting else { return .terminateNow }
             answered = false
             Task { @MainActor in
@@ -470,6 +472,9 @@ private struct GeneralSettings: View {
             Toggle("Hide the menu bar", isOn: $settings.hideMenuBar)
                 .help("The menu bar comes back when the pointer reaches the top of the screen.")
                 .fromVault("appearance.hide_menu_bar", settings)
+            Toggle("Open the last tabs at launch", isOn: $settings.restoreTabs)
+                .help("The tabs the window had when Daftar was quit, each note where you were reading. Off starts on the home page.")
+                .fromVault("window.restore_tabs", settings)
             Section {
                 HiddenNamesField(settings: settings)
                     .fromVault("files.hidden", settings)
@@ -900,6 +905,9 @@ struct FileCommands: Commands {
             }
                 .keyboardShortcut("t")
                 .disabled(window == nil || store.root == nil)
+            Button("Reopen Closed Tab") { window?.tabs?.reopenClosed(store: store) }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(window?.tabs?.canReopen != true)
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut("n", modifiers: [.command, .option])
             Divider()

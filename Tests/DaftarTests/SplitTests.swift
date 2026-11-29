@@ -112,6 +112,151 @@ import WebKit
         #expect(model.panes.map(\.path) == ["C.md"] && model.focused === second)
     }
 
+    // MARK: One history for notes, pages and the home page
+
+    private func titles(_ stops: [Stop]) -> [String] { stops.map(\.title) }
+
+    @Test func backOverAPageIsTheNoteItWasOpenedFrom() {
+        let model = WindowModel()
+        model.open("A.md", store: store)
+        model.open("B.md", store: store)
+        model.showsToday = true
+        #expect(titles(model.backStops) == ["B", "A", "Home"])
+        // Back from Today is B, the note under it: not A, with B lost to Forward.
+        model.goBack()
+        #expect(!model.showsPage && model.path == "B.md")
+        model.goBack()
+        #expect(!model.showsPage && model.path == "A.md")
+        #expect(titles(model.forwardStops) == ["B", "Today"])
+        // A page is reached with Forward, as a note is.
+        model.goForward()
+        #expect(!model.showsPage && model.path == "B.md")
+        model.goForward()
+        #expect(model.showsToday && model.path == "B.md")
+        #expect(!model.canGoForward)
+        // And the home page with Back, from the first note.
+        model.jump(back: 2)
+        #expect(model.showsHome && !model.canGoBack)
+        #expect(titles(model.forwardStops) == ["A", "B", "Today"])
+    }
+
+    @Test func aPageOverANoteWithNoEarlierNoteHasBack() {
+        // A tab made on a note: the home page was never shown in it.
+        let tabs = WindowTabs()
+        let store = store
+        let tab = tabs.add { $0.open("A.md", store: store) }
+        #expect(!tab.canGoBack)
+        tab.page = .jobs
+        #expect(tab.canGoBack)
+        tab.goBack()
+        #expect(!tab.showsPage && tab.path == "A.md" && !tab.canGoBack)
+        tab.goForward()
+        #expect(tab.showsJobs)
+        // A tab made on a page, then one on the home page.
+        let page = tabs.add { $0.page = .board }
+        #expect(!page.canGoBack && titles(page.forwardStops).isEmpty)
+        let home = tabs.add()
+        home.showsDrill = true
+        home.goBack()
+        #expect(home.showsHome)
+    }
+
+    @Test func aPagePutAwayIsAStepBack() {
+        let model = WindowModel()
+        model.open("A.md", store: store)
+        model.showsToday = true
+        // Close on the page, or its command again: the note under it, once.
+        model.showsToday = false
+        #expect(!model.showsPage && model.path == "A.md")
+        #expect(titles(model.backStops) == ["Home"] && titles(model.forwardStops) == ["Today"])
+        // One page after another, then a note: each is a stop.
+        model.showsBoard = true
+        model.showsJobs = true
+        model.open("B.md", store: store)
+        #expect(titles(model.backStops) == ["Job Search", "Board", "A", "Home"])
+        model.goBack()
+        #expect(model.showsJobs)
+        // The note under a page that Back leaves is not the stop: A is.
+        model.jump(back: 1)
+        #expect(!model.showsPage && model.path == "A.md")
+        // Home from a page is a stop too.
+        model.jump(forward: 0)
+        model.goHome()
+        #expect(model.showsHome && titles(model.backStops).first == "Board")
+    }
+
+    @Test func aNoteComesBackAtItsReadingPlaceAndOneStillUnderAPageIsLeftAlone() {
+        let model = WindowModel()
+        model.open("A.md", store: store)
+        model.cursorLine = 2
+        let under = model.request
+        model.showsToday = true
+        model.goBack()
+        // The page went and the note was there all along: not shown again.
+        #expect(model.request == under)
+        model.open("B.md", store: store)
+        model.goBack()
+        #expect(model.path == "A.md" && model.request?.line == 2 && model.cursorLine == 2)
+    }
+
+    @Test func theHistoryFollowsAMoveAndADelete() {
+        let model = WindowModel()
+        model.open("A.md", store: store)
+        model.open("B.md", store: store)
+        model.showsBoard = true
+        model.open("C.md", store: store)
+        model.follow(["A.md": "Old/A.md"])
+        #expect(model.backStops.first { $0.title == "A" } == .note(ReaderRequest(path: "Old/A.md")))
+        // A deleted note is no stop, and a page beside it stays one.
+        model.forget("B.md")
+        #expect(titles(model.backStops) == ["Board", "A", "Home"])
+        // The note on screen deleted: the home page is in its place.
+        model.forget("C.md")
+        #expect(model.showsHome && titles(model.backStops) == ["Board", "A", "Home"])
+        model.jump(back: 1)
+        #expect(model.path == "Old/A.md")
+        // A folder deleted takes its notes; two visits of the home page around them are one.
+        model.forget("Old")
+        #expect(model.showsHome && !model.canGoBack)
+        #expect(titles(model.forwardStops) == ["Board", "Home"])
+    }
+
+    @Test func eachPaneOfASplitHasItsOwnHistory() {
+        let model = WindowModel()
+        model.open("A.md", store: store)
+        let first = model.focused
+        let second = model.split()
+        model.open("B.md", store: store)
+        model.open("C.md", store: store)
+        #expect(titles(second.history.backList) == ["B", "A"])
+        #expect(titles(first.history.backList) == ["Home"])
+        // A page belongs to the pane that had the focus when it was shown.
+        model.focus(first)
+        model.showsToday = true
+        #expect(titles(model.backStops) == ["A", "Home"])
+        model.goBack()
+        #expect(!model.showsPage && first.path == "A.md" && second.path == "C.md")
+        #expect(titles(second.history.backList) == ["B", "A"] && !second.canGoForward)
+        // A split made from a page puts the page away in the pane it was opened in.
+        model.closeSplit()
+        model.showsToday = true
+        let third = model.split()
+        #expect(!model.showsPage && third.path == "A.md" && !third.canGoBack)
+        #expect(titles(first.history.forwardList) == ["Today"])
+    }
+
+    @Test func theBackButtonSaysWhereItLeads() {
+        #expect(HistoryButton.help(forward: false, to: .page(.today)) == "Back to Today (⌘[); hold for more")
+        #expect(HistoryButton.help(forward: true, to: .note(ReaderRequest(path: "Folder/Note.md"))) == "Forward to Note (⌘]); hold for more")
+        #expect(HistoryButton.help(forward: false, to: nil) == "Nothing to go back to (⌘[)")
+        #expect(Stop.home.symbol == "house" && Stop.note(ReaderRequest(path: "a.png")).symbol == "photo")
+        #expect(Stop.note(ReaderRequest(path: "a.png")).title == "a.png")
+        // The same note at another place is the same stop.
+        #expect(Stop.note(ReaderRequest(path: "A.md", line: 4)) == .note(ReaderRequest(path: "A.md")))
+        #expect(Stop.note(ReaderRequest(path: "A.md")) != .note(ReaderRequest(path: "B.md")))
+        #expect(Stop.page(.today) != .page(.board) && Stop.home != .page(.today))
+    }
+
     @Test func inNeovimModeOnlyOnePaneEdits() {
         let model = WindowModel()
         model.oneEditor = true

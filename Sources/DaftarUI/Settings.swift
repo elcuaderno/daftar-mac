@@ -157,6 +157,8 @@ final class AppSettings {
     var homeImage: String { didSet { write("home.image", .string(homeImage)) } }
     /// What ⌘T opens: the home page, or the note the window shows.
     var newTab: NewTab { didSet { write("home.new_tab", .string(newTab.rawValue)) } }
+    /// A launch opens the tabs the window had at the last quit, not the home page alone.
+    var restoreTabs: Bool { didSet { write("window.restore_tabs", .bool(restoreTabs)) } }
     /// Files for AI agents, by name in any folder, kept out of the lists as Obsidian's excluded files are.
     var hiddenNames: [String] { didSet { write("files.hidden", .strings(hiddenNames)) } }
     /// The hidden and the excluded files show in the lists anyway.
@@ -269,6 +271,7 @@ final class AppSettings {
         meaningRefresh = 10
         homeImage = ""
         newTab = .home
+        restoreTabs = true
         hiddenNames = Self.defaultHiddenNames
         showHidden = false
         okfActor = ""
@@ -387,6 +390,7 @@ final class AppSettings {
         meaningRefresh = max(0, resolved.int("meaning.refresh_minutes") ?? 10)
         homeImage = resolved.string("home.image") ?? ""
         newTab = resolved.string("home.new_tab").flatMap(NewTab.init(rawValue:)) ?? .home
+        restoreTabs = resolved.bool("window.restore_tabs") ?? true
         hiddenNames = resolved.strings("files.hidden") ?? Self.defaultHiddenNames
         showHidden = resolved.bool("files.show_hidden") ?? false
         // The computer's own: a vault does not say who its reader is.

@@ -436,6 +436,12 @@ public struct ConfigFile: Sendable, Equatable {
         # new tab is empty; "note" is the note the window shows.
         new_tab = "home"
 
+        [window]
+        # The tabs a window had when the app was quit, or its last window
+        # closed, are opened again at the next launch, each note where you
+        # were reading, in the first window. false starts on the home page.
+        restore_tabs = true
+
         [files]
         # Files for AI agents and other tools, by name, in any folder. They
         # are not shown in the file tree, quick open, search, the graph or

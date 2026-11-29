@@ -8,8 +8,13 @@ import WebKit
 @MainActor @Observable
 final class WindowModel {
     /// What the detail column shows: a page, Today or the board, or else
-    /// the note in [request].
-    var page: Page?
+    /// the note in [request]. A page shown, or put away, is a stop of the
+    /// focused pane's history, unless Back or Forward brought it.
+    var page: Page? {
+        didSet { if page != oldValue, !travelling { focused.visited(page: page) } }
+    }
+    /// Back or Forward is showing a stop: it is not a new one.
+    @ObservationIgnored private var travelling = false
     var showsToday: Bool {
         get { page == .today }
         set { page = newValue ? .today : (page == .today ? nil : page) }
@@ -60,12 +65,17 @@ final class WindowModel {
     @ObservationIgnored weak var tabs: WindowTabs?
     /// The tab's name while it is dragged, to another place or another window.
     @ObservationIgnored let tabID = UUID()
+    /// The tab has been in front: its views are in the window from then on
+    /// (`TabDetails`). A tab opened again behind the others has none yet.
+    var wasShown = false
     /// What had the keys when the tab was left, for when it is shown again.
     @ObservationIgnored weak var responder: NSResponder?
     var isSplit: Bool { panes.count > 1 }
 
     init() {
         let pane = NotePane()
+        // A new window or tab shows the home page: the first stop.
+        pane.startAtHome()
         panes = [pane]
         focused = pane
     }
@@ -409,15 +419,31 @@ final class WindowModel {
         return store.periodic.nearest(store.index.files, from: path, step: step)
     }
 
-    func goBack() {
-        focused.goBack()
-        page = nil
+    func goBack() { show(focused.goBack()) }
+
+    func goForward() { show(focused.goForward()) }
+
+    /// The stops Back and Forward lead to, the nearest first, for the
+    /// toolbar buttons' menus.
+    var backStops: [Stop] { focused.history.backList }
+    var forwardStops: [Stop] { focused.history.forwardList }
+
+    /// Straight to a stop of [backStops] or [forwardStops].
+    func jump(back place: Int) { show(focused.jump(back: place)) }
+
+    func jump(forward place: Int) { show(focused.jump(forward: place)) }
+
+    /// The stop the focused pane went to: its page, or the pane itself.
+    private func show(_ stop: Stop?) {
+        guard let stop else { return }
+        travelling = true
+        defer { travelling = false }
+        if case .page(let page) = stop { self.page = page } else { page = nil }
     }
 
-    func goForward() {
-        focused.goForward()
-        page = nil
-    }
+    /// The tab was made on a note or a page and shown only then: the home
+    /// page it started with is no stop of its history.
+    func startHere() { focused.startHere() }
 
     /// The home page in the focused pane, in place of a note or a page.
     func goHome() {
@@ -449,10 +475,11 @@ final class WindowModel {
         if let other = other(than: focused) { return other }
         let pane = NotePane()
         pane.places = places
-        if let request = focused.request { pane.show(request) }
+        if let request = focused.request { pane.show(request) } else { pane.startAtHome() }
+        // A page is put away in the pane it was opened in, before the focus goes.
+        page = nil
         panes.append(pane)
         focused = pane
-        page = nil
         return pane
     }
 
@@ -777,4 +804,24 @@ enum Page: String, Hashable {
 
     /// The page a `daftar://open?path=` names: `today`, `board`, `drill`, `jobs`.
     init?(named: String) { self.init(rawValue: named) }
+
+    /// The page's name, as its tab and the menus have it.
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .board: "Board"
+        case .drill: "Review Cards"
+        case .jobs: "Job Search"
+        }
+    }
+
+    /// The page's SF Symbol, as the command palette has it.
+    var symbol: String {
+        switch self {
+        case .today: "sun.max"
+        case .board: "rectangle.split.3x1"
+        case .drill: "rectangle.on.rectangle.angled"
+        case .jobs: "briefcase"
+        }
+    }
 }

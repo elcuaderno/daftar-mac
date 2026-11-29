@@ -74,6 +74,10 @@ public struct Iconic: Sendable {
         }
     }
 
+    /// The icon [path] was given itself, never a rule's: what tells one
+    /// folder from the others where every folder of a rule has its icon.
+    public func own(_ path: String) -> Icon? { items[path] }
+
     /// The icon of a vault path: its own, else the first rule that matches.
     public func icon(for path: String, folder: Bool) -> Icon? {
         if let own = items[path] { return own }

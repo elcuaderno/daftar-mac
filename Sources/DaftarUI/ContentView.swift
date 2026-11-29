@@ -104,8 +104,14 @@ struct ContentView: View {
                 // Neovim mode: one pane edits at a time.
                 tab.oneEditor = store.settings.vimMode
             }
+            // The launch's first window: the tabs it had at the last quit.
+            store.restoreTabs(into: tabs)
         }
-        .onDisappear { tabs.releaseAll() }
+        .onDisappear {
+            // The window closes: its tabs are what the next launch opens.
+            store.keepTabs(of: tabs)
+            tabs.releaseAll()
+        }
         .onOpenURL { url in model.handle(url, store: store) }
         // A note chosen in Spotlight.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -164,20 +170,45 @@ private struct WindowToolbar: ToolbarContent {
     }
 }
 
-/// Back or Forward, in the toolbar.
-private struct HistoryButton: View {
+/// Back or Forward, in the toolbar: a click goes one stop, and a press
+/// that is held lists where the tab has been (notes, pages and the home
+/// page), the nearest first, to go straight to one. With nowhere to go the
+/// button is dimmed, never left out: the toolbar keeps its one shape.
+struct HistoryButton: View {
     var tabs: WindowTabs
     var forward: Bool
 
+    /// The stops the menu lists, of all the history keeps.
+    static let listed = 12
+
     var body: some View {
         let model = tabs.chrome
-        if forward {
-            Button { model.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
-                .disabled(!model.canGoForward)
-        } else {
-            Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
-                .disabled(!model.canGoBack)
+        let stops = Array((forward ? model.forwardStops : model.backStops).prefix(Self.listed))
+        Menu {
+            ForEach(Array(stops.enumerated()), id: \.offset) { place, stop in
+                Button {
+                    if forward { model.jump(forward: place) } else { model.jump(back: place) }
+                } label: {
+                    Label(stop.title, systemImage: stop.symbol)
+                }
+            }
+        } label: {
+            Label(forward ? "Forward" : "Back", systemImage: forward ? "chevron.right" : "chevron.left")
+        } primaryAction: {
+            if forward { model.goForward() } else { model.goBack() }
         }
+        .menuIndicator(.hidden)
+        .disabled(stops.isEmpty)
+        .help(Self.help(forward: forward, to: stops.first))
+        .accessibilityLabel(forward ? "Forward" : "Back")
+        .accessibilityHint("Hold for the places this tab has been")
+    }
+
+    /// The button's tooltip: where a click leads.
+    static func help(forward: Bool, to stop: Stop?) -> String {
+        let key = forward ? "⌘]" : "⌘["
+        guard let stop else { return forward ? "Nothing to go forward to (\(key))" : "Nothing to go back to (\(key))" }
+        return "\(forward ? "Forward" : "Back") to \(stop.title) (\(key)); hold for more"
     }
 }
 
@@ -245,7 +276,7 @@ private struct InspectorButton: View {
 
     var body: some View {
         Button { tabs.chrome.inspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
-            .help("Show or hide the outline and backlinks")
+            .help("Show or hide the outline and backlinks (⌥⌘I)")
     }
 }
 
@@ -262,7 +293,8 @@ private struct WindowFollowing: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationTitle(model.title(store: store))
-            .navigationSubtitle(model.showsPage ? store.name : model.path.map { folder(of: $0) } ?? "")
+            // A note's folders are said once, by the breadcrumb over it: a page has none and names the vault.
+            .navigationSubtitle(model.showsPage ? store.name : "")
             // A sync that stopped on a conflict opens the conflicts in the window in front.
             .onChange(of: store.conflictStops) { _, _ in
                 if store.rebasing, ActiveWindow.shared.model == nil || ActiveWindow.shared.model === model { model.conflicts = true }
@@ -284,11 +316,6 @@ private struct WindowFollowing: ViewModifier {
                 if let problem { store.notice = problem }
             }
     }
-
-    private func folder(of path: String) -> String {
-        let parts = path.split(separator: "/").dropLast()
-        return parts.joined(separator: " › ")
-    }
 }
 
 /// The tabs' notes, one over the other with only the tab in front seen, under
@@ -302,11 +329,16 @@ private struct TabDetails: View {
         ZStack {
             ForEach(tabs.tabs) { tab in
                 let shown = tab === current
-                WindowDetail(model: tab)
-                    .opacity(shown ? 1 : 0)
-                    .allowsHitTesting(shown)
-                    .accessibilityHidden(!shown)
-                    .zIndex(shown ? 1 : 0)
+                // A tab opened again behind the others (a launch, a change of vault) is
+                // made when it is first shown, as a new tab is: eight tabs opened again
+                // load one page, not eight.
+                if shown || tab.wasShown {
+                    WindowDetail(model: tab)
+                        .opacity(shown ? 1 : 0)
+                        .allowsHitTesting(shown)
+                        .accessibilityHidden(!shown)
+                        .zIndex(shown ? 1 : 0)
+                }
             }
         }
     }

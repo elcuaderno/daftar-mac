@@ -50,7 +50,7 @@ extension WindowTabs {
     /// What the window's tabs show now, to open again when the vault is opened again.
     var kept: VaultTabs.Window {
         VaultTabs.Window(
-            tabs: tabs.map { VaultTabs.Tab(path: $0.path, page: $0.page?.rawValue) },
+            tabs: tabs.map(\.kept),
             front: tabs.firstIndex { $0 === current } ?? 0)
     }
 
@@ -64,13 +64,12 @@ extension WindowTabs {
         var made: [WindowModel] = []
         for (place, tab) in (kept?.tabs ?? []).enumerated() {
             // A note that went since: its tab does not come back.
-            if let path = tab.path, store.url(of: path).map({ !FileManager.default.fileExists(atPath: $0.path) }) ?? true { continue }
+            if let path = tab.path, !store.holds(path) { continue }
             let model = WindowModel()
             model.tabs = self
             model.inspector = current.inspector
             adopt(model)
-            if let path = tab.path { model.open(path, store: store) }
-            if let page = tab.page.flatMap(Page.init(rawValue:)) { model.page = page }
+            model.show(tab, store: store)
             if place == kept?.front { front = made.count }
             made.append(model)
         }
@@ -82,5 +81,47 @@ extension WindowTabs {
             made = [home]
         }
         replace(with: made, front: made[min(front, made.count - 1)])
+    }
+}
+
+extension WindowTabs {
+    /// The window shows what a new window shows and has been nowhere: one
+    /// tab on the home page. Only such a window takes the last launch's tabs.
+    var isPristine: Bool {
+        tabs.count == 1 && closed.isEmpty && current.showsHome && !current.isSplit && !current.canGoBack && !current.canGoForward
+    }
+}
+
+extension VaultStore {
+    /// The tabs of [tabs]' window, or of the window in front, are written
+    /// for the next launch: at Quit, and when a window closes, so the last
+    /// window closed is what a launch opens when no window was open at
+    /// Quit. The same file a change of vault writes (`tabs-<hash>.json`).
+    /// After Quit began nothing more is written: the windows AppKit takes
+    /// down then are not the one the person was in.
+    func keepTabs(of tabs: WindowTabs? = nil, quitting: Bool = false) {
+        guard !quit, let root, let tabs = tabs ?? windows().first else { return }
+        if quitting { quit = true }
+        VaultTabs.write(tabs.kept, of: root, in: settings.stateDirectory)
+    }
+
+    /// Once in a launch, the first window shows the tabs the vault's window
+    /// had at the last quit (`window.restore_tabs`), each note at its
+    /// reading place. Asked by the window when it appears and by the store
+    /// when the launch's vault is open, whichever is later. A window that
+    /// already shows something -- a `daftar://` address came first -- keeps
+    /// it, and so does a `PerfScript` run, which starts from one tab.
+    func restoreTabs(into tabs: WindowTabs? = nil, environment: [String: String] = ProcessInfo.processInfo.environment) {
+        guard restores, let root, let tabs = tabs ?? windows().first else { return }
+        restores = false
+        guard settings.restoreTabs, environment["DAFTAR_PERF"] == nil, tabs.isPristine,
+            let kept = VaultTabs.read(root, in: settings.stateDirectory)
+        else { return }
+        tabs.show(kept, store: self)
+    }
+
+    /// [path] is a file in the vault's folder now, whatever the index knows yet.
+    func holds(_ path: String) -> Bool {
+        url(of: path).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 }

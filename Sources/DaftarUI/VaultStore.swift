@@ -269,7 +269,12 @@ final class VaultStore {
     /// Opens the vault at [url]: at a start at once, and from another
     /// vault by the one path of a change (`change(to:)`).
     func open(_ url: URL) {
-        guard root != nil else { return switchTo(url) }
+        guard root != nil else {
+            switchTo(url)
+            // A vault chosen in a window that is open already: the launch's tabs are asked for now, not by a later window.
+            restoreTabs()
+            return
+        }
         Task { await change(to: url) }
     }
 
@@ -279,6 +284,10 @@ final class VaultStore {
     /// keeps and opens again that one's tabs, and the others show the home
     /// page. A test gives its own.
     @ObservationIgnored var windows: () -> [WindowTabs] = { WindowTabs.forChange }
+    /// The launch's first window has not taken the last launch's tabs yet (`restoreTabs`).
+    @ObservationIgnored var restores = true
+    /// Quit began and the tabs were written for the next launch (`keepTabs`).
+    @ObservationIgnored var quit = false
     /// A change of vault is under way; a second one waits its turn by being refused.
     private(set) var changing = false
 
@@ -336,6 +345,8 @@ final class VaultStore {
         while syncing { try? await Task.sleep(for: .milliseconds(50)) }
         guard let old = root else {
             switchTo(url)
+            // The launch's vault: a window that is open already shows the tabs it had at the last quit.
+            restoreTabs()
             return true
         }
         // 3. The tabs of the vault being left are kept: those of the window the person is in.

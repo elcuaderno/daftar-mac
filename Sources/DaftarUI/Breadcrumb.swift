@@ -13,33 +13,49 @@ struct Breadcrumb: View {
     @Environment(VaultStore.self) private var store
     @ViewState private var words: Int?
 
+    /// The pointer is over the bar: the word count shows in a narrow pane too.
+    @ViewState private var hovered = false
+    @ViewState private var width: CGFloat = 0
+
+    /// A pane wider than this has room for the word count all the time.
+    static let roomy: CGFloat = 720
+
+    /// The word count as drawn and as said: the words, and the minutes at 220 words a minute.
+    static func reading(_ words: Int) -> (drawn: String, said: String) {
+        let minutes = max(1, Int((Double(words) / 220).rounded()))
+        return ("\(words.formatted()) words · \(minutes) min", "\(words.formatted()) words, \(minutes) minutes to read")
+    }
+
     var body: some View {
-        let parts = path.split(separator: "/").map(String.init)
-        let folders = (0..<max(parts.count - 1, 0)).map { parts[...$0].joined(separator: "/") }
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
-                    folderCrumb("", name: store.name, symbol: "books.vertical.fill", color: Palette.blue)
-                    ForEach(folders, id: \.self) { folder in
-                        separator
-                        folderCrumb(folder, name: String(folder.split(separator: "/").last ?? ""), symbol: nil, color: Palette.accent)
-                    }
-                    separator
-                    noteCrumb
-                }
-                .padding(.horizontal, 12)
+                BreadcrumbRow(path: path, model: model)
+                    .padding(.horizontal, 12)
             }
             if let words, words >= 50 {
-                Text("\(words.formatted()) words · \(max(1, Int((Double(words) / 220).rounded()))) min")
-                    .font(.caption).faint().lineLimit(1).fixedSize()
-                    .padding(.trailing, 10)
-                    .help("The words of the note, and how long it takes to read at 220 words a minute")
-                    .accessibilityLabel("\(words.formatted()) words, \(max(1, Int((Double(words) / 220).rounded()))) minutes to read")
+                let reading = Self.reading(words)
+                // Drawn in a roomy pane, or while the pointer is over the bar; said always, by
+                // an element that is there either way.
+                Color.clear.frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityLabel(reading.said)
+                if hovered || width > Self.roomy {
+                    Text(reading.drawn)
+                        .font(.caption).faint().lineLimit(1).fixedSize()
+                        .padding(.trailing, 10)
+                        .help("The words of the note, and how long it takes to read at 220 words a minute")
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
             }
             if store.periodic.period(of: path) != nil { periodicControls.padding(.trailing, 10) }
             if let onClose { PaneCloseButton(action: onClose).padding(.trailing, 8) }
         }
         .frame(height: 34)
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .motionAnimation(.easeOut(duration: 0.12), value: hovered)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Path of the note")
         .task(id: "\(path)\u{0}\(store.revision)") {
@@ -53,8 +69,9 @@ struct Breadcrumb: View {
             words = counted
         }
         .overlay(alignment: .bottom) {
-            LinearGradient(colors: [Palette.accent.opacity(0.5), Palette.pink.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(height: 1)
+            // A hairline in the system's own separator colour: the bar is over the text being read.
+            Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+                .accessibilityHidden(true)
         }
     }
 
@@ -95,14 +112,39 @@ struct Breadcrumb: View {
         .buttonStyle(.borderless)
         .foregroundStyle(Palette.aqua)
     }
+}
+
+/// The crumbs themselves, in plain text: the vault, each folder, the note.
+/// A view of its own, so a picture of it can be drawn with no scroll view
+/// around it, which an off-screen picture leaves blank.
+struct BreadcrumbRow: View {
+    var path: String
+    @Bindable var model: WindowModel
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        let parts = path.split(separator: "/").map(String.init)
+        let folders = (0..<max(parts.count - 1, 0)).map { parts[...$0].joined(separator: "/") }
+        HStack(spacing: 2) {
+            folderCrumb("", name: store.name)
+            ForEach(folders, id: \.self) { folder in
+                separator
+                folderCrumb(folder, name: String(folder.split(separator: "/").last ?? ""))
+            }
+            separator
+            noteCrumb
+        }
+    }
 
     private var separator: some View {
-        Image(systemName: "chevron.compact.right").font(.system(size: 11, weight: .bold)).faint()
+        Image(systemName: "chevron.right").font(.system(size: 8, weight: .regular)).faint()
             .accessibilityHidden(true)
     }
 
-    /// A folder: its icon and name, and a menu of what it holds.
-    private func folderCrumb(_ folder: String, name: String, symbol: String?, color: Color) -> some View {
+    /// A folder: its name, in grey, and a menu of what it holds. Only a
+    /// folder with a logo or an icon of its own (not a rule's, which every
+    /// folder beside it has too) shows it; the vault is its name alone.
+    private func folderCrumb(_ folder: String, name: String) -> some View {
         Menu {
             let note = folder.isEmpty ? nil : folder + "/" + name + ".md"
             if let note, store.index.files.contains(note) {
@@ -114,14 +156,11 @@ struct Breadcrumb: View {
             }
         } label: {
             HStack(spacing: 5) {
-                if let symbol {
-                    Image(systemName: symbol).foregroundStyle(color)
-                } else {
-                    IconicImage(
-                        icon: store.iconic.icon(for: folder, folder: true), fallback: "folder.fill", fallbackColor: color,
-                        logo: store.logo(of: folder)
-                    )
-                    .frame(width: 14, height: 14)
+                let logo = folder.isEmpty ? nil : store.logo(of: folder)
+                let own = folder.isEmpty ? nil : store.iconic.own(folder)
+                if logo != nil || own != nil {
+                    IconicImage(icon: own, fallback: "folder", fallbackColor: Color(nsColor: .secondaryLabelColor), logo: logo)
+                        .frame(width: 14, height: 14)
                 }
                 Text(name).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -133,6 +172,7 @@ struct Breadcrumb: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .modifier(CrumbHover())
         .help(folder.isEmpty ? "What is at the top of \(store.name)" : "What is in \(name)")
         .accessibilityLabel(folder.isEmpty ? "Vault \(name)" : "Folder \(name)")
         .accessibilityHint("Shows what is in it")
@@ -159,7 +199,7 @@ struct Breadcrumb: View {
         }
     }
 
-    /// The note itself: its name, bold, and the commands on the file.
+    /// The note itself: its icon and its name, semibold, and the commands on the file.
     private var noteCrumb: some View {
         Menu {
             Button("Set Icon…") { model.iconTarget = IconTarget(path: path, folder: false) }
@@ -185,7 +225,7 @@ struct Breadcrumb: View {
             HStack(spacing: 5) {
                 IconicImage(
                     icon: store.iconic.icon(for: path, folder: false),
-                    fallback: Base.isBase(path) ? "tablecells" : Canvas.isCanvas(path) ? "rectangle.on.rectangle" : Vault.isImage(path) ? "photo" : "doc.text.fill", fallbackColor: Palette.pink)
+                    fallback: Stop.symbol(of: path), fallbackColor: Color(nsColor: .secondaryLabelColor))
                     .frame(width: 14, height: 14)
                 Text(Vault.isNote(path) ? Vault.title(of: path) : String(path.split(separator: "/").last ?? ""))
                     .fontWeight(.semibold).lineLimit(1)
@@ -195,8 +235,8 @@ struct Breadcrumb: View {
                 }
             }
             .font(.callout)
-            .padding(.horizontal, 9).padding(.vertical, 4)
-            .glassEffect(.regular.tint(Palette.accent.opacity(0.25)).interactive(), in: .capsule)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 6).padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .accessibilityLabel(Vault.isNote(path) ? Vault.title(of: path) : String(path.split(separator: "/").last ?? ""))
@@ -206,5 +246,17 @@ struct Breadcrumb: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .modifier(CrumbHover())
+    }
+}
+
+/// A crumb under the pointer has a faint fill, and no other decoration.
+private struct CrumbHover: ViewModifier {
+    @ViewState private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(hovered ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 5))
+            .onHover { hovered = $0 }
     }
 }
