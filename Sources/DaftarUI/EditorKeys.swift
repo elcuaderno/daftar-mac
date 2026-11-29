@@ -48,6 +48,10 @@ extension NoteTextView {
             return replace(replaced, with: text, select: NSRange(location: start + MarkdownTable.cellStart(formatted.last!, column: 0), length: 0))
         }
         guard cursor.length == 0, cursor.location == NSMaxRange(line) else { return super.insertNewline(sender) }
+        // A `>` in code, math, a comment or the front matter is no quote: `>>> ` in a fence is a prompt, not a line to clear.
+        if !EditorCommands.isListItem(ns.substring(with: line)), let controller, controller.blockStates.peek(before: line.location, in: ns) != .normal {
+            return super.insertNewline(sender)
+        }
         // A callout's title with its empty body already under it, as the slash bar writes it: Return goes to the body.
         if Callout.head(of: ns.substring(with: line)) != nil, let body = EditorCommands.emptyCalloutBody(in: ns, afterLineEndingAt: NSMaxRange(line)) {
             return setSelectedRange(NSRange(location: body, length: 0))

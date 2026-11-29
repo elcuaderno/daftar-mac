@@ -257,6 +257,22 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         #expect(container.counts.alphaValue == 1)
     }
 
+    /// A `>` in a code block is the code's own: Return neither goes on with it nor clears a line of it.
+    @Test func returnInCodeIsNoQuote() throws {
+        try open("```python\n>>> print(1)\n>>> \n```\n\n> said\n")
+        window.makeFirstResponder(view)
+        caret(in: "print(1)", plus: 8)
+        key(Self.enter)
+        #expect(view.string == "```python\n>>> print(1)\n\n>>> \n```\n\n> said\n")
+        caret(in: ">>> \n", plus: 4)
+        key(Self.enter)
+        #expect(view.string == "```python\n>>> print(1)\n\n>>> \n\n```\n\n> said\n")
+        // Outside code a quote still goes on.
+        caret(in: "said", plus: 4)
+        key(Self.enter)
+        #expect(view.string == "```python\n>>> print(1)\n\n>>> \n\n```\n\n> said\n> \n")
+    }
+
     @Test func enterTabEscapeSpaceAndBackspace() throws {
         try open("Top\n\n")
         end()
