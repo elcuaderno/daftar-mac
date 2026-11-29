@@ -209,7 +209,8 @@ struct TaskEditSheet: View {
             .focused($focused)
             .accessibilityLabel("Task")
         if new != nil { place }
-        row("Status") {
+        // A scroll view has no baseline: the name would fall to its bottom.
+        row("Status", alignment: .center) {
             // Every status of the vault, which may be more than a row holds.
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
@@ -351,8 +352,10 @@ struct TaskEditSheet: View {
         if askingReason, status.type == .cancelled { reasonFocused = true }
     }
 
-    private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+    /// A row of the form: its name, then [content]. A row whose content has
+    /// no text baseline (a scroll view of pills) puts the name at its middle.
+    private func row<Content: View>(_ title: String, alignment: VerticalAlignment = .firstTextBaseline, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: alignment, spacing: 12) {
             Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
                 .accessibilityHidden(true)
             content()
