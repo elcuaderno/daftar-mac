@@ -181,9 +181,10 @@ import WebKit
         let (web, window) = try await page()
         defer { window.orderOut(nil) }
         _ = try await run(web, "daftar.findCommand('open'); 1")
-        _ = try await run(web, Self.type("zeppelin"))
-        // The note is searched at a pause in the typing, not at the letter.
-        #expect(try await run(web, Self.count).isEmpty)
+        // The note is searched at a pause in the typing, not at the letter:
+        // read in the same turn as the typing, since a loaded machine can take
+        // longer than the pause between two calls.
+        #expect(try await run(web, Self.type("zeppelin").replacingOccurrences(of: "return 1;", with: "return \(Self.count);")).isEmpty)
         #expect(try await wait(web, "\(Self.count) === '1 of 1'"))
         // Every section over the match is open, and the match is on screen.
         #expect(try await run(web, Self.shut) == "Hotel")
@@ -191,10 +192,10 @@ import WebKit
             (() => {
               const block = [...document.querySelectorAll('#note > p')].find((p) => p.textContent.includes('zeppelin'));
               const box = block.getBoundingClientRect();
-              return String(!block.classList.contains('folded-away') && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight);
+              return !block.classList.contains('folded-away') && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
             })()
             """
-        #expect(try await run(web, seen) == "true")
+        #expect(try await wait(web, seen))
         // Another search: what the last one opened is shut again, and a closed callout is opened and counted.
         _ = try await run(web, Self.type("marmalade"))
         #expect(try await wait(web, "document.querySelector('#note details').open"))
