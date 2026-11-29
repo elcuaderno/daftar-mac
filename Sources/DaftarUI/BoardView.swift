@@ -9,6 +9,8 @@ struct BoardView: View {
     @Environment(VaultStore.self) private var store
     /// The column a drag is over.
     @ViewState private var target: String?
+    /// The column a drag is over that takes no drop: it says why.
+    @ViewState private var refused: String?
     /// The card that has the keys, by its task's id.
     @FocusState private var focusedCard: String?
     /// The filtered tasks and the notes that hold tasks, kept until the
@@ -59,17 +61,20 @@ struct BoardView: View {
             BoardHeader(count: open, files: files, grouping: $model.board.grouping, file: Binding { file } set: { model.board.file = $0 },
                 query: $model.board.query, allClosed: $model.board.allClosed, checklists: $model.board.checklists)
             if columns.allSatisfy(\.tasks.isEmpty) {
-                ContentUnavailableView {
-                    Label(board.query.isEmpty ? "No tasks" : "No task matches “\(board.query)”", systemImage: "checklist")
-                } description: {
-                    Text("A task is a line like `- [ ] Call Sara 📅 2026-11-02` in any note.")
-                }
+                empty(file: file, hidesChecklists: !shownKey.folders.isEmpty)
             } else {
-                BoardScroll(.horizontal) {
-                    HStack(alignment: .top, spacing: 14) {
-                        ForEach(columns) { BoardColumnView(column: $0, tasks: tasks, columns: columns, model: model, target: $target, focus: $focusedCard) }
+                // An empty column that takes no drop is not drawn: by day that is often Overdue, Slipped and Later.
+                let columns = TaskBoard.visible(columns)
+                GeometryReader { room in
+                    let width = Self.columnWidth(in: room.size.width, columns: columns.count)
+                    BoardScroll(.horizontal) {
+                        HStack(alignment: .top, spacing: Self.gap) {
+                            ForEach(columns) {
+                                BoardColumnView(column: $0, tasks: tasks, columns: columns, width: width, model: model, target: $target, refused: $refused, focus: $focusedCard)
+                            }
+                        }
+                        .padding(Self.margin)
                     }
-                    .padding(16)
                 }
             }
         }
@@ -77,6 +82,71 @@ struct BoardView: View {
         .onAppear { model.followBoard(of: store) }
         .onChange(of: store.root) { model.followBoard(of: store) }
         .onChange(of: model.board.kept) { model.keepBoard(of: store) }
+    }
+
+    // MARK: Layout
+
+    static let gap: CGFloat = 14
+    static let margin: CGFloat = 16
+    static let columnWidths: ClosedRange<CGFloat> = 260...360
+
+    /// How wide a column is when [columns] of them stand in [width]: they
+    /// share the window, no narrower than a card reads well at and no wider
+    /// than a line of it is easy to follow. More columns than fit scroll.
+    static func columnWidth(in width: CGFloat, columns: Int) -> CGFloat {
+        guard columns > 0 else { return columnWidths.lowerBound }
+        let each = (width - 2 * margin - gap * CGFloat(columns - 1)) / CGFloat(columns)
+        return min(max(each.rounded(.down), columnWidths.lowerBound), columnWidths.upperBound)
+    }
+
+    // MARK: Nothing to show
+
+    /// What the board says when it has no card, and the one thing that would bring cards back.
+    struct EmptyMessage: Equatable {
+        enum Action: Equatable { case allNotes, checklists }
+
+        var title: String
+        var detail: String
+        var action: Action?
+    }
+
+    /// Why the board is empty: the words typed match nothing, the chosen
+    /// note ([file], its title) has nothing open, only checklist items are
+    /// left and they are hidden, or every task is closed; the first-run
+    /// text only for a vault with no task at all ([vaultHasTasks]).
+    static func emptyMessage(query: String, file: String?, checklistsHidden: Bool, vaultHasTasks: Bool) -> EmptyMessage {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        if !query.isEmpty {
+            if checklistsHidden, file == nil {
+                return EmptyMessage(title: "No task matches “\(query)”", detail: "Checklist items do: the boxes with no date in notes outside the task folders.", action: .checklists)
+            }
+            return EmptyMessage(title: "No task matches “\(query)”", detail: file.map { "In \($0). Clear the filter, or look in all notes." } ?? "Clear the filter to see every task.",
+                action: file == nil ? nil : .allNotes)
+        }
+        if let file { return EmptyMessage(title: "No open tasks in \(file)", detail: "The board is showing this note only.", action: .allNotes) }
+        if checklistsHidden {
+            return EmptyMessage(title: "No dated tasks", detail: "The boxes with no date in notes outside the task folders are checklists, and are not shown.", action: .checklists)
+        }
+        if vaultHasTasks { return EmptyMessage(title: "Nothing open", detail: "Every task is done or cancelled.") }
+        return EmptyMessage(title: "No tasks", detail: "A task is a line like `- [ ] Call Sara 📅 2026-11-02` in any note.")
+    }
+
+    @ViewBuilder private func empty(file: String?, hidesChecklists: Bool) -> some View {
+        let board = model.board
+        // Asked only of an empty board: whether the checklist items, shown, would fill it.
+        let checklists = hidesChecklists && !Self.shown(store.index.tasks, excluded: store.excluded, file: nil, query: board.query).isEmpty
+        let message = Self.emptyMessage(query: board.query, file: file.map(Vault.title(of:)), checklistsHidden: checklists, vaultHasTasks: !store.index.tasks.isEmpty)
+        ContentUnavailableView {
+            Label(message.title, systemImage: "checklist")
+        } description: {
+            Text(LocalizedStringKey(message.detail))
+        } actions: {
+            switch message.action {
+            case .allNotes: Button("Show All Notes") { model.board.file = nil }
+            case .checklists: Button("Show Checklists") { model.board.checklists = true }
+            case nil: EmptyView()
+            }
+        }
     }
 
     // MARK: Data

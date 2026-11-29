@@ -10,9 +10,13 @@ struct BoardColumnView: View {
     var tasks: [VaultTask]
     /// The board's columns, of which this is one: where its cards can move to.
     var columns: [TaskBoard.Column]
+    /// How wide the column is: the board shares the window among its columns.
+    var width: CGFloat = 300
     var model: WindowModel
     /// The column a drag is over.
     @Binding var target: String?
+    /// The column a drag is over that takes no drop.
+    @Binding var refused: String?
     /// The card that has the keys.
     var focus: FocusState<String?>.Binding
     @Environment(VaultStore.self) private var store
@@ -21,6 +25,7 @@ struct BoardColumnView: View {
     var body: some View {
         let color = column.color
         let lit = target == column.id
+        let refusing = refused == column.id
         // Worked out once for the column: a card of it can go to every other column that takes a drop.
         let targets = TaskBoard.targets(from: column.id, in: columns)
         VStack(alignment: .leading, spacing: 10) {
@@ -35,8 +40,17 @@ struct BoardColumnView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(column.title), \(Spoken.count(column.tasks.count, "task"))")
             .accessibilityAddTraits(.isHeader)
+            .accessibilityHint(column.refuses ?? "")
             .padding(.horizontal, 12).padding(.vertical, 8)
             .boardGlass(.regular.tint(color.opacity(0.22)), in: .rect(cornerRadius: 12))
+            .help(column.refuses ?? "")
+            // A card dragged over a column that takes no drop is told why it will go back.
+            if refusing, let refuses = column.refuses {
+                Label(refuses, systemImage: "nosign").font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 6)
+                    .transition(.opacity)
+            }
             BoardScroll(.vertical) {
                 LazyVStack(spacing: 8) {
                     // A picture of the board is of its first cards: it has no scroll view to hold the rest.
@@ -45,11 +59,16 @@ struct BoardColumnView: View {
                     }
                 }
                 .padding(.bottom, 8)
+                // An empty column is still a place to drop a card on, and says so.
+                .overlay(alignment: .top) {
+                    if column.tasks.isEmpty, column.drop != nil { BoardDropHint(color: color, lit: lit) }
+                }
             }
             .scrollIndicators(.never)
+            .opacity(refusing ? 0.45 : 1)
         }
         .padding(8)
-        .frame(width: 300)
+        .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(color.opacity(lit ? 0.16 : 0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(color.opacity(lit ? 0.8 : 0), lineWidth: 2))
@@ -68,7 +87,25 @@ struct BoardColumnView: View {
             return moved
         } isTargeted: { over in
             if over, column.drop != nil { target = column.id } else if target == column.id { target = nil }
+            withMotion(.snappy) {
+                if over, column.drop == nil { refused = column.id } else if refused == column.id { refused = nil }
+            }
         }
+    }
+}
+
+/// The place of the first card in an empty column that takes a drop.
+struct BoardDropHint: View {
+    var color: Color
+    /// A drag is over the column.
+    var lit: Bool
+
+    var body: some View {
+        Text("Drop a task here").font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(lit ? color.opacity(0.8) : Color.primary.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .accessibilityHidden(true)
     }
 }
 

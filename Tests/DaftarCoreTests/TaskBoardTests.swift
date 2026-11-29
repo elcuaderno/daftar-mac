@@ -42,6 +42,30 @@ import Testing
         #expect(columns[2].drop == .due("2026-10-25") && columns[6].drop == .due(nil))
     }
 
+    @Test func aColumnThatTakesNoDropSaysWhyAndGoesWhenEmpty() {
+        let tasks = [task("- [ ] Late 📅 2026-10-20", line: 0), task("- [ ] Now ⏳ 2026-10-25", line: 1), task("- [/] Build", line: 2), task("- [x] Shipped ✅ 2026-10-20", line: 3)]
+        let day = TaskBoard.columns(tasks, by: .day, today: today)
+        // A reason for each column with no drop, and for no other.
+        #expect(day.allSatisfy { ($0.drop == nil) == ($0.refuses != nil) })
+        #expect(day.first { $0.id == "overdue" }?.refuses == TaskBoard.Refusal.overdue)
+        #expect(day.first { $0.id == "later" }?.refuses == TaskBoard.Refusal.later)
+        // Slipped and Later are empty and take no drop: gone. Tomorrow and Next 7 Days are empty and stay to drop on.
+        #expect(TaskBoard.visible(day).map(\.id) == ["overdue", "today", "tomorrow", "week", "none"])
+        // By status every column takes a drop: all stay, and none refuses.
+        let status = TaskBoard.columns(tasks, by: .status, today: today)
+        #expect(TaskBoard.visible(status) == status && status.allSatisfy { $0.refuses == nil })
+        for grouping in TaskBoard.Grouping.allCases {
+            let columns = TaskBoard.columns(tasks, by: grouping, today: today)
+            // Hiding a column never hides a task.
+            #expect(TaskBoard.visible(columns).flatMap(\.tasks) == columns.flatMap(\.tasks))
+            if grouping == .file || grouping == .project { #expect(columns.allSatisfy { $0.refuses == TaskBoard.Refusal.grouping }) }
+        }
+        #expect(TaskBoard.visible(TaskBoard.columns([], by: .day, today: today)).map(\.id) == ["today", "tomorrow", "week", "none"])
+        // The reason is part of what a column is: a kept value must not hide a change of it.
+        #expect(TaskBoard.Column(id: "a", title: "A", tasks: [], drop: nil, refuses: "x") != TaskBoard.Column(id: "a", title: "A", tasks: [], drop: nil))
+        #expect(TaskBoard.Column(id: "a", title: "A", tasks: [], drop: .due(nil), refuses: "x").refuses == nil)
+    }
+
     @Test func projectColumnsAreANotesProjectsInItsOrder() {
         let work = NoteParser.parse("## Trip\n- [ ] book\n### Later\n- [ ] pack\n## Kit\n- [ ] buy\n- [x] done\n").tasks.map { VaultTask(path: "Tasks/Work.md", task: $0) }
         let home = NoteParser.parse("- [ ] call\n").tasks.map { VaultTask(path: "Tasks/Home.md", task: $0) }

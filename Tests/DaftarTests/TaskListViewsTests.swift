@@ -227,6 +227,46 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(cards > 12)
     }
 
+    /// The columns share the window: wider in a wide one, never under a card's width, and scrolling when there are more than fit.
+    @Test func theColumnsShareTheWindow() async throws {
+        #expect(BoardView.columnWidth(in: 1800, columns: 5) == 342)
+        #expect(BoardView.columnWidth(in: 1800, columns: 4) == 360)
+        #expect(BoardView.columnWidth(in: 1000, columns: 5) == 260)
+        #expect(BoardView.columnWidth(in: 0, columns: 0) == 260 && BoardView.columnWidth(in: -40, columns: 3) == 260)
+        let titles = ["To Do", "In Progress", "In Review", "Done", "Cancelled"]
+        for (size, each, inside) in [(CGSize(width: 1800, height: 900), CGFloat(342), 5), (CGSize(width: 1000, height: 900), CGFloat(260), 3)] {
+            let found = try await frames(BoardView(model: board()).environment(\.boardPlain, true), size: size)
+            let headers = titles.compactMap { title in found.first { $0.name.hasPrefix("\(title), ") } }
+            #expect(headers.count == 5)
+            // A header stands inside its column's padding (8).
+            #expect(headers.allSatisfy { abs($0.frame.width + 16 - each) < 1 }, "\(headers.map(\.frame.width)) at \(size.width)")
+            #expect(headers.filter { $0.frame.maxX + 8 <= size.width }.count == inside, "\(headers.map(\.frame.maxX)) at \(size.width)")
+            for (left, right) in zip(headers, headers.dropFirst()) { #expect(right.frame.minX - left.frame.maxX >= 16 + BoardView.gap - 1) }
+        }
+        // By day the empty columns that take no drop are not drawn; the empty ones that do say they take one.
+        let day = try await frames(BoardView(model: board(.day)).environment(\.boardPlain, true), size: CGSize(width: 1800, height: 900))
+        #expect(!day.contains { $0.name.hasPrefix("Later, ") } && day.contains { $0.name.hasPrefix("Overdue, 1 task") } && day.contains { $0.name.hasPrefix("Tomorrow, ") })
+    }
+
+    @Test func anEmptyBoardSaysWhy() async throws {
+        typealias Message = BoardView.EmptyMessage
+        #expect(BoardView.emptyMessage(query: "zebra", file: nil, checklistsHidden: true, vaultHasTasks: true).action == .checklists)
+        #expect(BoardView.emptyMessage(query: " zebra ", file: nil, checklistsHidden: false, vaultHasTasks: true) == Message(title: "No task matches “zebra”", detail: "Clear the filter to see every task."))
+        #expect(BoardView.emptyMessage(query: "zebra", file: "Home", checklistsHidden: false, vaultHasTasks: true).action == .allNotes)
+        #expect(BoardView.emptyMessage(query: "", file: "Home", checklistsHidden: true, vaultHasTasks: true) == Message(title: "No open tasks in Home", detail: "The board is showing this note only.", action: .allNotes))
+        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: true, vaultHasTasks: true).action == .checklists)
+        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: false, vaultHasTasks: true).title == "Nothing open")
+        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: false, vaultHasTasks: false).title == "No tasks")
+        // On the board: words that match nothing, and a note with only checklist items behind the folders' rule.
+        let model = board()
+        model.board.query = "zebra"
+        var found = try await frames(BoardView(model: model).environment(\.boardPlain, true), size: CGSize(width: 1000, height: 700))
+        #expect(found.contains { $0.name == "No task matches “zebra”" }, "\(found.map(\.name))")
+        model.board.query = "chapter"
+        found = try await frames(BoardView(model: model).environment(\.boardPlain, true), size: CGSize(width: 1000, height: 700))
+        #expect(found.contains { $0.name == "No task matches “chapter”" } && found.contains { $0.name == "Show Checklists" }, "\(found.map(\.name))")
+    }
+
     /// One element of a view's accessibility tree, and where it is in the
     /// view: from the left and from the top.
     struct Placed {
@@ -264,7 +304,9 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
             }
             func text(_ any: Any?) -> String { any as? String ?? (any as? NSAttributedString)?.string ?? "" }
             let label = text(get("accessibilityLabel", .description))
-            let name = label.isEmpty ? text(get("accessibilityTitle", .title)) : label
+            var name = label.isEmpty ? text(get("accessibilityTitle", .title)) : label
+            // A text is named by what it says.
+            if name.isEmpty, text(get("accessibilityRole", .role)) == NSAccessibility.Role.staticText.rawValue { name = text(get("accessibilityValue", .value)) }
             // A frame is a struct, which `perform` cannot give back: key-value coding boxes it.
             let frame = element.responds(to: NSSelectorFromString("accessibilityFrame")) ? (element.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue : nil
             if !name.isEmpty, let frame, frame.width > 0 {
