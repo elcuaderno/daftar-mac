@@ -96,6 +96,52 @@ import Testing
         #expect(seen.count > 2)
     }
 
+    /// A disk connected while the page is up: the page looks at the folders again and stops saying the vault is gone.
+    @Test func aVaultThatComesBackIsNoLongerSaidToBeGone() async throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let gone = base.appending(path: "Unplugged")
+        try write(vault: gone.path, vaults: [gone.path])
+        let store = VaultStore(settings: AppSettings(url: config))
+        // Turns on the accessibility tree, as the other tests do.
+        _ = try await AccessibilityTests().elements(Color.clear, size: CGSize(width: 10, height: 10))
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 800, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: WelcomeView().environment(store))
+        window.contentView = hosting
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        func names() async throws -> [String] {
+            hosting.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            _ = hosting.accessibilityChildren()
+            try await Task.sleep(for: .milliseconds(600))
+            var out: [String] = []
+            func walk(_ node: Any, depth: Int) {
+                guard depth < 40, let element = node as? NSObject else { return }
+                func get(_ getter: String) -> Any? {
+                    let selector = NSSelectorFromString(getter)
+                    return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
+                }
+                func text(_ any: Any?) -> String { any as? String ?? (any as? NSAttributedString)?.string ?? "" }
+                out.append(text(get("accessibilityLabel")))
+                out.append(text(get("accessibilityValue")))
+                for child in get("accessibilityChildren") as? [Any] ?? [] { walk(child, depth: depth + 1) }
+            }
+            walk(window, depth: 0)
+            return out.filter { !$0.isEmpty }
+        }
+        var words = try await names()
+        #expect(words.contains("Unplugged, missing"), "\(words)")
+        #expect(words.contains { $0.contains("is not at") })
+        // The disk is connected, and the app hears of it (a mount, or the app back in front).
+        try FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        words = try await names()
+        #expect(!words.contains("Unplugged, missing"), "\(words)")
+        #expect(words.contains { $0.hasPrefix("Unplugged, ") })
+        #expect(!words.contains { $0.contains("is not at") })
+    }
+
     @Test func theFirstRunHasNoListAndSaysWhatAVaultIs() async throws {
         defer { try? FileManager.default.removeItem(at: base) }
         let store = VaultStore(settings: AppSettings(url: config))

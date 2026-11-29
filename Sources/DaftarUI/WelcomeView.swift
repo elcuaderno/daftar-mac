@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import DaftarCore
 import SwiftUI
 
@@ -9,6 +10,9 @@ struct WelcomeView: View {
     @Environment(VaultStore.self) private var store
     /// A folder is held over the page.
     @ViewState private var targeted = false
+    /// Counts the times the folders were looked at again: a disk connected,
+    /// or the app back in front, can bring a missing vault back.
+    @ViewState private var looked = 0
 
     /// The vault the settings name whose folder is not there now: its name
     /// and its folder as a person writes it. Nil with no vault named, or
@@ -29,7 +33,16 @@ struct WelcomeView: View {
         dropped.first { $0.isFileURL && folderExists($0.path) }
     }
 
+    /// When a missing folder may have come back.
+    static let folderNews: AnyPublisher<Notification, Never> = {
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)
+            .merge(with: NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
+            .eraseToAnyPublisher()
+    }()
+
     var body: some View {
+        // Read so the folders are looked at again on the news of `folderNews`.
+        let _ = looked
         let vaults = store.listedVaults
         VStack(spacing: 16) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112).accessibilityHidden(true)
@@ -82,6 +95,7 @@ struct WelcomeView: View {
         } isTargeted: {
             targeted = $0
         }
+        .onReceive(Self.folderNews) { _ in looked += 1 }
     }
 }
 
