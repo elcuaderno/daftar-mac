@@ -84,4 +84,12 @@ import Testing
         #expect(TreeExpansion(data: Data("not json".utf8)) == TreeExpansion())
         #expect(TreeExpansion(data: Data(#"{"open": ["A"]}"#.utf8)) == TreeExpansion(open: ["A"], tags: false, updated: true))
     }
+
+    @Test func aFolderNoteIsItsFoldersRow() {
+        #expect(TreeExpansion.row(of: "Work/Clients/Clients.md") == "Work/Clients")
+        #expect(TreeExpansion.row(of: "Work/Work.md") == "Work")
+        #expect(TreeExpansion.row(of: "Work/Clients/Acme.md") == "Work/Clients/Acme.md")
+        #expect(TreeExpansion.row(of: "Work.md") == "Work.md")
+        #expect(TreeExpansion.row(of: "Work/Clients.md") == "Work/Clients.md")
+    }
 }

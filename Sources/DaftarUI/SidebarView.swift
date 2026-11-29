@@ -385,7 +385,8 @@ private struct TreeReveal: View {
         picked.path = nil
         guard !clicked else { return }
         // The rows of a folder just opened are in the list a turn later.
-        let row = TreeRowID(path: path)
+        // A folder note is its folder's row.
+        let row = TreeRowID(path: TreeExpansion.row(of: path))
         if opened {
             DispatchQueue.main.async { withMotion { proxy.scrollTo(row) } }
         } else {

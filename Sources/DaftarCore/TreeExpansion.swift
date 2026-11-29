@@ -33,6 +33,15 @@ public struct TreeExpansion: Equatable, Sendable {
         return out
     }
 
+    /// The path of the tree's row that shows [path]: a folder note
+    /// (`A/B/B.md`) is not a row of its own but its folder's (`A/B`), as
+    /// `VaultIndex` builds the tree.
+    public static func row(of path: String) -> String {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+        guard parts.count > 1, parts[parts.count - 1] == parts[parts.count - 2] + ".md" else { return path }
+        return parts.dropLast().joined(separator: "/")
+    }
+
     /// With every folder [path] is in open, so its row is in the tree.
     /// The same value when they are open already.
     public func revealing(_ path: String) -> TreeExpansion {
