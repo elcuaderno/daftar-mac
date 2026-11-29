@@ -237,18 +237,9 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     @Test func aKeyTypedInQuickAddIsTypedAndActsOnNoRow() async throws {
         let model = WindowModel()
         model.showsToday = true
-        _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 900, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: TodayView(model: model).environment(store))
-        window.makeKeyAndOrderFront(nil)
+        let window = try await Self.keyWindow(TodayView(model: model).environment(store))
         defer { window.orderOut(nil) }
-        func type(_ characters: String, _ code: UInt16) async throws {
-            window.sendEvent(try #require(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
-            try await Task.sleep(for: .milliseconds(80))
-        }
+        func type(_ characters: String, _ code: UInt16) async throws { try await Self.type(characters, code, in: window) }
         let places = TodayKeys(model: model, store: store).cursor.places
         // The page has the keys once it is shown: j selects the first row.
         for _ in 0..<60 where model.todaySelected == nil {
@@ -258,13 +249,17 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(model.todaySelected == places[0].id)
         let before = try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8)
         // N's way into the field, then a sentence with the page's letters in it.
-        model.todayAdd += 1
         func editor() -> NSTextView? { window.firstResponder as? NSTextView }
-        for _ in 0..<60 where editor() == nil { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<60 where editor() == nil {
+            if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+            model.todayAdd += 1
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try #require(editor() != nil)
         for (character, code) in [("k", UInt16(40)), (" ", 49), ("t", 17), ("p", 35), ("e", 14), ("j", 38)] {
             try await type(character, code)
         }
-        #expect(editor()?.string == "k tpej")
+        #expect(editor()?.string == "k tpej", "\(String(describing: window.firstResponder)) \(editor()?.string ?? "-") \(model.todayTyping) \(window.isKeyWindow)")
         #expect(model.todaySelected == places[0].id && model.taskEdit == nil)
         #expect(try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8) == before)
     }
@@ -275,31 +270,27 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         let empty = try Self.emptyVault()
         let model = WindowModel()
         model.showsToday = true
-        _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 900, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: TodayView(model: model).environment(empty))
-        window.makeKeyAndOrderFront(nil)
+        let window = try await Self.keyWindow(TodayView(model: model).environment(empty))
         defer { window.orderOut(nil) }
-        func type(_ characters: String, _ code: UInt16) async throws {
-            window.sendEvent(try #require(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
-            try await Task.sleep(for: .milliseconds(80))
-        }
+        func type(_ characters: String, _ code: UInt16) async throws { try await Self.type(characters, code, in: window) }
         func editor() -> NSTextView? { window.firstResponder as? NSTextView }
         for _ in 0..<60 where editor() == nil {
+            if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
             model.todayAdd += 1
             try await Task.sleep(for: .milliseconds(100))
         }
         let field = try #require(editor())
         try await type("a", 0)
         try await type("\r", 36)
-        for _ in 0..<40 where empty.taskGroups().today.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        // The window stays the key window while the field takes the keys back after the write:
+        // with every suite running at once, another window may take it.
+        for step in 0..<80 where step < 10 || empty.taskGroups().today.isEmpty || !model.todayTyping {
+            if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+            try await Task.sleep(for: .milliseconds(50))
+        }
         #expect(empty.taskGroups().today.map(\.task.text) == ["a"])
-        try await Task.sleep(for: .milliseconds(500))
         // The same field, empty, with the keys.
-        #expect(editor() === field && field.string.isEmpty && model.todayTyping)
+        #expect(editor() === field && field.string.isEmpty && model.todayTyping, "\(String(describing: window.firstResponder)) \(field.string) \(model.todayTyping) \(window.isKeyWindow)")
     }
 
     @Test func quickAddWritesATaskForTodayAtTheEndOfTodaysScratchpadSection() async throws {
@@ -392,6 +383,30 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         // The menu bar's popover: plain SwiftUI, no glass and no scroll view.
         try await draw(MenuBarView().frame(maxHeight: .infinity, alignment: .top), size: CGSize(width: 360, height: 640), to: "\(tasksPicture)-menu.png")
         try await draw(MenuBarView().frame(maxHeight: .infinity, alignment: .top), size: CGSize(width: 360, height: 240), to: "\(tasksPicture)-menu-empty.png", store: empty)
+    }
+
+    /// [view] in a window off screen that is the key window: SwiftUI moves the focus only in the
+    /// key window, and with every suite running at once another window may have taken it.
+    private static func keyWindow<V: View>(_ view: V) async throws -> NSWindow {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 900, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        for _ in 0..<40 where !window.isKeyWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return window
+    }
+
+    /// A key typed in [window], which is made the key window again first.
+    private static func type(_ characters: String, _ code: UInt16, in window: NSWindow) async throws {
+        if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+        window.sendEvent(try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
+        try await Task.sleep(for: .milliseconds(80))
     }
 
     /// The page as the window lays it out, with no scroll view.
