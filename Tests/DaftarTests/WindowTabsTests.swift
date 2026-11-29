@@ -488,6 +488,29 @@ private let tabsPicture = ProcessInfo.processInfo.environment["DAFTAR_TABS_PICTU
         #expect(late.tabs.map(\.path) == ["Scratchpad.md", "Work/Plan.md"] && !early.restores)
     }
 
+    /// A launch with no vault, and a vault chosen in the window that is open:
+    /// that window takes the tabs then, and a window opened later shows the home page.
+    @Test func aVaultChosenInAnOpenWindowTakesTheTabsThenAndNoLaterWindowDoes() throws {
+        let (root, _) = try vault()
+        let (store, tabs) = launch(root)
+        tabs.current.open("Scratchpad.md", store: store)
+        tabs.add { $0.open("Work/Plan.md", store: store) }
+        store.keepTabs(quitting: true)
+
+        let chosen = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        let window = WindowTabs()
+        chosen.windows = { [window] }
+        // The window appeared with no vault: nothing to open yet.
+        chosen.restoreTabs(into: window, environment: [:])
+        #expect(window.isPristine && chosen.restores)
+        chosen.open(root)
+        #expect(chosen.root != nil && !chosen.restores)
+        #expect(window.tabs.map(\.path) == ["Scratchpad.md", "Work/Plan.md"])
+        let later = WindowTabs()
+        chosen.restoreTabs(into: later, environment: [:])
+        #expect(later.isPristine)
+    }
+
     /// The bar of tabs, drawn: two notes of one name say their folders, a
     /// page and the home page have their icons.
     @Test func picture() async throws {

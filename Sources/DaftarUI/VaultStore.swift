@@ -232,7 +232,12 @@ final class VaultStore {
     /// Opens the vault at [url]: at a start at once, and from another
     /// vault by the one path of a change (`change(to:)`).
     func open(_ url: URL) {
-        guard root != nil else { return switchTo(url) }
+        guard root != nil else {
+            switchTo(url)
+            // A vault chosen in a window that is open already: the launch's tabs are asked for now, not by a later window.
+            restoreTabs()
+            return
+        }
         Task { await change(to: url) }
     }
 
