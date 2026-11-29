@@ -177,6 +177,30 @@ private struct KeysProbe: NSViewRepresentable {
         model.closeLauncher()
     }
 
+    /// ⌘Return opens a new tab: the view that had the keys before the panel is the tab
+    /// left, whose views stay in the window unseen, and it is not given them back.
+    @Test func aNewTabIsNotLeftWithTheKeysOfTheTabBehind() async throws {
+        let tabs = WindowTabs()
+        let model = tabs.current
+        let window = window(tabs)
+        defer { window.orderOut(nil) }
+        try await wait { find(KeysProbe.Probe.self, in: window.contentView) != nil }
+        let probe = try #require(find(KeysProbe.Probe.self, in: window.contentView))
+        #expect(window.makeFirstResponder(probe))
+        model.openSwitcher()
+        try await wait { find(LauncherField.Field.self, in: window.contentView)?.currentEditor() != nil }
+        let panel = try #require(find(LauncherField.Field.self, in: window.contentView)?.delegate as? LauncherField.Coordinator)
+        model.switcherQuery = "plan#steps"
+        try await wait { find(LauncherField.Field.self, in: window.contentView)?.stringValue == "plan#steps" }
+        #expect(panel.take(NSSelectorFromString("noop:"), command: true, isReturn: true))
+        #expect(tabs.tabs.count == 2 && tabs.current !== model)
+        // The layer shows the new tab, with no panel: the field leaves the window.
+        try await wait { tabs.chrome !== model && find(LauncherField.Field.self, in: window.contentView) == nil }
+        #expect(find(LauncherField.Field.self, in: window.contentView) == nil)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(window.firstResponder !== probe)
+    }
+
     @Test func anAngleInQuickOpenRunsACommandAndTheWindowKeepsTheOnesUsed() async throws {
         let tabs = WindowTabs()
         let model = tabs.current

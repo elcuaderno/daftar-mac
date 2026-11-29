@@ -117,7 +117,8 @@ struct LauncherView: View {
                     onMove: { selected = Launcher.moved(selected, by: $0, count: count) },
                     onSubmit: { submit($0, commands: commands) },
                     onCancel: { model.closeLauncher() },
-                    onFocus: { model.switcherFieldFocused = true })
+                    onFocus: { model.switcherFieldFocused = true },
+                    inFront: { [weak model] in model.map { model in model.tabs.map { $0.current === model } ?? true } ?? false })
                     .frame(height: 26)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -423,12 +424,16 @@ struct LauncherField: NSViewRepresentable {
     var onSubmit: (Launcher.Destination) -> Void
     var onCancel: () -> Void
     var onFocus: () -> Void
+    /// The panel's tab is still the one in front: ⌘Return's new tab, or a tab
+    /// chosen while the panel was open, is not given the keys of the tab left.
+    var inFront: () -> Bool = { true }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     final class Field: NSTextField {
         var hint = ""
         var onFocus: () -> Void = {}
+        var inFront: () -> Bool = { true }
         /// What had the keys before the panel, to have them again after it.
         private weak var before: NSResponder?
         private weak var host: NSWindow?
@@ -466,6 +471,8 @@ struct LauncherField: NSViewRepresentable {
         /// there and nothing took them meanwhile (a note that opened takes them itself).
         private func giveBack(in window: NSWindow) {
             guard window.firstResponder == nil || window.firstResponder === window else { return }
+            // The views of a tab left stay in the window, unseen: they must not have the keys.
+            guard inFront() else { return }
             guard let view = before as? NSView, view.window === window, !view.isHiddenOrHasHiddenAncestor else { return }
             window.makeFirstResponder(view)
         }
@@ -507,6 +514,7 @@ struct LauncherField: NSViewRepresentable {
     private func apply(to field: Field) {
         field.hint = hint
         field.onFocus = onFocus
+        field.inFront = inFront
         if field.placeholderString != prompt { field.placeholderString = prompt }
         if field.accessibilityLabel() != label { field.setAccessibilityLabel(label) }
     }
