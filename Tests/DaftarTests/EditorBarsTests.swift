@@ -95,12 +95,13 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         end()
         type("/")
         let list = try #require(list)
-        // Every item, Heading 1 chosen, under the `/`, 280 wide, at most 8 rows high.
-        #expect(bar?.rows.count == 36 && bar?.choice?.id == "h1")
+        // Every item (with "New task, dated" after "Task"), Heading 1 chosen, under the `/`, 280 wide, at most 8 rows high.
+        #expect(bar?.rows.count == 37 && bar?.choice?.id == "h1")
+        #expect(bar?.rows.map(\.id).drop { $0 != "task" }.prefix(2) == ["task", "task-new"])
         #expect(list.frame.width == 280 && list.frame.height <= 8 * 32 + 8)
         let slash = try #require(view.letterCaret(at: at("/")))
         #expect(abs(list.frame.minX - slash.minX) < 0.5 && abs(list.frame.minY - (slash.maxY + 4)) < 0.5)
-        #expect(list.lines.first == .header("Text") && list.lines.count == 36 + 6)
+        #expect(list.lines.first == .header("Text") && list.lines.count == 37 + 6)
         // The list never has the keys.
         #expect(window.firstResponder === view && !list.acceptsFirstResponder)
         // Letters go into the text and filter; with a query there are no headers.
@@ -122,6 +123,34 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         // One step to undo gives the typed text back.
         view.undoManager?.undo()
         #expect(!view.string.contains("| Column"))
+    }
+
+    /// On a task line the bar offers the task's own fields first, and one sets the field at the line's end.
+    @Test func aTaskLinesSlashSetsItsDueDayAndPriority() throws {
+        try open("Top\n\n- [ ] Call the bank ^b1\n")
+        window.makeFirstResponder(view)
+        caret(in: " ^b1")
+        type(" /")
+        #expect(bar?.rows.first?.group == "Task" && bar?.header(over: 0) == "Task")
+        type("duetom")
+        #expect(bar?.choice?.id == "task-field-due-tomorrow")
+        key(Self.enter)
+        let tomorrow = Day.today().adding(days: 1)
+        #expect(view.string == "Top\n\n- [ ] Call the bank 📅 \(tomorrow) ^b1\n")
+        #expect(view.selectedRange() == NSRange(location: at(" ^b1"), length: 0) && bar == nil)
+        // A second due day takes the place of the first, and a priority goes where the Tasks plugin writes it.
+        type(" /duetod")
+        key(Self.enter)
+        type(" /priohi")
+        key(Self.enter)
+        #expect(view.string == "Top\n\n- [ ] Call the bank ⏫ 📅 \(Day.today()) ^b1\n")
+        // One step to undo takes the priority back out.
+        view.undoManager?.undo()
+        #expect(!view.string.contains("⏫"))
+        // On any other line the task's fields are not offered.
+        end()
+        type("Plain /")
+        #expect(bar?.rows.contains { $0.group == "Task" } == false)
     }
 
     @Test func enterTabEscapeSpaceAndBackspace() throws {

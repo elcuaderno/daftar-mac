@@ -391,9 +391,10 @@ public struct SlashBar: Sendable, Equatable {
         return rows[index].group
     }
 
-    /// The edit that puts [snippet] in place of the `/` and the query, as one step.
+    /// The edit that puts [snippet] in place of the `/` and the query, as
+    /// one step; a task's field is set on its task line (`TaskSnippets.edit`).
     public func edit(_ snippet: Snippet, in text: NSString) -> (range: NSRange, text: String, cursor: Int, selected: Int) {
-        EditorCommands.apply(snippet, slashAt: slash, query: end - slash - 1, in: text)
+        TaskSnippets.edit(snippet, slashAt: slash, query: end - slash - 1, in: text) ?? EditorCommands.apply(snippet, slashAt: slash, query: end - slash - 1, in: text)
     }
 }
 
