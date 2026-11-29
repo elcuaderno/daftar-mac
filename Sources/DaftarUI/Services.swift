@@ -72,7 +72,8 @@ final class DaftarServices: NSObject {
         let end = ContinuousClock.now + limit
         while ContinuousClock.now < end {
             if let store = store(), store.root != nil, !store.loading { return store }
-            if let store = store(), store.root == nil, store.settings.vaultPath == nil { return nil }
+            // No vault named, or one whose folder is not there: the store opened none at its start and will not.
+            if let store = store(), store.root == nil, !(store.settings.vaultPath.map(WelcomeView.folderExists) ?? false) { return nil }
             try? await Task.sleep(for: .milliseconds(100))
         }
         return nil
