@@ -276,3 +276,32 @@ export function linkAddress(url, limit = 300) {
 export function footnoteLabel(reference) {
   return `Footnote ${reference.replace(/[[\]]/g, "").trim()}`;
 }
+
+/** The letters of a link's hint: the home row first, so the first links of a page are under the fingers, then the rows above and below it. */
+export const HINT_LETTERS = "asdfghjklqwertyuiopzxcvbnm";
+
+/**
+ * The hints of [count] links, in the page's order: every hint as long as
+ * the others, and as short as the letters allow, so no hint starts another
+ * and the last letter typed always decides.
+ */
+export function hintLabels(count, letters = HINT_LETTERS) {
+  if (count <= 0) return [];
+  let length = 1;
+  while (letters.length ** length < count) length++;
+  return Array.from({ length: count }, (_, index) => {
+    let label = "";
+    for (let place = length - 1, rest = index; place >= 0; place--, rest = Math.floor(rest / letters.length)) label = letters[rest % letters.length] + label;
+    return label;
+  });
+}
+
+/**
+ * A link's hint as it is drawn over the link: the letters typed so far
+ * dimmed, the ones still to type after them. It is for the eyes and the
+ * keys: a screen reader has the links themselves.
+ */
+export function linkHint(label, typed = "") {
+  const done = label.startsWith(typed) ? typed.length : 0;
+  return `<span class="link-hint" aria-hidden="true">${done ? `<span class="is-typed">${escape(label.slice(0, done))}</span>` : ""}${escape(label.slice(done))}</span>`;
+}

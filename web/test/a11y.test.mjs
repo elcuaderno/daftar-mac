@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { render, taskLabel, baseName } from "../src/render.js";
-import { codeHead, codeLabel, codeWraps, codePanel, findBar, foldState, taskChip, relativeDay, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo } from "../src/controls.js";
+import { codeHead, codeLabel, codeWraps, codePanel, hintLabels, linkHint, HINT_LETTERS, findBar, foldState, taskChip, relativeDay, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo } from "../src/controls.js";
 import { renderView } from "../src/bases.js";
 
 const links = { Inbox: "Notes/Inbox.md", "logo.png": "uploads/logo.png" };
@@ -126,4 +126,31 @@ test("a task's own line is a span of its own, so a strike does not reach the tas
   const html = render("- [x] parent 📅 2026-11-01\n    - [ ] child\n");
   assert.match(html, /<span class="task-line">parent 📅 2026-11-01<\/span>\s*<ul/);
   assert.match(html, /<span class="task-line">child<\/span>/);
+});
+
+test("link hints: every link has its own letters, as few as there can be, and none starts another", () => {
+  assert.deepEqual(hintLabels(0), []);
+  assert.deepEqual(hintLabels(3), ["a", "s", "d"]);
+  // As many links as letters still have one letter each; one more and every hint has two.
+  assert.deepEqual(hintLabels(HINT_LETTERS.length), [...HINT_LETTERS]);
+  const ten = hintLabels(HINT_LETTERS.length + 1);
+  assert.deepEqual(ten.slice(0, 3), ["aa", "as", "ad"]);
+  assert.equal(ten.at(-1), "sa");
+  for (const count of [1, 9, 26, 27, 676, 677, 2000]) {
+    const labels = hintLabels(count);
+    assert.equal(labels.length, count);
+    assert.equal(new Set(labels).size, count, "no two links share a hint");
+    assert.equal(new Set(labels.map((label) => label.length)).size, 1, "hints of one length: none is the start of another");
+    assert.ok(labels.every((label) => [...label].every((letter) => HINT_LETTERS.includes(letter))));
+  }
+  assert.equal(hintLabels(HINT_LETTERS.length ** 2)[0].length, 2);
+  assert.equal(hintLabels(HINT_LETTERS.length ** 2 + 1)[0].length, 3);
+});
+
+test("a link hint is for the eyes: hidden from a screen reader, with the letters typed dimmed", () => {
+  assert.equal(linkHint("as"), '<span class="link-hint" aria-hidden="true">as</span>');
+  assert.equal(linkHint("as", "a"), '<span class="link-hint" aria-hidden="true"><span class="is-typed">a</span>s</span>');
+  // Letters that are not the hint's start dim nothing.
+  assert.equal(linkHint("as", "d"), '<span class="link-hint" aria-hidden="true">as</span>');
+  assert.equal(linkHint("<"), '<span class="link-hint" aria-hidden="true">&lt;</span>');
 });

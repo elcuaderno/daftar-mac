@@ -1003,7 +1003,7 @@ body { position: relative; }
 @media print {
   :root { color-scheme: light; }
   html, body { background: #ffffff !important; }
-  #progress, #reading-cursor, #reading-line, .fold-toggle, .heading-link, .code-copy, .code-wrap, .find-bar, .preview, #section-bar, #table-head, .sort-mark { display: none !important; }
+  #progress, #reading-cursor, #reading-line, #link-hints, .fold-toggle, .heading-link, .code-copy, .code-wrap, .find-bar, .preview, #section-bar, #table-head, .sort-mark { display: none !important; }
   .folded-away { display: revert !important; }
   .fold-hint { display: none; }
   .is-speaking { background: none !important; box-shadow: none !important; }
@@ -1119,6 +1119,22 @@ a.detected:hover { color: var(--link-color, var(--accent)); }
 .canvas-node:focus-visible { outline-width: 3px; outline-offset: 3px; border-radius: 10px; }
 #note img:focus-visible { outline-offset: 4px; }
 .fold-toggle:focus-visible, .heading-link:focus-visible { opacity: 1; }
+
+/* Link hints: a letter or two on every link on screen, typed to follow it
+   (`hints` in reader.js). A layer over the page that takes no click; a hint
+   is the accent, filled, so it is told from the page's own text, and
+   outlined when the link will open in a new tab. */
+#link-hints { position: fixed; inset: 0; z-index: 65; pointer-events: none; }
+.link-hint {
+  position: fixed; box-sizing: border-box;
+  font: 700 10.5px/1 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; direction: ltr;
+  padding: 2px 3px; border-radius: 5px; border: 1.5px solid var(--accent);
+  color: var(--background); background: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.link-hint[hidden] { display: none; }
+.link-hint .is-typed { opacity: 0.5; }
+#link-hints.is-new-tab .link-hint { color: var(--accent); background: var(--background); }
 
 /* A closed find bar or preview is not a Tab stop and not read. */
 .find-bar:not(.is-open), .preview:not(.is-open) { visibility: hidden; transition-property: transform, opacity, visibility; transition-delay: 0s, 0s, 0.18s; }

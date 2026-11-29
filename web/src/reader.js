@@ -5,7 +5,7 @@
 import { render, renderInline, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
 import { renderView } from "./bases.js";
 import { renderCanvas, bounds, fit } from "./canvas.js";
-import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress } from "./controls.js";
+import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress, hintLabels, linkHint, HINT_LETTERS } from "./controls.js";
 import { headingPath, leftOut } from "./sectionbar.js";
 import { sortOrder, nextSort, sortMark, sortWord, keptSorts } from "./tablesort.js";
 import { PanZoom, percent, svgSize } from "./viewer.js";
@@ -1802,6 +1802,7 @@ function patch(main, html) {
 
 /** What was measured of the page is measured again: its headings, its tables and what stays at its top. */
 function forgetPage() {
+  hints.stop();
   sections.list = null;
   sections.tables = null;
   sectionBar.forget();
@@ -2647,9 +2648,134 @@ const reading = {
   },
 };
 
+/**
+ * Link hints: every link on screen gets a letter or two, and typing them
+ * follows the link, as a click on it would. `f` starts it, `F` for a new
+ * tab, and Return on a block of several links starts it for that block. It
+ * is a mode: while it is on every key is its own, and Escape, a key that
+ * names no link, a scroll, a click or the window losing the keys ends it.
+ * The hints are a layer over the page, drawn from boxes read before
+ * anything is written, and the note itself is not changed.
+ */
+const hints = {
+  layer: null,
+  /** The links hinted, each `{ link, label, chip }`. */
+  items: [],
+  typed: "",
+  newTab: false,
+
+  get on() {
+    return this.layer !== null;
+  },
+
+  /** The links in [root] that a person could click: not in a folded section, a closed callout or a card, and with a box. */
+  links(root) {
+    return [...root.querySelectorAll("a.internal-link, a[href], a.tag, a.detected")].filter(
+      (link) => !link.closest(".folded-away, .preview, .heading-link, details:not([open]) > :not(summary)") && link.getClientRects().length > 0,
+    );
+  },
+
+  /**
+   * Hints the links on screen, those of [within] only when it is given.
+   * False, and no mode, when there is none.
+   */
+  start({ newTab = false, within = null } = {}) {
+    this.stop();
+    const note = document.getElementById("note");
+    if (!note) return false;
+    // Read every box, then write the layer.
+    const seen = [];
+    for (const link of this.links(within ?? note)) {
+      const box = link.getClientRects()[0];
+      if (box.bottom <= 0 || box.top >= window.innerHeight || box.right <= 0 || box.left >= window.innerWidth) continue;
+      seen.push({ link, left: box.left, right: box.right, top: box.top, rtl: getComputedStyle(link).direction === "rtl" });
+    }
+    if (!seen.length) return false;
+    const labels = hintLabels(seen.length);
+    const layer = document.createElement("div");
+    layer.id = "link-hints";
+    layer.classList.toggle("is-new-tab", newTab);
+    this.items = seen.map((place, index) => {
+      const chip = this.chip(labels[index]);
+      // The hint is at the link's start, a little before and over it, so the link's name is still read.
+      chip.style.top = `${Math.max(0, place.top - 7)}px`;
+      if (place.rtl) chip.style.right = `${Math.max(0, window.innerWidth - place.right - 9)}px`;
+      else chip.style.left = `${Math.max(0, place.left - 9)}px`;
+      layer.appendChild(chip);
+      return { link: place.link, label: labels[index], chip };
+    });
+    document.body.appendChild(layer);
+    this.layer = layer;
+    this.typed = "";
+    this.newTab = newTab;
+    closePreview();
+    announce(`${seen.length === 1 ? "1 link" : `${seen.length} links`}: type a link's letters${newTab ? " to open it in a new tab" : ""}`);
+    return true;
+  },
+
+  /** A hint's element, from its markup in `controls.js`. */
+  chip(label, typed = "") {
+    const holder = document.createElement("template");
+    holder.innerHTML = linkHint(label, typed);
+    return holder.content.firstChild;
+  },
+
+  stop() {
+    if (!this.layer) return;
+    this.layer.remove();
+    this.layer = null;
+    this.items = [];
+    this.typed = "";
+  },
+
+  /** A key while the mode is on: a hint's letter narrows the hints or follows the link, Backspace takes a letter back, any other key ends the mode. */
+  key(event) {
+    if (event.key === "Shift") return;
+    const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
+    if (event.key === "Backspace" && this.typed) this.typed = this.typed.slice(0, -1);
+    else if (letter && HINT_LETTERS.includes(letter)) this.typed += letter;
+    else return this.stop();
+    const left = this.items.filter((item) => item.label.startsWith(this.typed));
+    if (!left.length) return this.stop();
+    if (left.length === 1 && left[0].label === this.typed) {
+      const { link } = left[0];
+      const newTab = this.newTab;
+      this.stop();
+      return this.follow(link, newTab);
+    }
+    for (const item of this.items) {
+      const shown = item.label.startsWith(this.typed);
+      item.chip.hidden = !shown;
+      if (!shown) continue;
+      // The same hint at the same place, with the letters typed dimmed.
+      const fresh = this.chip(item.label, this.typed);
+      fresh.style.cssText = item.chip.style.cssText;
+      item.chip.replaceWith(fresh);
+      item.chip = fresh;
+    }
+  },
+
+  /** A click on [link] as the pointer makes it, with Command held for a new tab: the page's own click handler reads the event. */
+  follow(link, newTab = false) {
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, metaKey: newTab }));
+  },
+};
+window.addEventListener("scroll", () => hints.stop(), { passive: true });
+window.addEventListener("resize", () => hints.stop());
+window.addEventListener("blur", () => hints.stop());
+document.addEventListener("mousedown", () => hints.stop(), true);
+
 document.addEventListener("keydown", (event) => {
+  // A key with a modifier is the app's: it ends the hints and goes on its way.
+  if (hints.on && (event.metaKey || event.ctrlKey || event.altKey)) hints.stop();
   if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
   if (event.target.closest?.("input, textarea, [contenteditable], .find-bar") || document.querySelector(".zoom")) return;
+  // While links are hinted every key is the hints': none moves the cursor, ticks a task or presses a focused button.
+  if (hints.on) {
+    hints.key(event);
+    event.preventDefault();
+    return;
+  }
   // Return or Space on a picture opens it large; on a file card, opens the file.
   if (event.key === "Enter" || event.key === " ") {
     const target = event.target;
@@ -2700,11 +2826,14 @@ document.addEventListener("keydown", (event) => {
     folds.toggle(heading);
     reading.place(heading, true);
   } else if (event.key === "Z") folds.all(folds.shut.size === 0);
-  else if (event.key === "Enter" && reading.block) {
-    // The block's first link, as a click on it.
-    const link = reading.block.querySelector("a.internal-link, a[href]:not(.footnote-backref):not(.heading-link)");
-    if (!link) return;
-    link.click();
+  else if (event.key === "f" || event.key === "F") {
+    // Every link on screen gets its letters; with Shift the link opens in a new tab.
+    if (!hints.start({ newTab: event.key === "F" })) announce("No link on screen");
+  } else if (event.key === "Enter" && reading.block) {
+    // The block's link, as a click on it; of several, the one whose letters are typed next.
+    const links = hints.links(reading.block).filter((link) => !link.classList.contains("footnote-backref"));
+    if (!links.length) return;
+    if (links.length === 1 || !hints.start({ within: reading.block })) links[0].click();
   } else if (event.key === "x" && reading.block) {
     const box = reading.block.querySelector(":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox");
     if (!box || box.disabled) return;

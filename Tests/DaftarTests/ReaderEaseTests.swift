@@ -50,6 +50,8 @@ import WebKit
         let long = "adb shell am start -a android.intent.action.VIEW -d \"https://www.google.com/maps/timeline\" com.google.android.apps.maps --and --more --flags"
         try "Run it:\n\n```bash\n\(long)\n```\n\n```bash\nls\n```\n\n```text\n\(long) \(long)\n```\n\n```\nplain\n```\n\n```go\nx := 1\n```\n".write(
             to: root.appending(path: "Code.md"), atomically: true, encoding: .utf8)
+        try "See [[Hotel]], [[Blank]] and [the portal](https://example.org/x), with #travel.\n\nAlone: [[Hotel#Address]].\n\n## Under\n\nHidden [[Hotel]].\n".write(
+            to: root.appending(path: "Links.md"), atomically: true, encoding: .utf8)
         try "[reader]\nfolded = true\n".write(to: root.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
         store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
     }
@@ -350,5 +352,84 @@ import WebKit
         // The choice holds for the page: the note drawn again keeps it.
         _ = try await run(web, "document.querySelectorAll('#note .code-block')[1].querySelector('.code-wrap').click(); 1")
         #expect(try await run(web, wrapped) == "scroll:false|scroll:false|wrap:true|wrap:true|scroll:false")
+    }
+
+    // MARK: - Every link has a key
+
+    static func key(_ name: String) -> String {
+        "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '\(name)', bubbles: true, cancelable: true })); 1"
+    }
+
+    /// The hints on the page, by their letters; "-" when no link is hinted.
+    static let hinted = "document.getElementById('link-hints') ? [...document.querySelectorAll('#link-hints .link-hint:not([hidden])')].map((chip) => chip.textContent).join('|') : '-'"
+
+    @Test func everyLinkOnScreenHasLettersThatFollowIt() async throws {
+        let opened = Opened()
+        let (web, window) = try await page("Links.md", opened: opened)
+        defer { window.orderOut(nil) }
+        #expect(try await wait(web, "document.querySelectorAll('#note a.internal-link').length === 4"))
+        #expect(try await run(web, Self.hinted) == "-")
+        // f: a letter on each link that can be seen, in the page's order. The link under the folded heading has none.
+        _ = try await run(web, Self.key("f"))
+        #expect(try await run(web, Self.hinted) == "a|s|d|f|g")
+        // A hint is on its link, and is not read: the links themselves are.
+        let placed = """
+            (() => {
+              const chips = [...document.querySelectorAll('#link-hints .link-hint')];
+              const links = [...document.querySelectorAll('#note a')].filter((link) => !link.closest('.folded-away'));
+              return String(chips.every((chip, index) => {
+                const at = chip.getBoundingClientRect(), link = links[index].getClientRects()[0];
+                return chip.getAttribute('aria-hidden') === 'true' && Math.abs(at.left - link.left) <= 10 && Math.abs(at.top - link.top) <= 10;
+              }));
+            })()
+            """
+        #expect(try await run(web, placed) == "true")
+        // The second link's letter follows it, as a click would, and the hints go.
+        _ = try await run(web, Self.key("s"))
+        for _ in 0..<20 where opened.all.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(opened.all.map(\.path) == ["Blank.md"])
+        #expect(opened.all.last?.newTab == false)
+        #expect(try await run(web, Self.hinted) == "-")
+        // F: the same, in a new tab.
+        _ = try await run(web, Self.key("F"))
+        #expect(try await run(web, "String(document.getElementById('link-hints').classList.contains('is-new-tab'))") == "true")
+        _ = try await run(web, Self.key("g"))
+        for _ in 0..<20 where opened.all.count < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(opened.all.last?.path == "Hotel.md")
+        #expect(opened.all.last?.anchor == "Address")
+        #expect(opened.all.last?.newTab == true)
+        // Escape, a key that is no hint's letter, and a scroll each end the mode, and follow nothing.
+        for end in [Self.key("Escape"), Self.key("j"), Self.key("x"), Self.key("ArrowDown"), "window.dispatchEvent(new Event('scroll')); 1"] {
+            _ = try await run(web, Self.key("f"))
+            #expect(try await run(web, Self.hinted) == "a|s|d|f|g")
+            _ = try await run(web, end)
+            #expect(try await run(web, Self.hinted) == "-")
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(opened.all.count == 2)
+    }
+
+    @Test func returnOnABlockOfSeveralLinksAsksWhichAndOnOneLinkFollowsIt() async throws {
+        let opened = Opened()
+        let (web, window) = try await page("Links.md", opened: opened)
+        defer { window.orderOut(nil) }
+        #expect(try await wait(web, "document.querySelectorAll('#note a.internal-link').length === 4"))
+        let put = { (index: Int) in
+            "document.querySelectorAll('#note > p')[\(index)].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })); 1"
+        }
+        // The first paragraph has four links: Return hints these four and no other.
+        _ = try await run(web, put(0))
+        _ = try await run(web, Self.key("Enter"))
+        #expect(try await run(web, Self.hinted) == "a|s|d|f")
+        #expect(opened.all.isEmpty)
+        _ = try await run(web, Self.key("a"))
+        for _ in 0..<20 where opened.all.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(opened.all.map(\.path) == ["Hotel.md"])
+        // The second has one: Return follows it at once, as before.
+        _ = try await run(web, put(1))
+        _ = try await run(web, Self.key("Enter"))
+        for _ in 0..<20 where opened.all.count < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(try await run(web, Self.hinted) == "-")
+        #expect(opened.all.last?.anchor == "Address")
     }
 }
