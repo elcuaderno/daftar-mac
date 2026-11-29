@@ -579,8 +579,11 @@ function tasks(md) {
       inline.children = children;
     }
   });
+  // The reason is drawn with the note's links, but not its footnotes: a
+  // second parse with them runs the footnotes' tail again, and put a copy of
+  // the note's footnotes (their ids too) inside the task's line.
   md.renderer.rules.task_reason = (tokens, idx, options, env) =>
-    `<span class="task-reason"><span class="task-reason-mark" aria-hidden="true">💬</span> ${md.renderInline(tokens[idx].meta.reason, env)}</span>`;
+    `<span class="task-reason"><span class="task-reason-mark" aria-hidden="true">💬</span> ${md.renderInline(tokens[idx].meta.reason, { ...env, footnotes: undefined })}</span>`;
   md.core.ruler.after("inline", "task", (state) => {
     const tokens = state.tokens;
     const offset = state.env.lineOffset ?? 0;

@@ -372,3 +372,12 @@ test("a box with nothing after it is a task, and a box glued to its text is not"
   assert.doesNotMatch(render("- [x]done\n"), /task-list-item/);
   assert.doesNotMatch(render("- [x]**done**\n"), /task-list-item/);
 });
+
+test("a cancelled task's reason draws no second footnotes section", () => {
+  const html = render("- [-] X [reason:: why] ❌ 2026-11-20\n\nSee[^1].\n\n[^1]: Note.\n", { path: "a.md", links: {} });
+  const line = html.match(/<span class="task-line">[\s\S]*?<\/li>/)?.[0] ?? "";
+  assert.ok(line.includes("why") && !line.includes("footnotes"), html);
+  assert.equal(html.match(/class="footnotes"/g)?.length, 1, html);
+  assert.equal(html.match(/id="fn1"/g)?.length, 1, html);
+  assert.match(html, /task-reason-mark[\s\S]*why/);
+});
