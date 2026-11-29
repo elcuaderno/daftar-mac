@@ -747,6 +747,8 @@ struct MenuBarView: View {
             Divider()
             Text(Self.summary(groups))
                 .font(.callout).foregroundStyle(.secondary)
+            // A tick here has no window's notice: its Undo is this line.
+            MenuBarUndo()
             // What has a deadline first: a missed one, then today's.
             ForEach(groups.overdue.prefix(4)) { task in
                 TaskRow(task: task, color: Palette.red) { show(task.path, line: task.task.line) }

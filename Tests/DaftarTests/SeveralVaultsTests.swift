@@ -116,8 +116,14 @@ import Testing
         // The alerts follow the vault in use: none of `A`'s meetings is planned from `B`.
         #expect(Notifier.plan(store: store).allSatisfy { !$0.id.contains("Alpha") })
 
+        // An edit of `B` that can be taken back is not `A`'s to take back.
+        var task = TaskFields()
+        task.text = "Water the beta"
+        #expect(store.addTask(task, to: "Beta.md", headingLine: nil) && store.undoable.count == 1)
+
         // Back to `A`: each is `A`'s again, and the write is refused.
         #expect(await change(a))
+        #expect(store.undoable.isEmpty && store.undoableSince == nil)
         isA("after the change back")
         #expect(text(a.appending(path: "Alpha.md")) == alpha)
         #expect(Vaults(config: text(config)).folders.count == 2)

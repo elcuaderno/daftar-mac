@@ -742,4 +742,40 @@ import Testing
             _ = WeeklyReview.newest(in: text.components(separatedBy: "\n"))
         }
     }
+
+    /// An undo of an edit puts back the text there was, whatever the note
+    /// holds, and is refused for any text but the one the edit left.
+    @Test func anEditIsTakenBackFromAnyText() throws {
+        var random = Seeded(state: 16)
+        let today = Day(year: 2026, month: 10, day: 26)
+        let drops: [TaskBoard.Drop] = [.status("x"), .status("-", reason: "why"), .status("/"), .status(" "), .due("2026-11-02"), .due(nil), .postpone(.week)]
+        for text in Self.samples(600, seed: 16) {
+            var edits: [(what: EditUndo.What, new: String)] = []
+            for task in NoteParser.parse(text).tasks.prefix(4) {
+                if let ticked = try? VaultEdits.toggleTask(in: text, line: task.line, status: task.status, today: today, statuses: .defaults) {
+                    edits.append((.tick, ticked))
+                }
+                let drop = drops.randomElement(using: &random)!
+                if let moved = try? VaultEdits.moveTask(in: text, line: task.line, task: task, to: drop, today: today, statuses: .defaults) {
+                    edits.append((.drop(drop), moved))
+                }
+            }
+            edits.append((.added(note: "Note"), QuickCapture.append("- [ ] new", to: text, headingLine: nil)))
+            if let sorted = TaskSorter.sort(text) { edits.append((.sorted(note: "Note"), sorted)) }
+            // Any other text at all, as an edit: the receipt is of two texts, not of a task.
+            edits.append((.form, Self.text(&random, pieces: 12)))
+            for edit in edits {
+                guard let undo = EditUndo.receipt(path: "Note.md", old: text, new: edit.new, what: edit.what, statuses: .defaults, today: today) else {
+                    #expect(edit.new == text)
+                    continue
+                }
+                #expect(!undo.after.isEmpty && !undo.action.isEmpty && !undo.said.isEmpty)
+                #expect(try EditUndo.reverted(edit.new, undo) == text)
+                // A line written in between, at the place of the edit: nothing is put back.
+                var lines = edit.new.components(separatedBy: "\n")
+                lines[undo.line] += "!"
+                #expect(throws: VaultEdits.Failure.textMoved) { try EditUndo.reverted(lines.joined(separator: "\n"), undo) }
+            }
+        }
+    }
 }
