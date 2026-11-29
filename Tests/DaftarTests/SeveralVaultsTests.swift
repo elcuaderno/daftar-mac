@@ -81,6 +81,8 @@ import Testing
         }
         await start(a)
         isA("at the start")
+        // A project folded on `A`'s Today page.
+        store.todayFolds.flip(TodayFolds.id(card: "Slipped", section: "Alpha.md\u{1}"))
         let alpha = text(a.appending(path: "Alpha.md"))
 
         // From `A` to `B`: nothing of `A` is left.
@@ -106,6 +108,10 @@ import Testing
         #expect(!store.readOnly && !store.isRepository && store.gitStatus == nil && store.syncError == nil)
         try store.write("# Beta\n\nbetaword\nwritten\n", to: "Beta.md")
         #expect(text(b.appending(path: "Beta.md")) == "# Beta\n\nbetaword\nwritten\n")
+        // `A`'s folds of the Today page are in its own state file, and none is `B`'s.
+        #expect(store.todayFolds.folds == TodayFolds())
+        #expect(TodayFolds(data: (try? Data(contentsOf: TodayFoldBook.file(root: a, directory: store.settings.stateDirectory))) ?? Data()).flipped.count == 1)
+        #expect(!FileManager.default.fileExists(atPath: TodayFoldBook.file(root: b, directory: store.settings.stateDirectory).path))
         // No finding of `A` in the Problems panel.
         #expect(store.checks.problems.isEmpty && !store.checks.any)
         // `vault` is `B`, and the list has both, `A` first.

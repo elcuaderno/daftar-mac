@@ -26,6 +26,8 @@ final class WindowModel {
         get { page == .jobs }
         set { page = newValue ? .jobs : (page == .jobs ? nil : page) }
     }
+    /// How far down the Today page was scrolled, for when it is shown again; never written anywhere.
+    @ObservationIgnored var todayScroll: CGFloat = 0
     /// A page, not a note, is on screen.
     var showsPage: Bool { page != nil }
     /// The note panes: one, or two side by side after Split Right. The

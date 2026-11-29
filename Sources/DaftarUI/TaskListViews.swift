@@ -20,7 +20,6 @@ struct TaskRow: View {
     var showsActions = false
     var open: () -> Void
     @Environment(VaultStore.self) private var store
-    @ViewState private var whole = false
     @ViewState private var hovered = false
 
     /// The quick actions of a row: the day it is for moved to today or to
@@ -51,6 +50,8 @@ struct TaskRow: View {
     var body: some View {
         let text = task.task.text
         let rtl = TextDirection.startsRtl(text)
+        // Kept by the store: a lazy row scrolled away and made again still shows its whole sentence.
+        let whole = store.todayFolds.folds.showsWhole(task.id)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Button {
                 store.toggleTask(path: task.path, line: task.task.line, status: task.task.status)
@@ -138,7 +139,8 @@ struct TaskRow: View {
     }
 
     private var meta: some View {
-        HStack(spacing: 5) {
+        let whole = store.todayFolds.folds.showsWhole(task.id)
+        return HStack(spacing: 5) {
             if showsPlace {
                 Text(Vault.title(of: task.path)).foregroundStyle(Palette.aqua)
                 if !task.task.group.isEmpty { Text("› \(task.task.group)").foregroundStyle(.secondary) }
@@ -162,7 +164,7 @@ struct TaskRow: View {
             TaskDayPills(task: task.task)
             TaskMarks(task: task.task)
             if Self.plain(task.task.text).count > Self.long {
-                Button { whole.toggle() } label: {
+                Button { store.todayFolds.flipWhole(task.id) } label: {
                     Image(systemName: whole ? "chevron.up" : "ellipsis")
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
@@ -291,25 +293,20 @@ struct TaskListCard: View {
     /// The task whose buttons show with no pointer on it: a picture's way to see them.
     var shownActions: String?
     @Environment(VaultStore.self) private var store
-    /// The headings and the sub-task lists the person opened or shut against the rule.
-    @ViewState private var flipped: Set<String> = []
-
-    /// More tasks than this and the group has headings; more than `shut` and they start folded.
-    static let headed = 6
-    static let shut = 20
 
     var body: some View {
         if !tasks.isEmpty {
             let sections = store.taskSections(tasks)
-            let headed = sections.count > 1 && tasks.count > Self.headed
-            let shut = folds && tasks.count > Self.shut
+            let headed = TodayFolds.isHeaded(count: tasks.count, sections: sections.count)
+            // The folds are the store's, kept for the vault: this view goes each time a note is opened.
+            let kept = store.todayFolds.folds
             Card(title: title, symbol: symbol, color: color, count: tasks.count) {
                 if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
                 // Lazy: only the rows on screen are made. Two hundred overdue
                 // tasks made the page 135 MB the first time it showed.
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(sections) { section in
-                        let open = !headed || (shut == flipped.contains(section.id))
+                        let open = kept.isOpen(card: title, section: section.id, count: tasks.count, sections: sections.count, folds: folds)
                         if headed { heading(section, open: open) }
                         if open {
                             ForEach(section.rows) { row in
@@ -324,13 +321,11 @@ struct TaskListCard: View {
     }
 
     private func flip(_ id: String) {
-        withMotion(.snappy) {
-            if flipped.contains(id) { flipped.remove(id) } else { flipped.insert(id) }
-        }
+        withMotion(.snappy) { store.todayFolds.flip(id) }
     }
 
     private func heading(_ section: TaskLists.Section, open: Bool) -> some View {
-        Button { flip(section.id) } label: {
+        Button { flip(TodayFolds.id(card: title, section: section.id)) } label: {
             HStack(spacing: 6) {
                 Image(systemName: open ? "chevron.down" : "chevron.right")
                     .font(.caption2.weight(.bold)).foregroundStyle(.secondary).frame(width: 12)
@@ -356,9 +351,9 @@ struct TaskListCard: View {
     private func rows(_ row: TaskLists.Row, showsPlace: Bool) -> some View {
         one(row.task, row: row, showsPlace: showsPlace)
         if !row.children.isEmpty {
-            let id = "sub\u{1}" + row.id
+            let id = TodayFolds.id(card: title, row: row.id)
             // A few sub-tasks are shown; many are one line until asked for.
-            let open = (row.children.count <= 3) != flipped.contains(id)
+            let open = store.todayFolds.folds.showsSubTasks(card: title, row: row.id, children: row.children.count)
             Button { flip(id) } label: {
                 Label(Spoken.count(row.children.count, "sub-task"), systemImage: open ? "chevron.down" : "chevron.right")
                     .font(.caption).foregroundStyle(.secondary)

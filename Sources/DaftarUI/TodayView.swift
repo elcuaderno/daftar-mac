@@ -8,6 +8,15 @@ import SwiftUI
 struct TodayView: View {
     @Bindable var model: WindowModel
 
+    /// Where the page was when it was left: this view goes each time a
+    /// note is opened from it, and Back comes to the same row.
+    @ViewState private var position: ScrollPosition
+
+    init(model: WindowModel) {
+        self.model = model
+        _position = ViewState(initialValue: ScrollPosition(y: model.todayScroll))
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -17,6 +26,10 @@ struct TodayView: View {
                 .padding(32)
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity)
+            }
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+                model.todayScroll = max(0, y)
             }
         }
     }
@@ -106,11 +119,11 @@ struct TodayPage: View {
                 Text(TodayLayout.next(groups, today: facts.today)).foregroundStyle(.secondary)
             }
         case .overdue:
-            TaskListCard(title: "Overdue", symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: false)
+            TaskListCard(title: TodayCards.overdue.title, symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: false)
         case .today:
-            TaskListCard(title: "Due today", symbol: "sun.max.fill", tasks: groups.today, color: Palette.accent, model: model, folds: false)
+            TaskListCard(title: TodayCards.today.title, symbol: "sun.max.fill", tasks: groups.today, color: Palette.accent, model: model, folds: false)
         case .inProgress:
-            TaskListCard(title: "In progress", symbol: "circle.lefthalf.filled", tasks: groups.inProgress, color: Palette.purple, model: model)
+            TaskListCard(title: TodayCards.inProgress.title, symbol: "circle.lefthalf.filled", tasks: groups.inProgress, color: Palette.purple, model: model)
         case .meetings:
             Card(title: "Meetings", symbol: "calendar", color: Palette.blue) {
                 if let day = facts.day {
@@ -129,14 +142,14 @@ struct TodayPage: View {
             }
         case .slipped:
             TaskListCard(
-                title: "Slipped", symbol: "hourglass", tasks: groups.slipped, color: Palette.yellow, model: model,
+                title: TodayCards.slipped.title, symbol: "hourglass", tasks: groups.slipped, color: Palette.yellow, model: model,
                 note: "Scheduled for a day that has passed, with no due date.")
         case .waiting:
             TaskListCard(
-                title: "Waiting", symbol: "pause.circle.fill", tasks: groups.waiting, color: Palette.muted, model: model,
+                title: TodayCards.waiting.title, symbol: "pause.circle.fill", tasks: groups.waiting, color: Palette.muted, model: model,
                 note: "Open, with a reason, and no day ahead.")
         case .upcoming:
-            TaskListCard(title: "Next 7 days", symbol: "calendar.badge.clock", tasks: groups.upcoming, color: Palette.aqua, model: model)
+            TaskListCard(title: TodayCards.upcoming.title, symbol: "calendar.badge.clock", tasks: groups.upcoming, color: Palette.aqua, model: model)
         case .jobs:
             NextJobEventCard(model: model)
         case .review:

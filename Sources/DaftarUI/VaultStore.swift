@@ -123,6 +123,8 @@ final class VaultStore {
     @ObservationIgnored var followers: [ObjectIdentifier: (VaultChange) -> Void] = [:]
     /// Where each note was being read, for every window.
     @ObservationIgnored let places = PlaceBook()
+    /// What is folded on the Today page, for this vault (`TodayFoldBook`).
+    let todayFolds = TodayFoldBook()
     /// The audit's findings, its fixes, and format on save (`daftar-cli`).
     let checks = VaultChecks()
     /// What the sidebar's list shows, set only when it changes.
@@ -358,6 +360,7 @@ final class VaultStore {
         noticeOffer = nil
         rescanAgain = false
         checks.left()
+        todayFolds.left()
         revision += 1
     }
 
@@ -379,6 +382,8 @@ final class VaultStore {
         templates = Templates.read(root: url)
         beautitab = Beautitab.read(root: url)
         places.load(root: url, directory: settings.stateDirectory)
+        todayFolds.load(root: url, directory: settings.stateDirectory)
+        todayFolds.listed = { [weak self] in self?.todayFoldIds }
         loading = true
         watcher = FileWatcher(root: url) { [weak self] paths in
             Task { @MainActor in self?.changed(paths) }
@@ -480,6 +485,8 @@ final class VaultStore {
         beautitab = Beautitab.read(root: url)
         readVaultSettings(url)
         places.load(root: url, directory: settings.stateDirectory)
+        todayFolds.load(root: url, directory: settings.stateDirectory)
+        todayFolds.listed = { [weak self] in self?.todayFoldIds }
         search = SearchIndex()
         index = Vault.index(url, search: search)
         isRepository = FileManager.default.fileExists(atPath: url.appending(path: ".git").path)

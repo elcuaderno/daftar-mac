@@ -322,6 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             store?.places.write()
+            store?.todayFolds.write()
             guard let store, !store.flushers.isEmpty || store.checks.formatting else { return .terminateNow }
             answered = false
             Task { @MainActor in

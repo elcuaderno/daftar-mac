@@ -118,6 +118,35 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(model.taskEdit?.path == "Tasks/Home.md")
     }
 
+    @Test func aFoldOutlivesItsViewAndIsWrittenToTheStateFolderOnly() throws {
+        let slipped = store.taskGroups().slipped
+        let sections = store.taskSections(slipped)
+        let trip = try #require(sections.first { $0.project == "Trip" })
+        func open() -> Bool {
+            store.todayFolds.folds.isOpen(card: TodayCards.slipped.title, section: trip.id, count: slipped.count, sections: sections.count)
+        }
+        try FileManager.default.createDirectory(at: root.appending(path: "config"), withIntermediateDirectories: true)
+        let before = try FileManager.default.contentsOfDirectory(atPath: root.path).sorted()
+        // Twenty-one slipped tasks: the projects start folded.
+        #expect(slipped.count > TodayFolds.shut && !open())
+        store.todayFolds.flip(TodayFolds.id(card: TodayCards.slipped.title, section: trip.id))
+        store.todayFolds.flip(TodayFolds.id(card: TodayCards.slipped.title, section: "Tasks/Gone.md\u{1}Old"))
+        // A card made new, as when Today comes back from a note, asks the store and finds it open.
+        #expect(open())
+        store.todayFolds.flipWhole(slipped[0].id)
+        store.todayFolds.write()
+        let file = TodayFoldBook.file(root: root, directory: store.settings.stateDirectory)
+        #expect(file.path.hasPrefix(root.appending(path: "config/state").path))
+        // The project that is gone is not written, and nothing went into the vault.
+        let kept = TodayFolds(data: try Data(contentsOf: file))
+        #expect(kept.flipped == [TodayFolds.id(card: TodayCards.slipped.title, section: trip.id)])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted() == before)
+        // Another start of the app on the same vault reads it; the whole sentences are not kept.
+        let again = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        again.openSynchronously(root)
+        #expect(again.todayFolds.folds.flipped == kept.flipped && again.todayFolds.folds.whole.isEmpty)
+    }
+
     @Test func picture() async throws {
         guard let tasksPicture else { return }
         let overdue = store.taskGroups().overdue
