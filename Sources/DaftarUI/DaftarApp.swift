@@ -810,6 +810,9 @@ struct FileCommands: Commands {
             }
                 .keyboardShortcut("t")
                 .disabled(window == nil || store.root == nil)
+            Button("Reopen Closed Tab") { window?.tabs?.reopenClosed(store: store) }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(window?.tabs?.canReopen != true)
             Button("New Window") { openWindow(id: "main") }
                 .keyboardShortcut("n", modifiers: [.command, .option])
             Divider()

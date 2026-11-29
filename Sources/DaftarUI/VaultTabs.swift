@@ -50,7 +50,7 @@ extension WindowTabs {
     /// What the window's tabs show now, to open again when the vault is opened again.
     var kept: VaultTabs.Window {
         VaultTabs.Window(
-            tabs: tabs.map { VaultTabs.Tab(path: $0.path, page: $0.page?.rawValue) },
+            tabs: tabs.map(\.kept),
             front: tabs.firstIndex { $0 === current } ?? 0)
     }
 
@@ -64,14 +64,12 @@ extension WindowTabs {
         var made: [WindowModel] = []
         for (place, tab) in (kept?.tabs ?? []).enumerated() {
             // A note that went since: its tab does not come back.
-            if let path = tab.path, store.url(of: path).map({ !FileManager.default.fileExists(atPath: $0.path) }) ?? true { continue }
+            if let path = tab.path, !store.holds(path) { continue }
             let model = WindowModel()
             model.tabs = self
             model.inspector = current.inspector
             adopt(model)
-            if let path = tab.path { model.open(path, store: store) }
-            if let page = tab.page.flatMap(Page.init(rawValue:)) { model.page = page }
-            model.startHere()
+            model.show(tab, store: store)
             if place == kept?.front { front = made.count }
             made.append(model)
         }
@@ -83,5 +81,12 @@ extension WindowTabs {
             made = [home]
         }
         replace(with: made, front: made[min(front, made.count - 1)])
+    }
+}
+
+extension VaultStore {
+    /// [path] is a file in the vault's folder now, whatever the index knows yet.
+    func holds(_ path: String) -> Bool {
+        url(of: path).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 }

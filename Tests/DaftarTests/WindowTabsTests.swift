@@ -6,6 +6,10 @@ import Testing
 
 @testable import DaftarUI
 
+/// `DAFTAR_TABS_PICTURE=/tmp/tabs swift test --filter WindowTabsTests/picture`
+/// writes the bar of tabs as pictures, light and dark, with no window on screen.
+private let tabsPicture = ProcessInfo.processInfo.environment["DAFTAR_TABS_PICTURE"]
+
 /// The tabs of a window: which one is in front after a tab is made, shown,
 /// moved or closed, and what the app's commands act on.
 @MainActor
@@ -292,5 +296,129 @@ import Testing
         tabs.current.openTab("Gone.md", store: store)
         #expect(tabs.tabs.count == 3)
         #expect(tabs.current.path == nil)
+    }
+
+    // MARK: Reopen Closed Tab, and tabs of one name
+
+    /// A vault with notes of one name in several folders, and its store.
+    private func vault() throws -> (root: URL, store: VaultStore) {
+        let root = FileManager.default.temporaryDirectory.appending(path: "daftar-tabs-\(UUID().uuidString)")
+        for folder in ["Companies/Baly/Tools", "Companies/Snapp/Tools", "Work"] {
+            try FileManager.default.createDirectory(at: root.appending(path: folder), withIntermediateDirectories: true)
+        }
+        for note in ["Companies/Baly/Tools/Tools.md", "Companies/Snapp/Tools/Tools.md", "Work/Plan.md", "Scratchpad.md"] {
+            try "# Note\n\none\n\ntwo\n\nthree\n".write(to: root.appending(path: note), atomically: true, encoding: .utf8)
+        }
+        let store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        store.openSynchronously(root)
+        return (root, store)
+    }
+
+    @Test func aClosedTabOpensAgainWhereItWasOnItsNoteAtItsPlace() throws {
+        let (_, store) = try vault()
+        let tabs = WindowTabs()
+        tabs.adopt = { $0.places = store.places }
+        let first = tabs.current
+        #expect(!tabs.canReopen && tabs.reopenClosed(store: store) == nil)
+        first.open("Scratchpad.md", store: store)
+        let second = tabs.add { $0.open("Work/Plan.md", store: store) }
+        second.cursorLine = 4
+        let third = tabs.add { $0.page = .board }
+        tabs.close(second)
+        #expect(tabs.closed == [WindowTabs.ClosedTab(tab: VaultTabs.Tab(path: "Work/Plan.md", page: nil), place: 1)])
+        #expect(tabs.canReopen)
+        let again = try #require(tabs.reopenClosed(store: store))
+        #expect(tabs.tabs.map(\.id) == [first.id, again.id, third.id])
+        #expect(tabs.current === again && again.tabs === tabs)
+        #expect(again.path == "Work/Plan.md" && again.request?.line == 4)
+        // It is a new tab: the history of the one closed is not kept.
+        #expect(!again.canGoBack && !tabs.canReopen)
+        // A page comes back as a page, over the note it had under it.
+        third.open("Scratchpad.md", store: store)
+        third.showsJobs = true
+        tabs.close(third)
+        let page = try #require(tabs.reopenClosed(store: store))
+        #expect(page.showsJobs && page.path == "Scratchpad.md" && tabs.tabs.last === page)
+        page.goBack()
+        #expect(!page.showsPage && page.path == "Scratchpad.md")
+    }
+
+    @Test func anEmptyTabIsNotKeptAndOnlyTheLastTenAre() throws {
+        let (_, store) = try vault()
+        let tabs = WindowTabs()
+        tabs.close(tabs.add())
+        #expect(!tabs.canReopen)
+        for _ in 0..<12 { tabs.close(tabs.add { $0.open("Work/Plan.md", store: store) }) }
+        tabs.close(tabs.add { $0.page = .today })
+        #expect(tabs.closed.count == WindowTabs.closedKept)
+        #expect(tabs.closed.last?.tab == VaultTabs.Tab(path: nil, page: "today"))
+        // The only tab is never closed, so never kept.
+        tabs.close(tabs.current)
+        #expect(tabs.tabs.count == 1 && tabs.closed.count == WindowTabs.closedKept)
+    }
+
+    @Test func theOtherTabsClosedTogetherComeBackInTheirPlaces() throws {
+        let (_, store) = try vault()
+        let tabs = WindowTabs()
+        tabs.current.open("Scratchpad.md", store: store)
+        let kept = tabs.add { $0.open("Work/Plan.md", store: store) }
+        tabs.add { $0.open("Companies/Baly/Tools/Tools.md", store: store) }
+        tabs.add { $0.page = .today }
+        tabs.closeOthers(than: kept)
+        #expect(tabs.tabs.count == 1 && tabs.closed.count == 3)
+        while tabs.reopenClosed(store: store) != nil {}
+        #expect(tabs.tabs.map(\.path) == ["Scratchpad.md", "Work/Plan.md", "Companies/Baly/Tools/Tools.md", nil])
+        #expect(tabs.tabs.last?.showsToday == true)
+    }
+
+    @Test func aTabWhoseNoteWentIsPassedOverAndAChangeOfVaultForgetsThemAll() throws {
+        let (root, store) = try vault()
+        let tabs = WindowTabs()
+        tabs.close(tabs.add { $0.open("Scratchpad.md", store: store) })
+        tabs.close(tabs.add { $0.open("Work/Plan.md", store: store) })
+        try FileManager.default.removeItem(at: root.appending(path: "Work/Plan.md"))
+        // The note closed last is gone: the one before it comes back.
+        #expect(tabs.reopenClosed(store: store)?.path == "Scratchpad.md")
+        #expect(!tabs.canReopen)
+        // Only gone notes left: nothing opens, and nothing is left to try.
+        tabs.close(tabs.add { $0.open("Companies/Baly/Tools/Tools.md", store: store) })
+        try FileManager.default.removeItem(at: root.appending(path: "Companies/Baly/Tools/Tools.md"))
+        let before = tabs.tabs.count
+        #expect(tabs.reopenClosed(store: store) == nil && tabs.tabs.count == before && !tabs.canReopen)
+        // Another vault's tabs replace these: its window reopens nothing of the vault before.
+        tabs.close(tabs.add { $0.open("Scratchpad.md", store: store) })
+        #expect(tabs.canReopen)
+        tabs.show(nil, store: store)
+        #expect(!tabs.canReopen && tabs.closed.isEmpty)
+    }
+
+    /// The bar of tabs, drawn: two notes of one name say their folders, a
+    /// page and the home page have their icons.
+    @Test func picture() async throws {
+        guard let tabsPicture else { return }
+        let (_, store) = try vault()
+        let tabs = WindowTabs()
+        tabs.current.open("Companies/Baly/Tools/Tools.md", store: store)
+        tabs.add { $0.open("Companies/Snapp/Tools/Tools.md", store: store) }
+        tabs.add { $0.open("Work/Plan.md", store: store) }
+        tabs.add { $0.page = .today }
+        tabs.add()
+        tabs.select(tabs.tabs[1])
+        for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let size = CGSize(width: 900, height: 44)
+            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: look)
+            let hosting = NSHostingView(rootView: TabStrip(tabs: tabs).environment(store).frame(width: size.width, height: size.height).background(Palette.background))
+            window.contentView = hosting
+            window.orderBack(nil)
+            defer { window.orderOut(nil) }
+            hosting.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(600))
+            hosting.layoutSubtreeIfNeeded()
+            let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+            try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: "\(tabsPicture)-\(name).png"))
+        }
     }
 }

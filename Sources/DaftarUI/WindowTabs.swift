@@ -30,6 +30,19 @@ final class WindowTabs {
         didSet { tabs.forEach(adopt) }
     }
     @ObservationIgnored var release: (WindowModel) -> Void = { _ in }
+    /// The tabs closed last, the newest at the end, for Reopen Closed Tab:
+    /// what each showed and where it was in the bar. Values, never the
+    /// models: a closed tab's views, page and editor are gone.
+    private(set) var closed: [ClosedTab] = []
+
+    /// A tab that was closed: its note or page, and its place among the tabs.
+    struct ClosedTab: Equatable {
+        var tab: VaultTabs.Tab
+        var place: Int
+    }
+
+    /// The closed tabs kept for Reopen Closed Tab.
+    static let closedKept = 10
     /// The window the tabs are in, for the keys' focus (`TabbedWindow`).
     @ObservationIgnored weak var window: NSWindow? {
         didSet { if let window { WindowTabs.byWindow.setObject(self, forKey: window) } }
@@ -89,6 +102,7 @@ final class WindowTabs {
     func close(_ tab: WindowModel) {
         guard tabs.count > 1, let place = tabs.firstIndex(where: { $0 === tab }) else { return }
         if tab === current { select(tabs[place + 1 < tabs.count ? place + 1 : place - 1]) }
+        remember(tab, at: place)
         tabs.remove(at: place)
         release(tab)
     }
@@ -97,8 +111,42 @@ final class WindowTabs {
     func closeOthers(than tab: WindowModel) {
         guard tabs.contains(where: { $0 === tab }) else { return }
         select(tab)
+        // From the last one, so that reopening one after another puts each back where it was.
+        for (place, other) in tabs.enumerated().reversed() where other !== tab { remember(other, at: place) }
         for other in tabs where other !== tab { release(other) }
         tabs = [tab]
+    }
+
+    /// A tab that is closed is kept for Reopen Closed Tab, but not an empty
+    /// one: the home page with no note is what New Tab gives.
+    private func remember(_ tab: WindowModel, at place: Int) {
+        let kept = tab.kept
+        guard kept.path != nil || kept.page != nil else { return }
+        closed.append(ClosedTab(tab: kept, place: place))
+        if closed.count > Self.closedKept { closed.removeFirst(closed.count - Self.closedKept) }
+    }
+
+    /// There is a closed tab to open again.
+    var canReopen: Bool { !closed.isEmpty }
+
+    /// File › Reopen Closed Tab (⇧⌘T): the tab closed last comes back at
+    /// the place it had, on its note at its reading place or on its page,
+    /// and in front. A tab whose note went since is passed over for the one
+    /// closed before it. The tab's history and its split are not kept.
+    @discardableResult func reopenClosed(store: VaultStore) -> WindowModel? {
+        while let last = closed.popLast() {
+            // A note that was deleted or moved since: its tab does not come back.
+            if let path = last.tab.path, !store.holds(path) { continue }
+            let tab = WindowModel()
+            tab.tabs = self
+            tab.inspector = current.inspector
+            adopt(tab)
+            tab.show(last.tab, store: store)
+            tabs.insert(tab, at: min(max(last.place, 0), tabs.count))
+            select(tab)
+            return tab
+        }
+        return nil
     }
 
     /// The tab [step] places after the one in front, around the ends.
@@ -124,6 +172,8 @@ final class WindowTabs {
             window.makeFirstResponder(nil)
         }
         tabs = made
+        // Nothing of the vault before stays: its closed tabs are not this vault's.
+        closed = []
         if ActiveWindow.shared.model.map({ model in old.contains { $0 === model } }) ?? false { ActiveWindow.shared.model = front }
         current = front
         chrome = front
@@ -251,6 +301,18 @@ extension WindowModel: Identifiable {
         page?.title ?? path.map(Vault.title(of:)) ?? store.name
     }
 
+    /// What the tab shows, as a value: to write for the next launch or the
+    /// vault's next opening, and to open again after the tab is closed.
+    var kept: VaultTabs.Tab { VaultTabs.Tab(path: path, page: page?.rawValue) }
+
+    /// A tab that was just made shows [kept]: its note at its reading
+    /// place, under its page when it had one, with no history before it.
+    func show(_ kept: VaultTabs.Tab, store: VaultStore) {
+        if let path = kept.path { open(path, store: store) }
+        if let page = kept.page.flatMap(Page.init(rawValue:)) { self.page = page }
+        startHere()
+    }
+
     /// The tab is the one its window shows. A model with no tabs is a window's only one.
     var isShown: Bool { tabs.map { $0.current === self } ?? true }
 
@@ -338,10 +400,13 @@ struct TabStrip: View {
 
     var body: some View {
         if tabs.tabs.count > 1 {
+            // Worked out here, from every tab's note, and handed down as text:
+            // a note opened in one tab still draws only the tabs whose name changed.
+            let folders = TabTitles.folders(tabs.tabs.map { $0.showsPage ? nil : $0.path })
             HStack(spacing: 6) {
                 HStack(spacing: 2) {
-                    ForEach(tabs.tabs) { tab in
-                        TabButton(tabs: tabs, tab: tab)
+                    ForEach(Array(tabs.tabs.enumerated()), id: \.element.id) { place, tab in
+                        TabButton(tabs: tabs, tab: tab, folder: folders[place])
                     }
                 }
                 .padding(3)
@@ -374,6 +439,9 @@ struct TabStrip: View {
 private struct TabButton: View {
     var tabs: WindowTabs
     var tab: WindowModel
+    /// The folder that tells this tab's note from another tab's of the same
+    /// name (`TabTitles.folders`), said after the title.
+    var folder: String?
     @Environment(VaultStore.self) private var store
     @Environment(\.openWindow) private var openWindow
     @ViewState private var hovered = false
@@ -403,36 +471,70 @@ private struct TabButton: View {
         if let place = tabs.tabs.firstIndex(where: { $0 === tab }) { tabs.move(tab, to: place + step) }
     }
 
+    /// The side of the icon's square, which is the cross's too.
+    private static let slot = 16.0
+
+    /// What kind of tab it is, at a glance: the page's symbol, the note's
+    /// own icon as the sidebar and the breadcrumb draw it, or a house.
+    @ViewBuilder private var icon: some View {
+        if let page = tab.page {
+            Image(systemName: page.symbol).resizable().scaledToFit().foregroundStyle(.secondary).frame(width: 12, height: 12)
+        } else if let path = tab.path {
+            IconicImage(icon: store.iconic.icon(for: path, folder: false), fallback: Stop.symbol(of: path), fallbackColor: Color(nsColor: .secondaryLabelColor))
+                .scaleEffect(12 / IconicImage.slot)
+        } else {
+            Image(systemName: "house").resizable().scaledToFit().foregroundStyle(.secondary).frame(width: 12, height: 12)
+        }
+    }
+
     var body: some View {
         let selected = tabs.current === tab
         let title = tab.title(store: store)
+        // What VoiceOver and the tooltip say: the folder too, when it tells two tabs apart.
+        let spoken = title + (folder.map { TabTitles.separator + $0 } ?? "")
         Button {
             tabs.select(tab)
         } label: {
-            Text(title)
-                .lineLimit(1)
-                .font(.callout.weight(selected ? .medium : .regular))
-                .foregroundStyle(selected ? .primary : .secondary)
-                .padding(.horizontal, 22)
+            // The tab's whole shape takes the click; its icon and name are drawn over it.
+            Color.clear
                 .frame(maxWidth: .infinity, minHeight: 24)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .background(fill(selected: selected), in: Capsule())
         .overlay { if targeted { Capsule().strokeBorder(Palette.accent, lineWidth: 2) } }
-        .overlay(alignment: .leading) {
-            if hovered {
-                Button {
-                    // ⌥ with the cross closes the others, as in AppKit's bar.
-                    if NSEvent.modifierFlags.contains(.option) { tabs.closeOthers(than: tab) } else { tabs.close(tab) }
-                } label: {
-                    Image(systemName: "xmark").font(.caption2.weight(.bold)).frame(width: 18, height: 18)
+        .overlay {
+            HStack(spacing: 5) {
+                // The cross takes the icon's place under the pointer, so the name never moves.
+                ZStack {
+                    icon.opacity(hovered ? 0 : 1).allowsHitTesting(false).accessibilityHidden(true)
+                    if hovered {
+                        Button {
+                            // ⌥ with the cross closes the others, as in AppKit's bar.
+                            if NSEvent.modifierFlags.contains(.option) { tabs.closeOthers(than: tab) } else { tabs.close(tab) }
+                        } label: {
+                            Image(systemName: "xmark").font(.caption2.weight(.bold)).frame(width: Self.slot, height: Self.slot)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Close Tab (⌘W); with ⌥, the other tabs")
+                        .accessibilityLabel("Close \(spoken)")
+                    }
                 }
-                .buttonStyle(.borderless)
-                .padding(.leading, 4)
-                .help("Close Tab (⌘W); with ⌥, the other tabs")
-                .accessibilityLabel("Close \(title)")
+                .frame(width: Self.slot, height: Self.slot)
+                HStack(spacing: 0) {
+                    Text(title)
+                        .foregroundStyle(selected ? .primary : .secondary)
+                        .layoutPriority(1)
+                    if let folder {
+                        Text(TabTitles.separator + folder).foregroundStyle(selected ? .secondary : .tertiary)
+                    }
+                }
+                .lineLimit(1)
+                .font(.callout.weight(selected ? .medium : .regular))
+                .allowsHitTesting(false)
             }
+            .padding(.horizontal, 10)
         }
         .onHover { hovered = $0 }
         .help(tab.showsPage ? title : tab.path ?? title)
@@ -448,9 +550,11 @@ private struct TabButton: View {
             Button("Move Tab to New Window") { tabs.moveToNewWindow(tab) { openWindow(id: "main") } }
             Divider()
             Button("New Tab") { tab.openTab(nil, store: store) }
+            Button("Reopen Closed Tab") { tabs.reopenClosed(store: store) }
+                .disabled(!tabs.canReopen)
         }
         // A tab, and which one is in front, in words.
-        .accessibilityLabel(title)
+        .accessibilityLabel(spoken)
         .accessibilityValue(selected ? "Selected" : "")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Close Tab") { tabs.close(tab) }
