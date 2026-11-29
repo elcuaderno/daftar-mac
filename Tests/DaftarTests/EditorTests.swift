@@ -172,10 +172,10 @@ import Testing
     @Test func completionOffersNotes() {
         end()
         view.insertText("[[Kub", replacementRange: view.selectedRange())
-        let range = view.rangeForUserCompletion
-        #expect((view.string as NSString).substring(with: range) == "Kub")
-        let names = controller.textView(view, completions: [], forPartialWordRange: range, indexOfSelectedItem: nil)
-        #expect(names.first == "Kubernetes")
+        view.complete(nil)
+        let bar = view.extras.linkBar
+        #expect(bar.map { (view.string as NSString).substring(with: $0.range) } == "Kub")
+        #expect(bar?.rows.first?.label == "Kubernetes")
     }
 
     @Test func savesToTheFile() throws {

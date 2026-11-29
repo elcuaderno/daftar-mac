@@ -189,7 +189,9 @@ extension NoteTextView {
         showSlashList()
     }
 
+    /// Closes the slash bar, and the link list with it: what is over the note goes.
     func closeSlashBar() {
+        closeCompletion()
         guard extras.slash != nil || extras.slashList != nil else { return }
         extras.slash = nil
         extras.slashList?.removeFromSuperview()

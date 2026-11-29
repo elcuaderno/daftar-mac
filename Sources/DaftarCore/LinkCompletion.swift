@@ -14,14 +14,32 @@ public enum LinkCompletion {
     }
 
     /// A row of the list: what it shows, and what takes the typed text's place.
-    public struct Item: Sendable, Equatable {
+    public struct Item: Sendable, Equatable, Identifiable {
+        /// What a row is: its picture in the editor's list.
+        public enum Kind: String, Sendable {
+            case note, alias, newNote, heading, block, tag
+        }
+
+        /// The row as one line of text: Neovim's menu shows it whole.
         public var label: String
         public var insert: String
+        public var kind: Kind
+        /// The row's name in the editor's list, beside `detail`.
+        public var title: String
+        /// What tells a row apart, faint on the right of the editor's list:
+        /// a note's folder, a heading's level, a block's id, a tag's count.
+        public var detail: String?
 
-        public init(label: String, insert: String) {
+        public init(label: String, insert: String, kind: Kind = .note, title: String? = nil, detail: String? = nil) {
             self.label = label
             self.insert = insert
+            self.kind = kind
+            self.title = title ?? label
+            self.detail = detail
         }
+
+        /// The same row while the list is re-asked: the chosen row stays chosen.
+        public var id: String { "\(kind.rawValue):\(label)" }
     }
 
     /// The text from just after an open `[[` to [location], and what it
@@ -49,35 +67,57 @@ public enum LinkCompletion {
 
     // MARK: Notes
 
-    /// A note the list may offer: the name a link writes, and its aliases.
+    /// A note the list may offer: the name a link writes, its aliases, and
+    /// the folder it is in ("" at the vault's top).
     public struct Note: Sendable, Equatable {
         public var name: String
         public var aliases: [String]
+        public var folder: String?
 
-        public init(name: String, aliases: [String] = []) {
+        public init(name: String, aliases: [String] = [], folder: String? = nil) {
             self.name = name
             self.aliases = aliases
+            self.folder = folder
         }
     }
 
     /// The notes, ranked already, as rows. An alias the query matches gets
     /// a row of its own, `alias → Note`, which writes `Note|alias` as
     /// Obsidian does; it comes first when the name itself does not match.
-    public static func notes(_ notes: [Note], matching query: String) -> [Item] {
+    /// With [offerNew], a last row links a note of the typed name when no
+    /// note has that name: the link is written, and the note is made when
+    /// the link is followed, as any link to a missing note.
+    public static func notes(_ notes: [Note], matching query: String, offerNew: Bool = false) -> [Item] {
         var items: [Item] = []
         let typed = query.trimmingCharacters(in: .whitespaces)
         for note in notes {
-            var own = [Item(label: note.name, insert: note.name)]
+            let folder = note.folder.map { $0.isEmpty ? "/" : $0 }
+            var own = [Item(label: note.name, insert: note.name, kind: .note, detail: folder)]
             if !typed.isEmpty {
                 let nameMatches = Fuzzy.match(typed, in: note.name) != nil
                 for alias in note.aliases where !alias.isEmpty && Fuzzy.match(typed, in: alias) != nil {
-                    let row = Item(label: "\(alias) → \(note.name)", insert: "\(note.name)|\(alias)")
+                    let row = Item(label: "\(alias) → \(note.name)", insert: "\(note.name)|\(alias)", kind: .alias, detail: folder)
                     if nameMatches { own.append(row) } else { own.insert(row, at: own.count - 1) }
                 }
             }
             items += own
         }
+        if offerNew, let new = newNote(typed, notes: notes) { items.append(new) }
         return unique(items)
+    }
+
+    /// The row that links a note not made yet, or nil when the typed name
+    /// is empty, has a character a file name cannot have, or names a note
+    /// there is (by its name or its last part, in any case).
+    public static func newNote(_ typed: String, notes: [Note]) -> Item? {
+        guard !typed.isEmpty, !typed.contains(where: { "#^|[]\\:".contains($0) }), !typed.hasSuffix("/") else { return nil }
+        let folded = typed.lowercased()
+        let taken = notes.contains { note in
+            let name = note.name.lowercased()
+            return name == folded || name.split(separator: "/").last.map(String.init) == folded
+        }
+        guard !taken else { return nil }
+        return Item(label: "Link to new note \u{201C}\(typed)\u{201D}", insert: typed, kind: .newNote, title: "New note \u{201C}\(typed)\u{201D}", detail: "Create")
     }
 
     // MARK: Headings
@@ -86,7 +126,9 @@ public enum LinkCompletion {
     /// them in order for an empty query, else the best first.
     public static func headings(_ headings: [Heading], matching query: String, note: String) -> [Item] {
         let rows = QuickSwitcher.headings(query.trimmingCharacters(in: .whitespaces), in: headings).map { heading in
-            Item(label: String(repeating: "  ", count: max(0, heading.level - 1)) + heading.text, insert: note + "#" + anchor(heading.text))
+            Item(
+                label: String(repeating: "  ", count: max(0, heading.level - 1)) + heading.text, insert: note + "#" + anchor(heading.text), kind: .heading,
+                detail: "H\(heading.level)")
         }
         return unique(rows)
     }
@@ -119,8 +161,18 @@ public enum LinkCompletion {
 
     /// A block's row: the start of its text, and its id when it has one.
     public static func label(of block: BlockRefs.Block) -> String {
-        let text = block.text.count > 70 ? String(block.text.prefix(69)) + "…" : block.text
+        let text = shortText(of: block)
         return block.id.map { "\(text)  ^\($0)" } ?? text
+    }
+
+    /// The start of a block's text, as its row shows it.
+    public static func shortText(of block: BlockRefs.Block) -> String {
+        block.text.count > 70 ? String(block.text.prefix(69)) + "…" : block.text
+    }
+
+    /// A block's row, linking it by [id] (its own, or the one it gets when chosen) from [note].
+    public static func item(for block: BlockRefs.Block, id: String, note: String) -> Item {
+        Item(label: label(of: block), insert: "\(note)#^\(id)", kind: .block, title: shortText(of: block), detail: block.id.map { "^" + $0 })
     }
 
     // MARK: Tags
@@ -173,7 +225,7 @@ public enum LinkCompletion {
             if a.2 != b.2 { return a.2 > b.2 }
             if a.1 != b.1 { return a.1 > b.1 }
             return a.0 < b.0
-        }.prefix(limit).map { Item(label: "#\($0.0)  \($0.1)", insert: $0.0) }
+        }.prefix(limit).map { Item(label: "#\($0.0)  \($0.1)", insert: $0.0, kind: .tag, title: "#\($0.0)", detail: "\($0.1)") }
     }
 
     static func isTagCharacter(_ character: Character) -> Bool {

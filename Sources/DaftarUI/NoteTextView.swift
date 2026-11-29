@@ -4,7 +4,7 @@ import DaftarCore
 /// The text view, with the markdown editing commands on its keys.
 final class NoteTextView: NSTextView {
     weak var controller: EditorController?
-    /// What the open `[[` or `#` completion offers, and what each row writes.
+    /// The blocks the open link list offers that have no id yet (`EditorCompletion.swift`).
     var completion = CompletionState()
     /// Neovim mode: the keys go here, and the text changes only when Neovim says.
     weak var vim: NeovimSession? {
@@ -78,6 +78,7 @@ final class NoteTextView: NSTextView {
         if vimActive || commandAtCursors(selector) { return }
         // The slash bar never has the keys: the text gives it the ones it uses.
         if extras.slash != nil, slashKey(selector) { return }
+        if extras.linkBar != nil, completionKey(selector) { return }
         super.doCommand(by: selector)
     }
 

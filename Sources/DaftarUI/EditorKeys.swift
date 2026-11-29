@@ -416,16 +416,6 @@ extension NoteTextView {
         super.deleteBackward(sender)
     }
 
-    override var rangeForUserCompletion: NSRange {
-        completionRange() ?? super.rangeForUserCompletion
-    }
-
-    override func insertCompletion(_ word: String, forPartialWordRange charRange: NSRange, movement: Int, isFinal flag: Bool) {
-        // A row shows a label; what goes in is the row's own text.
-        super.insertCompletion(completion.insert(for: word), forPartialWordRange: charRange, movement: movement, isFinal: flag)
-        if flag { finishCompletion(word, movement: movement) }
-    }
-
     // MARK: Dropping files
 
     /// A note or a file dragged from the sidebar becomes a link where it is

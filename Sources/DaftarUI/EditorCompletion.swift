@@ -1,16 +1,11 @@
 import AppKit
 import DaftarCore
 
-/// What the open completion list offers: what each row shows, and what
-/// choosing it writes. `LinkCompletion` (core) makes the rows.
+/// What the open link list knows beside its rows (`CompletionBar`, core):
+/// the blocks offered that have no id yet, by row id. Each gets the id its
+/// link names when its row is chosen.
 struct CompletionState {
-    enum Kind { case link, tag }
-
-    struct Choice {
-        var insert: String
-        /// A block with no id yet: it gets the one its link names when chosen.
-        var block: NewBlock?
-    }
+    var blocks: [String: NewBlock] = [:]
 
     struct NewBlock {
         var path: String
@@ -18,14 +13,6 @@ struct CompletionState {
         var text: String
         var id: String
     }
-
-    var kind: Kind?
-    var choices: [String: Choice] = [:]
-    /// The list is on screen: it follows the typing by itself, and a
-    /// second `complete` would close it.
-    var open = false
-
-    func insert(for word: String) -> String { choices[word]?.insert ?? word }
 }
 
 extension VaultStore {
@@ -80,29 +67,27 @@ extension WindowModel {
 }
 
 extension EditorController {
-    /// The rows for the completion at [range] of [view]; each row's text to
-    /// write goes into the view's `completion`.
-    func completions(for view: NoteTextView, range: NSRange) -> [String] {
+    /// The rows of the link list [bar] of [view]; the blocks offered with
+    /// no id go into the view's `completion`.
+    func completionRows(for bar: CompletionBar, in view: NoteTextView) -> [LinkCompletion.Item] {
         let text = view.string as NSString
-        var items: [LinkCompletion.Item] = []
-        var blocks: [String: CompletionState.NewBlock] = [:]
-        switch view.completion.kind {
+        guard NSMaxRange(bar.range) <= text.length else { return [] }
+        switch bar.kind {
         case .tag:
-            items = LinkCompletion.tags(store.index.tags, matching: text.substring(with: range))
+            view.completion.blocks = [:]
+            return LinkCompletion.tags(store.index.tags, matching: text.substring(with: bar.range))
         case .link:
-            guard let query = LinkCompletion.query(in: text, at: NSMaxRange(range))?.query else { break }
-            (items, blocks) = linkItems(query, body: view.string, newIds: true)
-        case nil:
-            break
+            guard let query = LinkCompletion.query(in: text, at: NSMaxRange(bar.range))?.query else { return [] }
+            let (items, blocks) = linkItems(query, body: view.string, newIds: true)
+            view.completion.blocks = blocks
+            return items
         }
-        view.completion.open = true
-        view.completion.choices = Dictionary(items.map { ($0.label, CompletionState.Choice(insert: $0.insert, block: blocks[$0.label])) }) { first, _ in first }
-        return items.map(\.label)
     }
 
     /// The rows for a link typed after `[[`, the plain editor's and
     /// Neovim's alike; [body] is this note as it is typed. A block with no
-    /// id gets one when it is chosen, which only [newIds] offers.
+    /// id gets one when it is chosen, and a name no note has gets a row
+    /// that links it: only the plain editor's list, [newIds], offers them.
     func linkItems(_ query: LinkCompletion.Query, body: String, newIds: Bool) -> ([LinkCompletion.Item], [String: CompletionState.NewBlock]) {
         let source = path ?? ""
         var items: [LinkCompletion.Item] = []
@@ -110,9 +95,12 @@ extension EditorController {
         switch query {
         case .note(let typed):
             let notes = store.quickOpen(typed, recent: [], limit: 30).map { path in
-                LinkCompletion.Note(name: store.linkName(of: path, from: source), aliases: store.index.notes[path]?.parsed.aliases ?? [])
+                LinkCompletion.Note(
+                    name: store.linkName(of: path, from: source), aliases: store.index.notes[path]?.parsed.aliases ?? [],
+                    folder: newIds ? (path as NSString).deletingLastPathComponent : nil)
             }
-            items = LinkCompletion.notes(notes, matching: typed)
+            let name = typed.trimmingCharacters(in: .whitespaces)
+            items = LinkCompletion.notes(notes, matching: typed, offerNew: newIds && !name.isEmpty && store.index.resolve(name, from: source) == nil)
         case .heading(let note, let typed):
             guard let target = target(of: note) else { break }
             // This note as it is typed, not as it was last saved.
@@ -123,11 +111,12 @@ extension EditorController {
             let text = target == source ? body : store.text(of: target) ?? ""
             var taken = BlockRefs.ids(in: text)
             for block in LinkCompletion.blocks(BlockRefs.blocks(in: text), matching: typed) where newIds || block.id != nil {
-                let label = LinkCompletion.label(of: block)
                 let id = block.id ?? BlockRefs.newId(taken: taken)
                 taken.insert(id)
-                items.append(LinkCompletion.Item(label: label, insert: "\(note)#^\(id)"))
-                if block.id == nil { blocks[label] = CompletionState.NewBlock(path: target, line: block.start, text: block.text, id: id) }
+                let item = LinkCompletion.item(for: block, id: id, note: note)
+                guard !items.contains(where: { $0.id == item.id }) else { continue }
+                items.append(item)
+                if block.id == nil { blocks[item.id] = CompletionState.NewBlock(path: target, line: block.start, text: block.text, id: id) }
             }
         }
         return (items, blocks)
@@ -198,28 +187,11 @@ extension EditorController {
 extension NoteTextView {
     @objc func copyBlockLink(_ sender: Any?) { controller?.copyBlockLink() }
 
-    /// Where completion works and what it offers: a link after `[[`, or a
-    /// tag after a `#` at the start of a word. Nil for the system's own.
-    func completionRange() -> NSRange? {
-        let text = string as NSString
-        let at = selectedRange().location
-        if let link = LinkCompletion.query(in: text, at: at) {
-            completion.kind = .link
-            return link.range
-        }
-        if let tag = LinkCompletion.tagQuery(in: text, at: at) {
-            completion.kind = .tag
-            return tag
-        }
-        completion.kind = nil
-        return nil
-    }
-
     /// After a key: `#` or `^` in a link opens the note's headings or
     /// blocks, and a `#` at the start of a word the vault's tags -- at the
     /// start of a line once a letter follows it, since `# ` is a heading.
     func completeAfterTyping(_ typed: String) {
-        guard !completion.open else { return }
+        guard extras.linkBar == nil else { return }
         let text = string as NSString
         let at = selectedRange().location
         if let link = LinkCompletion.query(in: text, at: at) {
@@ -236,19 +208,22 @@ extension NoteTextView {
         DispatchQueue.main.async { [weak self] in self?.complete(nil) }
     }
 
-    /// After a row is chosen: the cursor steps over the `]]` that `[[` put
-    /// there, and a block chosen with no id gets one.
-    func finishCompletion(_ word: String, movement: Int) {
-        let choice = completion.choices[word]
-        let kind = completion.kind
-        completion = CompletionState()
-        guard kind == .link else { return }
+    /// Puts [item] in place of what [bar] holds typed, as one step to undo:
+    /// in a link the cursor then steps over the `]]` that `[[` put there,
+    /// and a block chosen with no id gets one.
+    func insertCompletion(_ item: LinkCompletion.Item, from bar: CompletionBar) {
+        let block = completion.blocks[item.id]
+        closeCompletion()
         let text = string as NSString
-        let at = selectedRange().location
-        if at + 2 <= text.length, text.substring(with: NSRange(location: at, length: 2)) == "]]" {
-            setSelectedRange(NSRange(location: at + 2, length: 0))
+        guard NSMaxRange(bar.range) <= text.length else { return }
+        var after = bar.range.location + (item.insert as NSString).length
+        if bar.kind == .link, NSMaxRange(bar.range) + 2 <= text.length, text.substring(with: NSRange(location: NSMaxRange(bar.range), length: 2)) == "]]" {
+            after += 2
         }
-        if movement != NSTextMovement.cancel.rawValue, let block = choice?.block { controller?.giveId(block, in: self) }
+        breakUndoCoalescing()
+        replace(bar.range, with: item.insert, select: NSRange(location: after, length: 0))
+        breakUndoCoalescing()
+        if let block { controller?.giveId(block, in: self) }
     }
 
     /// Puts [text] at [offset] as a step to undo; the selection stays on the

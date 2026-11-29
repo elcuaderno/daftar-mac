@@ -47,13 +47,25 @@ import Testing
         }
     }
 
+    /// The link list at the caret, opened as `[[` and ⌘K open it: what it
+    /// takes the place of, and its rows.
     func rows() -> (range: NSRange, labels: [String]) {
-        let range = view.rangeForUserCompletion
-        return (range, controller.textView(view, completions: [], forPartialWordRange: range, indexOfSelectedItem: nil))
+        view.complete(nil)
+        guard let bar = view.extras.linkBar else { return (NSRange(location: NSNotFound, length: 0), []) }
+        return (bar.range, bar.rows.map(\.label))
     }
 
+    /// The row [label] chosen with Down and written with Return, as the keys do.
     func choose(_ label: String, in range: NSRange) {
-        view.insertCompletion(label, forPartialWordRange: range, movement: NSTextMovement.return.rawValue, isFinal: true)
+        guard let bar = view.extras.linkBar, let index = bar.rows.firstIndex(where: { $0.label == label }) else {
+            Issue.record("no row \(label)")
+            return
+        }
+        #expect(bar.range == range)
+        for _ in 0..<(index - bar.chosen) { view.doCommand(by: #selector(NSResponder.moveDown(_:))) }
+        #expect(view.extras.linkBar?.choice?.label == label)
+        view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(view.extras.linkBar == nil)
     }
 
     @Test func aHeadingOfAnotherNote() {
@@ -110,6 +122,96 @@ import Testing
         #expect(labels.contains("#project/daftar  1"))
         choose("#project/daftar  1", in: range)
         #expect(view.string.hasSuffix("Some #project/daftar"))
+    }
+
+    /// Keys typed one by one, as the keyboard sends them.
+    func press(_ text: String) {
+        for character in text { view.insertText(String(character), replacementRange: view.selectedRange()) }
+    }
+
+    @Test func theListOpensOnBracketsFollowsTheTypingAndWritesOneStep() throws {
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+        let before = view.string
+        press("See [[")
+        // `[[` closes the link and opens the list; it listens with no row until a letter is typed.
+        #expect(view.string == before + "See [[]]")
+        let opened = try #require(view.extras.linkBar)
+        #expect(opened.kind == .link && opened.range.length == 0)
+        press("kube")
+        let bar = try #require(view.extras.linkBar)
+        #expect(bar.range.length == 4 && bar.rows.first?.label == "Kubernetes" && bar.chosen == 0)
+        // Each note with its folder, the list under the typed text, never with the keys.
+        #expect(bar.rows.first?.detail == "Notes")
+        let list = try #require(view.extras.linkList)
+        #expect(!list.isHidden && !list.acceptsFirstResponder && list.frame.width == CompletionList.width)
+        let start = try #require(view.letterCaret(at: bar.start))
+        #expect(abs(list.frame.minY - (start.maxY + 4)) < 0.5)
+        view.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        #expect(view.string == before + "See [[Kubernetes]]")
+        #expect(view.selectedRange() == NSRange(location: (view.string as NSString).length, length: 0))
+        #expect(view.extras.linkBar == nil && view.extras.linkList == nil)
+        // Undo takes the row back out.
+        view.undoManager?.undo()
+        #expect(!view.string.contains("Kubernetes"))
+    }
+
+    @Test func aNameNoNoteHasGetsARowThatLinksIt() throws {
+        type("[[Brand new")
+        let (range, labels) = rows()
+        #expect(labels.last == "Link to new note \u{201C}Brand new\u{201D}")
+        #expect(view.extras.linkBar?.rows.last?.kind == .newNote)
+        choose("Link to new note \u{201C}Brand new\u{201D}", in: range)
+        #expect(view.string.hasSuffix("[[Brand new]]"))
+        // A name a note has gets no such row, in any case.
+        type("\n[[plan")
+        #expect(!rows().labels.contains { $0.hasPrefix("Link to new note") })
+    }
+
+    @Test func escapeClosesTheListAndOpensNoListOfWords() throws {
+        type("[[Kub")
+        #expect(!rows().labels.isEmpty)
+        let text = view.string
+        view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #expect(view.extras.linkBar == nil && view.extras.linkList == nil && view.string == text)
+        // Outside a link Escape asks for completion; nothing opens and nothing changes.
+        type("\nplain wor")
+        let plain = view.string
+        view.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        view.complete(nil)
+        #expect(view.extras.linkBar == nil && view.string == plain)
+        // Return with no list is a new line.
+        view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(view.string == plain + "\n")
+    }
+
+    @Test func theListClosesWhenTheCaretLeavesTheLink() throws {
+        type("[[Kub")
+        _ = rows()
+        #expect(view.extras.linkBar != nil)
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        view.followCompletion()
+        #expect(view.extras.linkBar == nil && view.extras.linkList == nil)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DAFTAR_COMPLETION_PICTURE"] != nil)) func picture() throws {
+        let path = try #require(ProcessInfo.processInfo.environment["DAFTAR_COMPLETION_PICTURE"])
+        for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            window.appearance = NSAppearance(named: appearance)
+            view.closeCompletion()
+            type("\nSee [[k")
+            _ = rows()
+            let list = try #require(view.extras.linkList)
+            let back = NSView(frame: NSRect(x: 0, y: 0, width: list.frame.width + 40, height: list.frame.height + 40))
+            back.appearance = NSAppearance(named: appearance)
+            back.wantsLayer = true
+            back.layer?.backgroundColor = NSPalette.background.cgColor
+            list.removeFromSuperview()
+            back.addSubview(list)
+            list.setFrameOrigin(NSPoint(x: 20, y: 20))
+            let bitmap = try #require(back.bitmapImageRepForCachingDisplay(in: back.bounds))
+            back.cacheDisplay(in: back.bounds, to: bitmap)
+            try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: "\(path)-\(name).png"))
+        }
     }
 
     @Test func copyBlockLinkGivesTheParagraphAnId() throws {

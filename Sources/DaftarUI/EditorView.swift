@@ -742,6 +742,7 @@ final class EditorController: NSObject, NSTextStorageDelegate, NSTextViewDelegat
         view?.cursorLineMoved()
         view?.showFormatBar()
         if view?.extras.slash != nil { view?.followSlashBar() }
+        if view?.extras.linkBar != nil { view?.followCompletion() }
         followCursor()
     }
 
@@ -785,19 +786,6 @@ final class EditorController: NSObject, NSTextStorageDelegate, NSTextViewDelegat
         } catch {
             store.notice = "\(Vault.title(of: path)) could not be saved: \(error.localizedDescription)"
         }
-    }
-
-    // MARK: `[[` completion
-
-    func textView(
-        _ textView: NSTextView, completions words: [String], forPartialWordRange charRange: NSRange,
-        indexOfSelectedItem index: UnsafeMutablePointer<Int>?
-    ) -> [String] {
-        guard let view = textView as? NoteTextView, view.completion.kind != nil else { return words }
-        // Notes, headings, blocks or tags: EditorCompletion.swift.
-        let rows = completions(for: view, range: charRange)
-        index?.pointee = rows.isEmpty ? -1 : 0
-        return rows
     }
 
     /// A file from outside the vault, copied into the attachment folder under

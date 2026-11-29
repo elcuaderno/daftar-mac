@@ -20,6 +20,9 @@ final class EditorExtras {
     /// The slash bar while a typed `/` listens, and its list while it has rows (`EditorSlashBar.swift`).
     var slash: SlashBar?
     var slashList: SlashList?
+    /// The link list while the caret is in a `[[` link or a tag, and its view (`EditorCompletionList.swift`).
+    var linkBar: CompletionBar?
+    var linkList: CompletionList?
     /// The link the pointer rests on, and its card (`EditorLinkCard.swift`).
     var linkHover: LinkHover?
     /// A key was pressed since the pointer last moved: no card opens under a still pointer.
