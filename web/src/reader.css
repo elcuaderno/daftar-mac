@@ -21,6 +21,11 @@
   --text-size: 16px;
   /* SF Pro's alternates, as the Cupertino theme turns them on. */
   --font-features: "ss01" 1, "ss07" 1, "cv07" 1;
+  /* The bar beside a quote and an embed: there, and quiet. It is made of the
+     palette, so each palette has it. (The palettes' --quote-color and
+     --table-header-color are the phone's, kept with the copy; the page does
+     not use them: the accent is for what can be clicked or must be seen.) */
+  --quiet-bar: color-mix(in oklch, var(--text-muted) 45%, var(--background));
 
   /* Daylight */
   --background: #faf9f5;
@@ -232,7 +237,11 @@ body {
   border: none !important;
 }
 
-/* Headings: the level is the size and the colour, with one weight. No rules or bars under them. */
+/* Headings: the level is the size, the colour and the room above it, with
+   one weight. No rules or bars under them. A heading that opens a topic (1,
+   2) has more air above it than one inside the topic (3), and that one more
+   than a heading inside a section (4 to 6), which also sits closer to its
+   text. */
 h1, h2, h3, h4, h5, h6 { line-height: 1.3; margin: 1.6em 0 0.5em; font-weight: 650; }
 h1 { font-size: 1.6em; letter-spacing: -0.015em; color: var(--h1-color); }
 h2 { font-size: 1.35em; letter-spacing: -0.01em; color: var(--h2-color); }
@@ -240,25 +249,32 @@ h3 { font-size: 1.12em; color: var(--h3-color); }
 h4 { font-size: 1em; color: var(--h4-color); }
 h5 { font-size: 1em; font-weight: 600; color: var(--h5-color); }
 h6 { font-size: 0.875em; font-weight: 600; color: var(--h6-color); }
-strong { font-weight: 650; }
+h1, h2 { margin-top: 2em; }
+h4, h5, h6 { margin-top: 1.25em; margin-bottom: 0.3em; }
+/* The fifth and sixth levels are small labels, so they are told from the
+   fourth and from bold text by their shape, not by a colour alone. Only text
+   read from the left is in capitals and spaced: spacing takes Persian
+   letters apart. Code keeps its case, which is part of a name, and a folded
+   heading's hint is a sentence. */
+h5, h6 { font-size: 0.82em; }
+:is(h5, h6):dir(ltr) { letter-spacing: 0.04em; text-transform: uppercase; }
+:is(h5, h6) :is(code, .fold-hint) { text-transform: none; letter-spacing: 0; }
+/* A heading right under another one belongs to it: little air between. So
+   does one right after a folded section, whose text is not seen: a folded
+   note reads as a list of its headings. */
+:is(h1, h2, h3, h4, h5, h6) + :is(h2, h3, h4, h5, h6) { margin-top: 0.4em; }
+.folded-away + :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.1em; }
+strong { font-weight: 650; color: var(--strong-color); }
 
 p, ul, ol, table, pre, blockquote, .callout { margin: 0 0 1em; }
-strong { color: var(--strong-color); }
 mark { background: color-mix(in oklch, var(--highlight-bg) 32%, transparent); color: inherit; border-radius: 3px; padding: 0.05em 0.15em; }
-hr { border: none; border-top: 1px solid var(--rule-color); margin: 2em 0; }
+hr { height: 1px; border: none; background: var(--rule-color); margin: 2em 0; }
 del { color: var(--strike-color); }
 
 a { color: var(--link-external-color); text-decoration: none; }
 a:hover { text-decoration: underline; }
 a.internal-link { color: var(--link-color); }
 a.internal-link.is-unresolved, span.internal-link.is-unresolved { color: var(--link-color); opacity: 0.6; text-decoration: underline dotted; }
-a.tag {
-  color: var(--accent);
-  background: color-mix(in oklch, var(--accent) 16%, transparent);
-  border-radius: 1em;
-  padding: 0 0.5em;
-  font-size: 0.9em;
-}
 
 code {
   font-family: var(--font-mono);
@@ -282,7 +298,8 @@ ul, ol { padding-inline-start: 1.6em; }
 li { margin: 0.15em 0; }
 /* WebKit aligns an item to its list's direction (`match-parent`): a Persian item in an English list reads from the right all the same. */
 li[dir] { text-align: start; }
-li::marker { color: var(--list-marker); }
+/* One quiet marker at every level: the accent is for what can be clicked or must be seen. */
+li::marker { color: var(--text-muted); font-weight: 600; }
 li > p { margin: 0; }
 li.task-list-item { list-style: none; }
 /* The box is the status's Lucide icon (tasks.css), not the system checkbox. */
@@ -316,18 +333,19 @@ li.task-list-item.is-checked > .task-line, li.task-list-item.is-checked > p > .t
 }
 
 
+/* Quotes: a quiet bar, nothing behind the text. */
 blockquote {
-  color: var(--quote-color);
-  border-inline-start: 3px solid var(--quote-color);
+  color: var(--text);
+  border-inline-start: 3px solid var(--quiet-bar);
   margin-inline: 0;
-  padding: 0.4em 1em;
-  border-radius: 4px;
+  padding: 0.1em 1em;
 }
 blockquote > :last-child { margin-bottom: 0; }
 
 table { border-collapse: collapse; display: block; overflow-x: auto; }
 th, td { border: 1px solid var(--table-hairline); padding: 0.35em 0.7em; text-align: start; }
-th { color: var(--table-header-color); }
+/* A header is told by its weight and its tint, in the text's own colour. */
+th { color: var(--text); font-weight: 600; }
 tbody tr:nth-child(even) { background: var(--table-row-alt); }
 
 table.properties { font-size: 0.85em; margin-bottom: 1.5em; color: var(--text-muted); }
@@ -373,9 +391,11 @@ figure.figure figcaption { margin-top: 0.5em; font-size: 0.9em; color: var(--tex
 figure.figure .figure-number { color: var(--accent); font-weight: 600; }
 .callout[data-callout="read"] { --callout-color: var(--aqua); }
 
+/* An embed: a quiet bar and a light tint; its title is the link, and has the accent. */
 .embed {
-  border-inline-start: 2px solid var(--accent);
-  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--quiet-bar);
+  background: color-mix(in oklch, var(--panel) 45%, transparent);
+  padding: 0.6em 1em;
   margin: 0 0 1em;
 }
 /* An embed's title is a link to where its text is from: the note, then the heading. */
@@ -551,6 +571,7 @@ a.tag {
   background: color-mix(in oklch, var(--tag-color) 14%, transparent);
   border-radius: 6px;
   padding: 0.05em 0.5em;
+  font-size: 0.9em;
   font-weight: 500;
   transition: background 0.12s;
 }
@@ -606,14 +627,6 @@ code { border-radius: 5px; }
 .code-wrap[aria-pressed="true"] { color: var(--accent); }
 .code-copy.is-done { color: var(--spring-green); }
 .code-copy.is-done .icon { -webkit-mask-image: var(--icon-copied); mask-image: var(--icon-copied); }
-
-/* Quotes: a bar in the accent, nothing behind the text. */
-blockquote { color: var(--text); border-inline-start: 3px solid var(--quote-color); border-radius: 0; padding: 0.1em 1em; }
-
-/* Lists: one marker colour at every level. */
-li::marker { font-weight: 600; }
-
-hr { height: 1px; border: none; background: var(--rule-color); }
 
 /* Tables: rounded, the header tinted, a row lit under the pointer. */
 table:not(.properties) { border-collapse: separate; border-spacing: 0; border: 1px solid var(--table-hairline); border-radius: 12px; width: fit-content; max-width: 100%; }
@@ -683,11 +696,6 @@ table.properties td { color: var(--text); }
   mask: var(--callout-icon) center / contain no-repeat;
 }
 
-.embed {
-  border-inline-start: 3px solid var(--accent);
-  background: color-mix(in oklch, var(--panel) 45%, transparent);
-  padding: 0.6em 1em;
-}
 a.internal-link.embed-title { color: var(--accent); font-weight: 600; text-decoration: none; }
 a.internal-link.embed-title:hover { text-decoration: underline; text-decoration-color: currentColor; }
 
