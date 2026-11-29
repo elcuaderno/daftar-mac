@@ -114,6 +114,10 @@ import WebKit
         let names = found.map(\.name)
         #expect(names.contains { $0.hasPrefix("Build the shelf, in progress") })
         #expect(names.contains { $0.hasPrefix("To do, ") || $0.hasPrefix("To Do, ") || $0.contains(", 2 tasks") })
+        // What the pointer does on a card VoiceOver does by name, and a card is not offered the column it is in.
+        let card = try #require(found.first { $0.name.hasPrefix("Build the shelf, in progress") })
+        #expect(card.actions.contains("Edit Task") && card.actions.contains("Open Note") && card.actions.contains("Complete"))
+        #expect(Set(card.actions.filter { $0.hasPrefix("Move to ") }) == ["Move to To Do", "Move to Done", "Move to Cancelled"], "\(card.actions)")
     }
 
     @Test func jobCardsAreElementsWithTheirApplication() async throws {
@@ -234,7 +238,8 @@ import WebKit
         let found = try await elements(TaskEditSheet(task: TaskRef(path: "Work/Plan.md", line: 3)))
         expectNamedButtons(found)
         #expect(found.contains { $0.name == "Task" })
-        #expect(found.contains { $0.name == "Repeat Rules" })
+        // Start, Created and Repeat are folded under More while they are empty.
+        #expect(found.contains { $0.name == "More Fields" })
         #expect(found.contains { $0.name == "Due date" })
     }
 

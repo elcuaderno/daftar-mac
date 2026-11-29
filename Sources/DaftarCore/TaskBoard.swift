@@ -5,7 +5,7 @@ import Foundation
 /// to done the task is ticked as a click ticks it, with its `✅` date and,
 /// for a recurring one, the next occurrence.
 public enum TaskBoard {
-    public enum Grouping: String, CaseIterable, Sendable {
+    public enum Grouping: String, CaseIterable, Sendable, Codable {
         case status, day, file, project
     }
 
@@ -27,6 +27,32 @@ public enum TaskBoard {
         public var tasks: [VaultTask]
         /// Nil for a column nothing can be dropped on, as Overdue.
         public var drop: Drop?
+        /// Why a card dropped here stays where it was, for a column that takes no drop.
+        public var refuses: String?
+
+        public init(id: String, title: String, tasks: [VaultTask], drop: Drop?, refuses: String? = nil) {
+            self.id = id
+            self.title = title
+            self.tasks = tasks
+            self.drop = drop
+            self.refuses = drop == nil ? refuses : nil
+        }
+    }
+
+    /// What a column that takes no drop says to a card dragged over it.
+    public enum Refusal {
+        public static let overdue = "A task is overdue by its date: drop it on a day instead"
+        public static let slipped = "A plan slipped by its date: drop it on a day instead"
+        public static let later = "Pick the day in Edit Task"
+        public static let grouping = "Group by Status or Day to move a card"
+    }
+
+    /// The columns worth drawing: every one that holds a task or takes a
+    /// drop. An empty Overdue, Slipped or Later goes, while To Do, Done,
+    /// Today and the vault's own statuses stay as places to drop on. No
+    /// task is ever left out by it.
+    public static func visible(_ columns: [Column]) -> [Column] {
+        columns.filter { !$0.tasks.isEmpty || $0.drop != nil }
     }
 
     /// The board of [tasks]. Done and cancelled tasks show when they closed
@@ -79,22 +105,22 @@ public enum TaskBoard {
                 }
                 columns[key, default: []].append(task)
             }
-            let all: [(String, String, Drop?)] = [
-                ("overdue", "Overdue", nil),
-                ("slipped", "Slipped", nil),
-                ("today", "Today", .due(today.description)),
-                ("tomorrow", "Tomorrow", .due(tomorrow.description)),
-                ("week", "Next 7 Days", .due(week.description)),
-                ("later", "Later", nil),
-                ("none", "No Date", .due(nil)),
+            let all: [(String, String, Drop?, String?)] = [
+                ("overdue", "Overdue", nil, Refusal.overdue),
+                ("slipped", "Slipped", nil, Refusal.slipped),
+                ("today", "Today", .due(today.description), nil),
+                ("tomorrow", "Tomorrow", .due(tomorrow.description), nil),
+                ("week", "Next 7 Days", .due(week.description), nil),
+                ("later", "Later", nil, Refusal.later),
+                ("none", "No Date", .due(nil), nil),
             ]
-            return all.map { Column(id: $0.0, title: $0.1, tasks: sortedOpen(columns[$0.0] ?? []), drop: $0.2) }
+            return all.map { Column(id: $0.0, title: $0.1, tasks: sortedOpen(columns[$0.0] ?? []), drop: $0.2, refuses: $0.3) }
         case .file:
             let byFile = Dictionary(grouping: tasks.filter { $0.task.isOpen(in: statuses) }, by: \.path)
             // Each title once, not twice in every comparison of the sort.
             let titled = byFile.keys.map { (path: $0, title: Vault.title(of: $0)) }
             return titled.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }.map {
-                Column(id: $0.path, title: $0.title, tasks: sortedOpen(byFile[$0.path]!), drop: nil)
+                Column(id: $0.path, title: $0.title, tasks: sortedOpen(byFile[$0.path]!), drop: nil, refuses: Refusal.grouping)
             }
         case .project:
             // A column for each project of each note, the notes by title and a note's projects as it writes them.
@@ -108,9 +134,61 @@ public enum TaskBoard {
                 if order != .orderedSame { return order == .orderedAscending }
                 return (a.first, a.key) < (b.first, b.key)
             }.map {
-                Column(id: $0.key, title: $0.project.isEmpty ? $0.title : "\($0.title) › \($0.project)", tasks: sortedOpen($0.tasks), drop: nil)
+                Column(id: $0.key, title: $0.project.isEmpty ? $0.title : "\($0.title) › \($0.project)", tasks: sortedOpen($0.tasks), drop: nil, refuses: Refusal.grouping)
             }
         }
+    }
+
+    /// The columns a card of the column [id] can be moved to: each that
+    /// takes a drop, but its own. None in a grouping no drop changes.
+    public static func targets(from id: Column.ID, in columns: [Column]) -> [Column] {
+        columns.filter { $0.drop != nil && $0.id != id }
+    }
+
+    /// The columns [task] can be moved to: each that takes a drop and does not hold it already.
+    public static func targets(for task: VaultTask, in columns: [Column]) -> [Column] {
+        let own = columns.first { $0.tasks.contains { $0.id == task.id } }?.id
+        return columns.filter { $0.drop != nil && $0.id != own }
+    }
+
+    /// A way an arrow key goes on the board.
+    public enum Direction: Sendable, Hashable {
+        case up, down, left, right
+    }
+
+    /// The card an arrow key goes to from the card [id] in [columns]: up and
+    /// down within its column, held at its ends; left and right to the
+    /// nearest column that holds a card, at the same row or that column's
+    /// last; nowhere past the board's edge. With no card, or one no column
+    /// holds (filtered away), the first card of the first column that has one.
+    public static func step(from id: String?, _ direction: Direction, in columns: [Column]) -> String? {
+        let first = columns.first { !$0.tasks.isEmpty }?.tasks.first?.id
+        guard let id, let c = columns.firstIndex(where: { $0.tasks.contains { $0.id == id } }),
+              let row = columns[c].tasks.firstIndex(where: { $0.id == id }) else { return first }
+        let tasks = columns[c].tasks
+        switch direction {
+        case .up: return tasks[max(row - 1, 0)].id
+        case .down: return tasks[min(row + 1, tasks.count - 1)].id
+        case .left, .right:
+            let others = direction == .left ? Array(columns[..<c].reversed()) : Array(columns[(c + 1)...])
+            guard let next = others.first(where: { !$0.tasks.isEmpty }) else { return id }
+            return next.tasks[min(row, next.tasks.count - 1)].id
+        }
+    }
+
+    /// The column a card of the column [id] moves to with ⇧← or ⇧→: the
+    /// nearest one that way that takes a drop, and what it writes. Nil at
+    /// the board's edge, and in a grouping no drop changes.
+    public static func neighbourDrop(of id: Column.ID, _ direction: Direction, in columns: [Column]) -> (column: Column, drop: Drop)? {
+        guard let c = columns.firstIndex(where: { $0.id == id }) else { return nil }
+        let others: [Column]
+        switch direction {
+        case .left: others = columns[..<c].reversed()
+        case .right: others = Array(columns[(c + 1)...])
+        case .up, .down: return nil
+        }
+        guard let next = others.first(where: { $0.drop != nil }), let drop = next.drop else { return nil }
+        return (next, drop)
     }
 
     /// [tasks] in the order of [open], with each task's day and rank worked

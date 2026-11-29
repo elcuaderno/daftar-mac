@@ -163,6 +163,8 @@ import Testing
             _ = Recurrence(text)
             _ = Recurrence("every " + text)
             _ = BaseSpan.parse(text)
+            // A typed day is a real day, or none.
+            if let day = DayPhrase.parse(text, today: Day(year: 2026, month: 11, day: 25)) { #expect(Day(day.description) == day) }
         }
         for text in ["0000-01-01", "9999-12-31", "2026-02-29", "2024-02-29", "2026-13-01", "-001-01-01"] {
             if let day = Day(text) {
@@ -379,6 +381,9 @@ import Testing
             _ = DailyNotes(json: data)
             _ = Templates(json: data)
             _ = ReadingPlaces(data: data)
+            // The board's state: whatever the file holds, a state comes back, and it is one that is written back the same.
+            let board = BoardState.decode(data)
+            #expect(BoardState.decode(board.encoded()) == board && board.query.isEmpty)
             _ = ConfigFile(text: text)
             // A list of names reads back as it was written.
             _ = ConfigFile(text: "x = " + text).strings("x")

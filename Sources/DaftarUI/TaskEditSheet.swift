@@ -31,7 +31,13 @@ struct TaskEditSheet: View {
     @ViewState private var notePath = ""
     @ViewState private var headingLine: Int?
 
-    init(task: TaskRef) { self.task = task }
+    /// Opens a note at a line: the subtitle of an edited task is a link to it.
+    var onOpen: ((String, Int) -> Void)?
+
+    init(task: TaskRef, onOpen: ((String, Int) -> Void)? = nil) {
+        self.task = task
+        self.onOpen = onOpen
+    }
     init(new: NewTask) { self.new = new }
     @Environment(\.dismiss) private var dismiss
     @ViewState private var before: TaskFields?
@@ -40,10 +46,16 @@ struct TaskEditSheet: View {
     @FocusState private var focused: Bool
 
     @FocusState private var reasonFocused: Bool
+    /// The Start, Created and Repeat rows are shown: they are seldom set.
+    @ViewState private var more = false
+    /// The save was refused, as the line changed: the form offers to read it again.
+    @ViewState private var refused = false
+    /// The date fields with words typed in them: Return there sets the date and does not save.
+    @ViewState private var typing: Set<String> = []
 
     /// Each status's look by its type; a status of the vault's own is drawn
-    /// as the default of its type, with its name.
-    private static func look(_ type: TaskState) -> (symbol: String, color: Color) {
+    /// as the default of its type, with its name. The board's cards draw their boxes by it.
+    static func look(_ type: TaskState) -> (symbol: String, color: Color) {
         switch type {
         case .todo: ("square", Palette.accent)
         case .inProgress: ("square.inset.filled", Palette.purple)
@@ -59,34 +71,55 @@ struct TaskEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
-                Image(systemName: "checklist")
-                    .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(LinearGradient(colors: [Palette.accent, Palette.purple], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .shadow(color: Palette.accent.opacity(0.4), radius: 8, y: 3)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(new == nil ? "Edit Task" : "New Task").font(.title2.weight(.semibold))
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(new == nil ? "Edit Task" : "New Task").font(.title3.weight(.semibold))
+                if let task, let onOpen {
+                    // Where the task is, as a link to it.
+                    Button {
+                        dismiss()
+                        onOpen(task.path, task.line)
+                    } label: {
+                        Label(subtitle, systemImage: "arrow.up.right").labelStyle(TrailingIcon())
+                    }
+                    .buttonStyle(.link)
+                    .help("Open \(task.path) at the task")
+                    .accessibilityLabel("Open \(subtitle)")
+                } else {
+                    Text(subtitle).foregroundStyle(.secondary)
                 }
             }
+            .lineLimit(1)
             if before == nil {
                 Text(error ?? "Reading the task…").foregroundStyle(error == nil ? Color.secondary : Palette.red)
             } else {
                 form
             }
-            if let error, before != nil {
-                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.red).font(.callout)
+            if let message = error, before != nil {
+                HStack {
+                    Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Palette.red).font(.callout)
+                    if refused {
+                        Button("Load Again") {
+                            error = nil
+                            refused = false
+                            load()
+                        }
+                        .help("Read the task from the note again; what was typed here goes")
+                    }
+                }
             }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.glass)
                 Button(new == nil ? "Save" : "Add Task") { save() }
-                    .keyboardShortcut(.defaultAction).buttonStyle(.glassProminent).tint(Palette.accent)
+                    // Return in a date field sets the date typed there, and does not save.
+                    .keyboardShortcut(typing.isEmpty ? .defaultAction : nil).buttonStyle(.glassProminent).tint(Palette.accent)
                     .disabled(!canSave)
             }
+        }
+        // ⌘Return saves from any field, the task's own text and a date field too.
+        .background {
+            Button("Save", action: save).keyboardShortcut(.return, modifiers: .command)
+                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
         .padding(24)
         .frame(width: 680)
@@ -96,7 +129,11 @@ struct TaskEditSheet: View {
     }
 
     private var subtitle: String {
-        if let task { return "\(Vault.title(of: task.path)), line \(task.line + 1)" }
+        if let task {
+            // The note and the task's project, as a card says it.
+            let group = store.index.tasks.first { $0.path == task.path && $0.task.line == task.line }?.task.group ?? ""
+            return group.isEmpty ? Vault.title(of: task.path) : "\(Vault.title(of: task.path)) › \(group)"
+        }
         return noteExists ? "In \(Vault.title(of: notePath))" : "Pick the note it goes in"
     }
 
@@ -177,6 +214,11 @@ struct TaskEditSheet: View {
             .scrollIndicators(.never)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Status")
+            .chooser { step in
+                let all = store.index.statuses.all
+                guard let at = all.firstIndex(where: { $0.symbol == fields.status }) else { return }
+                choose(all[min(max(at + step, 0), all.count - 1)], askingReason: false)
+            }
         }
         row("Reason") {
             TextField(store.index.statuses.isClosed(fields.status) ? "Why it was closed" : "Why it is waiting", text: Binding {
@@ -196,43 +238,100 @@ struct TaskEditSheet: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Priority")
+            .chooser { step in
+                let at = Self.priorities.firstIndex { $0.0 == fields.priority } ?? 0
+                fields.priority = Self.priorities[min(max(at + step, 0), Self.priorities.count - 1)].0
+            }
         }
         row("Dates") {
             VStack(alignment: .leading, spacing: 6) {
-                DateField(title: "Due", symbol: "calendar", color: Palette.accent, value: $fields.due)
-                DateField(title: "Scheduled", symbol: "hourglass", color: Palette.blue, value: $fields.scheduled)
-                DateField(title: "Start", symbol: "airplane.departure", color: Palette.purple, value: $fields.start)
-                DateField(title: "Created", symbol: "plus.circle", color: Palette.green, value: $fields.created)
+                date("Due", "calendar", Palette.accent, $fields.due)
+                date("Scheduled", "hourglass", Palette.blue, $fields.scheduled)
+                // The day it closed, while it stays closed: a status changed here writes its own.
+                if let before, closed(before.status) == .done, closed(fields.status) == .done {
+                    date("Done", "checkmark.circle", Palette.green, $fields.done, presets: false)
+                }
+                if let before, closed(before.status) == .cancelled, closed(fields.status) == .cancelled {
+                    date("Cancelled", "xmark.circle", Palette.red, $fields.cancelled, presets: false)
+                }
             }
         }
-        row("Repeat") {
-            HStack {
-                TextField("every week", text: Binding { fields.recurring ?? "" } set: { fields.recurring = $0.isEmpty ? nil : $0 })
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Repeat")
-                Menu {
-                    ForEach(["every day", "every week", "every 2 weeks", "every month", "every jalali month", "every year", "every week when done"], id: \.self) { rule in
-                        Button(rule) { fields.recurring = rule }
-                    }
-                    Divider()
-                    Button("Never") { fields.recurring = nil }
-                } label: { Image(systemName: "repeat") }
-                .fixedSize()
-                .help("Common repeat rules")
-                .accessibilityLabel("Repeat Rules")
-                .tint(Palette.pink)
-                if let rule = fields.recurring, Recurrence(rule) == nil {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.yellow)
-                        .help("Daftar repeats only plain intervals, such as every 2 weeks or every jalali month; Obsidian reads the rest.")
-                        .accessibilityLabel("Daftar repeats only plain intervals, such as every 2 weeks or every jalali month; Obsidian reads the rest.")
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Button {
+                withMotion(.snappy) { more.toggle() }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).rotationEffect(.degrees(more ? 90 : 0))
+                    Text("More")
                 }
+                .font(.callout.weight(.semibold)).foregroundStyle(.secondary).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(width: 64, alignment: .trailing)
+            .help(more ? "Hide Start, Created and Repeat" : "Show Start, Created and Repeat")
+            .accessibilityLabel(more ? "Fewer Fields" : "More Fields")
+            if !more, let summary = moreSummary {
+                Text(summary).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        if more {
+            row("") {
+                VStack(alignment: .leading, spacing: 6) {
+                    date("Start", "airplane.departure", Palette.purple, $fields.start)
+                    date("Created", "plus.circle", Palette.green, $fields.created)
+                }
+            }
+            row("Repeat") { repeatField }
+        }
+    }
+
+    /// A date row of the form; Return in its words sets the date and does not save.
+    private func date(_ title: String, _ symbol: String, _ color: Color, _ value: Binding<String?>, presets: Bool = true) -> some View {
+        DateField(title: title, symbol: symbol, color: color, value: value, presets: presets) { words in
+            if words { typing.insert(title) } else { typing.remove(title) }
+        }
+    }
+
+    /// The type of [status] when it closes a task.
+    private func closed(_ status: Character) -> TaskState? {
+        let type = store.index.statuses.type(status)
+        return type == .done || type == .cancelled ? type : nil
+    }
+
+    /// What the folded rows hold, said beside More.
+    private var moreSummary: String? {
+        let parts = [fields.start.map { "Starts \($0)" }, fields.created.map { "Created \($0)" }, fields.recurring.map { "Repeats \($0)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private var repeatField: some View {
+        HStack {
+            TextField("every week", text: Binding { fields.recurring ?? "" } set: { fields.recurring = $0.isEmpty ? nil : $0 })
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Repeat")
+            Menu {
+                ForEach(["every day", "every week", "every 2 weeks", "every month", "every jalali month", "every year", "every week when done"], id: \.self) { rule in
+                    Button(rule) { fields.recurring = rule }
+                }
+                Divider()
+                Button("Never") { fields.recurring = nil }
+            } label: { Image(systemName: "repeat") }
+            .fixedSize()
+            .help("Common repeat rules")
+            .accessibilityLabel("Repeat Rules")
+            .tint(Palette.pink)
+            if let rule = fields.recurring, Recurrence(rule) == nil {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.yellow)
+                    .help("Daftar repeats only plain intervals, such as every 2 weeks or every jalali month; Obsidian reads the rest.")
+                    .accessibilityLabel("Daftar repeats only plain intervals, such as every 2 weeks or every jalali month; Obsidian reads the rest.")
             }
         }
     }
 
     /// A new status takes the old reason away, unless one was written here
-    /// already; cancelling asks for the reason in its field.
-    private func choose(_ status: TaskStatus) {
+    /// already; cancelling asks for the reason in its field, but not when the
+    /// arrow keys pass over it.
+    private func choose(_ status: TaskStatus, askingReason: Bool = true) {
         guard status.symbol != fields.status else { return }
         fields.status = status.symbol
         if status.symbol == before?.status, fields.reason == nil {
@@ -240,7 +339,7 @@ struct TaskEditSheet: View {
         } else if fields.reason == before?.reason {
             fields.reason = nil
         }
-        if status.type == .cancelled { reasonFocused = true }
+        if askingReason, status.type == .cancelled { reasonFocused = true }
     }
 
     private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -289,6 +388,7 @@ struct TaskEditSheet: View {
         }
         before = found
         fields = found
+        more = found.start != nil || found.created != nil || found.recurring != nil
         focused = true
     }
 
@@ -307,40 +407,99 @@ struct TaskEditSheet: View {
         }
         guard let task else { return }
         if store.editTask(path: task.path, line: task.line, before: before, fields: fields) { dismiss() }
-        else { error = "The note changed before the save. Nothing was written." }
+        else {
+            error = "The note changed before the save. Nothing was written."
+            refused = true
+        }
     }
 }
 
-/// A date that can be there or not: a switch, then the date.
+/// A date that can be there or not. Unset, it offers the near days as
+/// chips and takes a day in words ("tomorrow", "fri", "+3d", `DayPhrase`);
+/// set, it says the day in words beside the date, with a picker and a
+/// cross that clears it. What is written is always `YYYY-MM-DD`.
 struct DateField: View {
     var title: String
     var symbol: String
     var color: Color
     @Binding var value: String?
+    /// Offers Today, Tomorrow, Monday and a week on while unset, and can be cleared once set.
+    /// A done or cancelled date can only be corrected: a closed task keeps the day it closed.
+    var presets = true
+    /// Words are typed in the field, or are not any more.
+    var onTyping: (Bool) -> Void = { _ in }
+    @ViewState private var words = ""
 
     var body: some View {
+        let today = Day.today()
         HStack(spacing: 8) {
-            Toggle(isOn: Binding { value != nil } set: { value = $0 ? (value ?? Day.today().description) : nil }) {
-                Label(title, systemImage: symbol).foregroundStyle(value == nil ? Color.secondary : color).frame(width: 110, alignment: .leading)
-            }
-            .toggleStyle(.switch).controlSize(.small).tint(color)
-            if value.flatMap({ Day($0) }) == nil {
+            Label(title, systemImage: symbol).foregroundStyle(value == nil ? Color.secondary : color).frame(width: 100, alignment: .leading)
+                .accessibilityHidden(true)
+            if let current = value {
+                if let day = Day(current) {
+                    // One text, so it is read as one: the day in words, then the date.
+                    Text("\(Text(RelativeDay.label(day, today: today)).fontWeight(.medium).foregroundStyle(color))  \(Text(current).font(.callout.monospacedDigit()).foregroundStyle(.secondary))")
+                    .accessibilityLabel("\(title) date")
+                    .accessibilityValue("\(RelativeDay.label(day, today: today)), \(current)")
+                    DayPickerButton(selected: day, name: title) { value = $0.description }
+                } else {
+                    // Not a day: written so in the note, and shown as it is.
+                    Text(current).foregroundStyle(Palette.red).help("Not a day: pick one, or clear it")
+                        .accessibilityLabel("\(title) date")
+                        .accessibilityValue("\(current), not a day")
+                    DayPickerButton(selected: nil, name: title) { value = $0.description }
+                }
+                if presets {
+                    Button { value = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        .help("Clear the \(title.lowercased()) date")
+                        .accessibilityLabel("Clear \(title)")
+                }
+            } else {
+                if presets {
+                    ForEach(Self.presets(today: today), id: \.name) { preset in
+                        Button(preset.name) { value = preset.day.description }
+                            .buttonStyle(.plain)
+                            .font(.callout)
+                            .lineLimit(1).fixedSize()
+                            .foregroundStyle(color)
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(color.opacity(0.12), in: Capsule())
+                            .help(preset.day.description)
+                            .accessibilityLabel("\(title) \(preset.spoken)")
+                    }
+                }
+                TextField("tomorrow, fri, +3d…", text: $words)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 128)
+                    .onSubmit(take)
+                    .accessibilityLabel("\(title) date")
+                if !words.isEmpty {
+                    let day = DayPhrase.parse(words, today: today)
+                    Text(day.map { "\(RelativeDay.label($0, today: today)) · \($0.description)" } ?? "not a day")
+                        .font(.caption).foregroundStyle(day == nil ? Palette.red : color)
+                        .lineLimit(1)
+                }
                 DayPickerButton(selected: nil, name: title) { value = $0.description }
             }
-            if let current = value, let day = Day(current) {
-                DatePicker("", selection: Binding {
-                    Calendar.current.date(from: DateComponents(year: day.year, month: day.month, day: day.day)) ?? Date()
-                } set: { date in
-                    value = Day(date: date, in: .current).description
-                }, displayedComponents: .date)
-                .labelsHidden().datePickerStyle(.field)
-                .accessibilityLabel("\(title) date")
-                DayPickerButton(selected: day, name: title) { value = $0.description }
-                Text(Self.relative(day)).font(.caption).foregroundStyle(color)
-                    .padding(.horizontal, 6).padding(.vertical, 1).background(color.opacity(0.12), in: Capsule())
-                    .accessibilityHidden(true)
-            }
         }
+        // On the row, not the field: a chip or the picker sets the date and the field goes with the words still in it.
+        .onChange(of: words.isEmpty) { onTyping(!words.isEmpty) }
+        .onChange(of: value) { if value != nil { words = "" } }
+        .onDisappear { if !words.isEmpty { onTyping(false) } }
+    }
+
+    /// The day typed, when it names one.
+    private func take() {
+        guard let day = DayPhrase.parse(words, today: .today()) else { return }
+        value = day.description
+        words = ""
+    }
+
+    /// The days a date is most often set to.
+    static func presets(today: Day) -> [(name: String, spoken: String, day: Day)] {
+        [("Today", "Today", today), ("Tomorrow", "Tomorrow", today.adding(days: 1)), ("Mon", "Next Monday", DayPhrase.next(0, after: today)),
+         ("+1 Week", "In a Week", today.adding(days: 7))]
     }
 
     static func relative(_ day: Day) -> String {
@@ -352,6 +511,31 @@ struct DateField: View {
         case 2...: return "in \(days) days"
         default: return "\(-days) days ago"
         }
+    }
+}
+
+/// A label whose icon is after its title: a link that leaves the sheet.
+private struct TrailingIcon: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.title
+            configuration.icon.font(.caption.weight(.semibold))
+        }
+    }
+}
+
+extension View {
+    /// A row of pills that is one stop of the Tab key: ← and → choose the one before or after.
+    func chooser(_ step: @escaping (Int) -> Void) -> some View {
+        focusable()
+            .onKeyPress(.leftArrow) {
+                step(-1)
+                return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                step(1)
+                return .handled
+            }
     }
 }
 

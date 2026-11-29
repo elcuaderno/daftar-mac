@@ -9,10 +9,12 @@ import Testing
 /// Where `TaskListViewsTests.picture` writes Today and the board, when asked:
 /// `DAFTAR_TASKS_PICTURE=/tmp/tasks swift test --filter TaskListViewsTests/picture`
 /// writes `/tmp/tasks-today.png` and `/tmp/tasks-empty.png` (a vault with
-/// no task), drawn by the view itself with no window on screen: the page
-/// with no scroll view around it, which an off-screen snapshot leaves
-/// blank. The board is not drawn this way: its columns are glass in a
-/// scroll view.
+/// no task), drawn by the view itself with no window on screen, and
+/// `TaskListViewsTests/boardPicture` the board, dark and light
+/// (`/tmp/tasks-board-status.png`, `-board-day.png`, `-board-narrow.png`, each with a
+/// `-light` twin). The board's columns are glass in a scroll view, which an
+/// off-screen snapshot leaves white, so it is drawn with `boardPlain`:
+/// plain stacks on panel fills, the same cards and headers.
 private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PICTURE"]
 
 /// The lists of tasks as the views draw them, on a made-up vault: projects
@@ -436,12 +438,465 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         return store
     }
 
-    private func draw<V: View>(_ view: V, size: CGSize, to path: String, store: VaultStore? = nil) async throws {
+    /// The board as a picture: by status and by day at a wide window's size, and in a narrow one.
+    @Test func boardPicture() async throws {
+        guard let tasksPicture else { return }
+        for dark in [true, false] {
+            let name = dark ? "" : "-light"
+            try await draw(BoardView(model: board()).environment(\.boardPlain, true), size: CGSize(width: 1700, height: 900),
+                to: "\(tasksPicture)-board-status\(name).png", dark: dark)
+            try await draw(BoardView(model: board(.day)).environment(\.boardPlain, true), size: CGSize(width: 1700, height: 900),
+                to: "\(tasksPicture)-board-day\(name).png", dark: dark)
+            try await draw(BoardView(model: board()).environment(\.boardPlain, true), size: CGSize(width: 700, height: 900),
+                to: "\(tasksPicture)-board-narrow\(name).png", dark: dark)
+        }
+    }
+
+    /// Cards alone, as they are and as under the pointer: the two buttons are there only then.
+    @Test func cardPicture() async throws {
+        guard let tasksPicture else { return }
+        let tasks = BoardView.shown(store.index.tasks, excluded: store.excluded, file: nil, query: "", folders: store.settings.taskFolders)
+        let columns = TaskBoard.columns(tasks, by: .status, today: .today(), statuses: store.index.statuses)
+        let some = ["Renew the passport", "Book the train", "Review the wiring diagram", "Dig"].compactMap { text in tasks.first { $0.task.text == text } }
+        for dark in [true, false] {
+            try await draw(CardsPicture(tasks: some, columns: columns), size: CGSize(width: 660, height: 420), to: "\(tasksPicture)-board-cards\(dark ? "" : "-light").png", dark: dark)
+        }
+    }
+
+    private struct CardsPicture: View {
+        var tasks: [VaultTask]
+        var columns: [TaskBoard.Column]
+        @FocusState private var focus: String?
+
+        var body: some View {
+            HStack(alignment: .top, spacing: 20) {
+                ForEach([false, true], id: \.self) { lit in
+                    VStack(spacing: 8) {
+                        ForEach(tasks) { BoardCard(task: $0, targets: TaskBoard.targets(for: $0, in: columns), model: WindowModel(), focus: $focus, lit: lit) }
+                    }
+                    .frame(width: 284)
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    /// A window's model whose board is this vault's, grouped by [grouping].
+    private func board(_ grouping: TaskBoard.Grouping = .status) -> WindowModel {
+        let model = WindowModel()
+        model.followBoard(of: store)
+        model.board.grouping = grouping
+        return model
+    }
+
+    /// The grouping and the filters are the window's, not the board view's:
+    /// a card's click opens its note, the view goes, and ⌘2 shows the board as it was left.
+    @Test func theBoardIsAsItWasLeftAfterACardsNoteWasOpened() {
+        let model = WindowModel()
+        model.showsBoard = true
+        model.followBoard(of: store)
+        model.board = BoardState(grouping: .day, file: "Tasks/Home.md", query: "shelf", allClosed: true, checklists: true)
+        model.open("Tasks/Home.md", line: 1, store: store)
+        #expect(!model.showsBoard)
+        model.showsBoard = true
+        model.followBoard(of: store)
+        #expect(model.board == BoardState(grouping: .day, file: "Tasks/Home.md", query: "shelf", allClosed: true, checklists: true))
+    }
+
+    /// The state is kept by the vault's folder in the app's state folder:
+    /// another window, or the next launch, starts from it, without the typed words.
+    @Test func theBoardsStateIsKeptForTheVaultAndReadByAnotherWindow() throws {
+        let file = BoardState.file(of: root, in: store.settings.stateDirectory)
+        #expect(file.lastPathComponent == "board-\(VaultTabs.hash(of: root)).json" && file.path.hasPrefix(root.appending(path: "config/state").path))
+        let model = WindowModel()
+        // Nothing is kept before the vault's state was read: a write then would be of the defaults.
+        model.board.grouping = .file
+        model.keepBoard(of: store)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        model.followBoard(of: store)
+        #expect(model.board == BoardState())
+        // Reading writes nothing, and neither do typed words alone.
+        model.keepBoard(of: store)
+        model.board.query = "shelf"
+        model.keepBoard(of: store)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        model.board.grouping = .project
+        model.board.file = "Tasks/Home.md"
+        model.board.checklists = true
+        model.keepBoard(of: store)
+        let second = WindowModel()
+        second.followBoard(of: store)
+        #expect(second.board == BoardState(grouping: .project, file: "Tasks/Home.md", checklists: true))
+        // A model that holds another vault's state reads this vault's: nothing of the vault before stays.
+        let other = WindowModel()
+        other.boardRoot = root.appending(path: "elsewhere")
+        other.board = BoardState(grouping: .day, file: "Other.md", query: "words", allClosed: true)
+        other.followBoard(of: store)
+        #expect(other.board == second.board)
+        // A vault never shown on the board starts from the defaults.
+        let fresh = BoardState.read(from: BoardState.file(of: root.appending(path: "elsewhere"), in: store.settings.stateDirectory))
+        #expect(fresh == BoardState())
+    }
+
+    /// A kept note that holds no task any more filters nothing, and the state is not rewritten for it.
+    @Test func aKeptNoteThatWentFiltersNothing() {
+        let files = BoardView.files(store.index.tasks.map(\.path))
+        #expect(BoardView.file("Tasks/Home.md", among: files) == "Tasks/Home.md")
+        #expect(BoardView.file("Tasks/Gone.md", among: files) == nil)
+        #expect(BoardView.file(nil, among: files) == nil)
+    }
+
+    /// The board laid out with no screen: every column is inside the window,
+    /// each card is inside its column, and no card lies over another.
+    @Test func theBoardsColumnsAndCardsDoNotOverlap() async throws {
+        let size = CGSize(width: 1700, height: 900)
+        let found = try await frames(BoardView(model: board()).environment(\.boardPlain, true), size: size)
+        let tasks = BoardView.shown(store.index.tasks, excluded: store.excluded, file: nil, query: "", folders: store.settings.taskFolders)
+        let columns = TaskBoard.columns(tasks, by: .status, today: .today(), statuses: store.index.statuses)
+        #expect(columns.count == 5)
+        var cards = 0
+        for (title, tasks) in columns.map({ ($0.title, $0.tasks) }) {
+            let header = try #require(found.first { $0.name == "\(title), \(Spoken.count(tasks.count, "task"))" }, "no header for \(title)")
+            // The header is named inside its padding (12) and the column's (8): the column is that much wider.
+            let column = header.frame.insetBy(dx: -20, dy: 0)
+            #expect(column.minX >= 0 && column.maxX <= size.width, "\(header.name) is at \(column)")
+            var above = header.frame
+            for task in tasks.prefix(BoardScroll<EmptyView>.plainCards) {
+                let name = Spoken.task(task.task, note: Vault.title(of: task.path), today: .today())
+                let card = try #require(found.first { $0.name == name }, "no card for \(task.task.text)")
+                #expect(card.frame.minX >= column.minX && card.frame.maxX <= column.maxX, "\(task.task.text) is at \(card.frame), outside \(column)")
+                #expect(card.frame.minY >= above.maxY - 0.5, "\(task.task.text) at \(card.frame) lies over \(above)")
+                #expect(card.frame.height > 20)
+                above = card.frame
+                cards += 1
+            }
+        }
+        #expect(cards > 12)
+    }
+
+    /// The columns share the window: wider in a wide one, never under a card's width, and scrolling when there are more than fit.
+    @Test func theColumnsShareTheWindow() async throws {
+        #expect(BoardView.columnWidth(in: 1800, columns: 5) == 342)
+        #expect(BoardView.columnWidth(in: 1800, columns: 4) == 360)
+        #expect(BoardView.columnWidth(in: 1000, columns: 5) == 260)
+        #expect(BoardView.columnWidth(in: 0, columns: 0) == 260 && BoardView.columnWidth(in: -40, columns: 3) == 260)
+        let titles = ["To Do", "In Progress", "In Review", "Done", "Cancelled"]
+        for (size, each, inside) in [(CGSize(width: 1800, height: 900), CGFloat(342), 5), (CGSize(width: 1000, height: 900), CGFloat(260), 3)] {
+            let found = try await frames(BoardView(model: board()).environment(\.boardPlain, true), size: size)
+            let headers = titles.compactMap { title in found.first { $0.name.hasPrefix("\(title), ") } }
+            #expect(headers.count == 5)
+            // A header stands inside its column's padding (8).
+            #expect(headers.allSatisfy { abs($0.frame.width + 16 - each) < 1 }, "\(headers.map(\.frame.width)) at \(size.width)")
+            #expect(headers.filter { $0.frame.maxX + 8 <= size.width }.count == inside, "\(headers.map(\.frame.maxX)) at \(size.width)")
+            for (left, right) in zip(headers, headers.dropFirst()) { #expect(right.frame.minX - left.frame.maxX >= 16 + BoardView.gap - 1) }
+        }
+        // By day the empty columns that take no drop are not drawn; the empty ones that do say they take one.
+        let day = try await frames(BoardView(model: board(.day)).environment(\.boardPlain, true), size: CGSize(width: 1800, height: 900))
+        #expect(!day.contains { $0.name.hasPrefix("Later, ") } && day.contains { $0.name.hasPrefix("Overdue, 1 task") } && day.contains { $0.name.hasPrefix("Tomorrow, ") })
+    }
+
+    /// The note filter lists the notes whose tasks the board shows, with their open tasks, and the checklist notes apart.
+    @Test func theNoteFilterListsTaskNotesFirst() {
+        let menu = BoardView.fileMenu(store.index.tasks, folders: store.settings.taskFolders, excluded: store.excluded, statuses: store.index.statuses)
+        #expect(menu.primary == [BoardView.FileMenu.Row(path: "Tasks/Home.md", title: "Home", open: 28)])
+        #expect(menu.other == [BoardView.FileMenu.Row(path: "Learning/Go.md", title: "Go", open: 2)])
+        #expect(menu.paths == ["Tasks/Home.md", "Learning/Go.md"])
+        // With no task folders named there are no checklists: every note is a task note, by title.
+        let all = BoardView.fileMenu(store.index.tasks, folders: [], statuses: store.index.statuses)
+        #expect(all.primary.map(\.title) == ["Go", "Home"] && all.other.isEmpty)
+        // A dated box makes a note outside the folders a task note; a closed one is not counted as open.
+        let dated = VaultTask(path: "Learning/Rust.md", task: NoteParser.parse("- [x] Read 📅 2026-10-01\n").tasks[0])
+        let more = BoardView.fileMenu(store.index.tasks + [dated], folders: ["Tasks"], statuses: store.index.statuses)
+        #expect(more.primary.map(\.path) == ["Tasks/Home.md", "Learning/Rust.md"] && more.primary[1].open == 0)
+        #expect(BoardView.fileMenu([], folders: ["Tasks"]) == BoardView.FileMenu())
+    }
+
+    /// The board is driven from the keys: ⌘F puts them in the filter, where
+    /// a letter is a letter and no card's key; Escape empties it and gives
+    /// the keys to the first card, E edits the card with the keys, J goes
+    /// down a column and L to the next one.
+    @Test func theBoardTakesTheKeys() async throws {
+        _ = NSApplication.shared
+        let model = board()
+        model.showsBoard = true
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1400, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: BoardView(model: model).environment(\.boardPlain, true).environment(store).frame(width: 1400, height: 800))
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        // Every suite runs at once and windows come and go: the window is made key again before
+        // each key, and each step is waited for, not timed.
+        func type(_ characters: String, code: UInt16 = 0) throws {
+            if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+            window.sendEvent(event)
+        }
+        func spin() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        func eventually(_ condition: () -> Bool) async -> Bool {
+            for _ in 0..<100 where !condition() {
+                // The run loop turns too: SwiftUI moves the keys at the end of one.
+                spin()
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+            return condition()
+        }
+        /// E on the card with the keys, once it has them: [task] is edited.
+        func edits(_ task: VaultTask) async throws -> Bool {
+            let wanted = TaskRef(path: task.path, line: task.task.line)
+            for _ in 0..<20 {
+                // The keys move a turn after the arrow: wait for it before E.
+                spin()
+                try await Task.sleep(for: .milliseconds(100))
+                model.taskEdit = nil
+                try type("e", code: 14)
+                if await eventually({ model.taskEdit != nil }), model.taskEdit == wanted {
+                    model.taskEdit = nil
+                    try await Task.sleep(for: .milliseconds(200))
+                    return true
+                }
+            }
+            return false
+        }
+        let columns = TaskBoard.visible(TaskBoard.columns(store.index.tasks.filter { $0.path.hasPrefix("Tasks/") }, by: .status, today: .today(), statuses: store.index.statuses))
+
+        model.find(.showFindInterface)
+        #expect(model.boardFind == 1)
+        #expect(await eventually { window.firstResponder is NSTextView }, "the filter has the keys")
+        try type("e", code: 14)
+        #expect(await eventually { model.board.query == "e" }, "the letter went to the filter")
+        #expect(model.taskEdit == nil, "no card took the letter")
+        try type("\u{1b}", code: 53)
+        #expect(await eventually { model.board.query.isEmpty && !(window.firstResponder is NSTextView) })
+        #expect(try await edits(columns[0].tasks[0]))
+        try type("j", code: 38)
+        #expect(try await edits(columns[0].tasks[1]))
+        try type("l", code: 37)
+        #expect(try await edits(columns[1].tasks[0]))
+        // ⇧→ moves the card to the next column that takes it, as a drop there would write it.
+        let moved = columns[1].tasks[0], next = try #require(TaskBoard.neighbourDrop(of: columns[1].id, .right, in: columns))
+        guard case .status(let symbol, _) = next.drop else { Issue.record("\(next.drop)"); return }
+        let shift = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift, .numericPad, .function], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124))
+        window.makeKeyAndOrderFront(nil)
+        window.sendEvent(shift)
+        let file = root.appending(path: moved.path)
+        for _ in 0..<100 where !(try String(contentsOf: file, encoding: .utf8)).contains("- [\(symbol)] \(moved.task.text)") {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")[moved.task.line].hasPrefix("- [\(symbol)] \(moved.task.text)"))
+    }
+
+    /// Words typed in a date field, then a chip: the chip's day is set and the words go, so
+    /// Return saves again and a cleared date's field starts empty.
+    @Test func aChipTakesTheWordsTypedAway() async throws {
+        _ = NSApplication.shared
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil)).environment(store))
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        func dueField() -> NSTextField? { fields(hosting).first { $0.placeholderString == "tomorrow, fri, +3d…" } }
+        /// Presses the element VoiceOver names [name].
+        func press(_ name: String) -> Bool {
+            var done = false
+            func walk(_ node: Any, depth: Int) {
+                guard !done, depth < 40, let element = node as? NSObject else { return }
+                let label = element.responds(to: NSSelectorFromString("accessibilityLabel")) ? element.perform(NSSelectorFromString("accessibilityLabel"))?.takeUnretainedValue() as? String : nil
+                if label == name, element.responds(to: NSSelectorFromString("accessibilityPerformPress")) {
+                    _ = element.perform(NSSelectorFromString("accessibilityPerformPress"))
+                    done = true
+                    return
+                }
+                let children = element.responds(to: NSSelectorFromString("accessibilityChildren")) ? element.perform(NSSelectorFromString("accessibilityChildren"))?.takeUnretainedValue() as? [Any] : nil
+                for child in children ?? [] { walk(child, depth: depth + 1) }
+            }
+            walk(hosting, depth: 0)
+            return done
+        }
+        let due = try #require(dueField())
+        window.makeFirstResponder(due)
+        let editor = try #require(due.currentEditor() as? NSTextView)
+        editor.insertText("fr", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(300))
+        _ = hosting.accessibilityChildren()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(press("Due Tomorrow"))
+        try await Task.sleep(for: .milliseconds(500))
+        _ = hosting.accessibilityChildren()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(placed(in: hosting).contains { $0.name == "Clear Due" })
+        #expect(press("Clear Due"))
+        try await Task.sleep(for: .milliseconds(500))
+        hosting.layoutSubtreeIfNeeded()
+        #expect(try #require(dueField()).stringValue == "", "the words typed before the chip are gone")
+    }
+
+    /// The task form takes a day in words: "fri" typed in Due and Return set the next Friday.
+    @Test func theTaskFormTakesADayInWords() async throws {
+        _ = NSApplication.shared
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil)).environment(store))
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        let due = try #require(fields(hosting).first { $0.placeholderString == "tomorrow, fri, +3d…" })
+        #expect(placed(in: hosting).contains { $0.name == "Due Tomorrow" }, "the chips are offered while there is no date")
+        window.makeFirstResponder(due)
+        let editor = try #require(due.currentEditor() as? NSTextView)
+        editor.insertText("fri", replacementRange: editor.selectedRange())
+        try await Task.sleep(for: .milliseconds(300))
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try await Task.sleep(for: .milliseconds(300))
+        _ = hosting.accessibilityChildren()
+        try await Task.sleep(for: .milliseconds(800))
+        let friday = DayPhrase.next(4, after: .today())
+        let found = placed(in: hosting)
+        let date = try #require(found.first { $0.name == "Due date" })
+        #expect(date.value == "\(RelativeDay.label(friday, today: .today())), \(friday)", "\(date)")
+        #expect(found.contains { $0.name == "Clear Due" })
+        #expect(!found.contains { $0.name == "Due Tomorrow" })
+    }
+
+    @Test func taskFormPicture() async throws {
+        guard let tasksPicture else { return }
+        // Due today and repeating, so More is open; done, with its day; and a new task.
+        for (name, view, height) in [("open", AnyView(TaskEditSheet(task: TaskRef(path: "Tasks/Home.md", line: 10), onOpen: { _, _ in })), 560.0),
+                                     ("done", AnyView(TaskEditSheet(task: TaskRef(path: "Tasks/Home.md", line: 31), onOpen: { _, _ in })), 480),
+                                     ("new", AnyView(TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil))), 520)] {
+            for dark in [true, false] {
+                try await draw(view, size: CGSize(width: 680, height: height), to: "\(tasksPicture)-form-\(name)\(dark ? "" : "-light").png", dark: dark)
+            }
+        }
+    }
+
+    /// The header's controls are all inside the window at any width: they fold into menus, and none is cut off.
+    @Test func theHeaderFitsANarrowWindow() async throws {
+        for width in [1200.0, 760, 480] {
+            let size = CGSize(width: width, height: 600)
+            let found = try await frames(BoardView(model: board()).environment(\.boardPlain, true), size: size)
+            let filter = try #require(found.first { $0.name == "Filter tasks" }, "no filter at \(width)")
+            #expect(filter.frame.minX >= 0 && filter.frame.maxX <= size.width && filter.frame.width >= 109, "the filter is at \(filter.frame) of \(width)")
+            let names = Set(found.map(\.name))
+            #expect(names.contains("28 open tasks"), "\(names)")
+            // Wide: the switches by name. Narrow: one menu holds them.
+            #expect(names.contains(width == 480 ? "View options" : "Checklists"), "\(names) at \(width)")
+            for control in found where ["Group by", "Notes", "Checklists", "All closed", "View options", "28 open tasks"].contains(control.name) {
+                #expect(control.frame.minX >= 0 && control.frame.maxX <= size.width, "\(control.name) is at \(control.frame) of \(width)")
+            }
+        }
+    }
+
+    @Test func headerPicture() async throws {
+        guard let tasksPicture else { return }
+        let chosen = board()
+        chosen.board.file = "Tasks/Home.md"
+        chosen.board.query = "plant"
+        for (width, model) in [(1200.0, board()), (760, board()), (480, board()), (900, chosen), (480, chosen)] {
+            try await draw(BoardView(model: model).environment(\.boardPlain, true), size: CGSize(width: width, height: 220),
+                to: "\(tasksPicture)-header-\(Int(width))\(model === chosen ? "-note" : "").png")
+        }
+    }
+
+    @Test func anEmptyBoardSaysWhy() async throws {
+        typealias Message = BoardView.EmptyMessage
+        #expect(BoardView.emptyMessage(query: "zebra", file: nil, checklistsHidden: true, vaultHasTasks: true).action == .checklists)
+        #expect(BoardView.emptyMessage(query: " zebra ", file: nil, checklistsHidden: false, vaultHasTasks: true) == Message(title: "No task matches “zebra”", detail: "Clear the filter to see every task."))
+        #expect(BoardView.emptyMessage(query: "zebra", file: "Home", checklistsHidden: false, vaultHasTasks: true).action == .allNotes)
+        #expect(BoardView.emptyMessage(query: "", file: "Home", checklistsHidden: true, vaultHasTasks: true) == Message(title: "No open tasks in Home", detail: "The board is showing this note only.", action: .allNotes))
+        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: true, vaultHasTasks: true).action == .checklists)
+        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: false, vaultHasTasks: true).title == "Nothing open")
+        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: false, vaultHasTasks: false).title == "No tasks")
+        // On the board: words that match nothing, and a note with only checklist items behind the folders' rule.
+        let model = board()
+        model.board.query = "zebra"
+        var found = try await frames(BoardView(model: model).environment(\.boardPlain, true), size: CGSize(width: 1000, height: 700))
+        #expect(found.contains { $0.name == "No task matches “zebra”" }, "\(found.map(\.name))")
+        model.board.query = "chapter"
+        found = try await frames(BoardView(model: model).environment(\.boardPlain, true), size: CGSize(width: 1000, height: 700))
+        #expect(found.contains { $0.name == "No task matches “chapter”" } && found.contains { $0.name == "Show Checklists" }, "\(found.map(\.name))")
+    }
+
+    /// One element of a view's accessibility tree, and where it is in the
+    /// view: from the left and from the top.
+    struct Placed {
+        var name: String
+        var frame: CGRect
+        var value = ""
+    }
+
+    /// [view] in a window off screen, and where each named element of it is.
+    private func frames<V: View>(_ view: V, size: CGSize) async throws -> [Placed] {
+        _ = NSApplication.shared
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXManualAccessibility"))
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: view.environment(store).frame(width: size.width, height: size.height))
+        window.contentView = hosting
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        _ = hosting.accessibilityChildren()
+        _ = window.accessibilityChildren()
+        try await Task.sleep(for: .milliseconds(800))
+        return placed(in: hosting)
+    }
+
+    /// Each named element of [hosting]'s accessibility tree, and where it is.
+    private func placed(in hosting: NSView) -> [Placed] {
+        guard let window = hosting.window else { return [] }
+        hosting.layoutSubtreeIfNeeded()
+        let whole = window.convertToScreen(hosting.convert(hosting.bounds, to: nil))
+        var out: [Placed] = []
+        func walk(_ node: Any, depth: Int) {
+            // Read as an assistive app reads: by the protocol's getters,
+            // or the AX attributes of an element that has only those.
+            guard depth < 40, let element = node as? NSObject else { return }
+            func get(_ getter: String, _ attribute: NSAccessibility.Attribute) -> Any? {
+                let selector = NSSelectorFromString(getter)
+                if element.responds(to: selector), let found = element.perform(selector)?.takeUnretainedValue(), (found as? String)?.isEmpty != true { return found }
+                return element.accessibilityAttributeNames().contains(attribute) ? element.accessibilityAttributeValue(attribute) : nil
+            }
+            func text(_ any: Any?) -> String { any as? String ?? (any as? NSAttributedString)?.string ?? "" }
+            let label = text(get("accessibilityLabel", .description))
+            var name = label.isEmpty ? text(get("accessibilityTitle", .title)) : label
+            // A text is named by what it says.
+            if name.isEmpty, text(get("accessibilityRole", .role)) == NSAccessibility.Role.staticText.rawValue { name = text(get("accessibilityValue", .value)) }
+            // A frame is a struct, which `perform` cannot give back: key-value coding boxes it.
+            let frame = element.responds(to: NSSelectorFromString("accessibilityFrame")) ? (element.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue : nil
+            if !name.isEmpty, let frame, frame.width > 0 {
+                // The screen counts from the bottom; a view is read from the top.
+                out.append(Placed(name: name, frame: CGRect(x: frame.minX - whole.minX, y: whole.maxY - frame.maxY, width: frame.width, height: frame.height),
+                    value: text(get("accessibilityValue", .value))))
+            }
+            guard text(get("accessibilityRole", .role)) != NSAccessibility.Role.scrollBar.rawValue else { return }
+            for child in get("accessibilityChildren", .children) as? [Any] ?? [] { walk(child, depth: depth + 1) }
+        }
+        walk(hosting, depth: 0)
+        return out
+    }
+
+    private func draw<V: View>(_ view: V, size: CGSize, to path: String, store: VaultStore? = nil, dark: Bool = true) async throws {
         let store = store ?? self.store
         _ = NSApplication.shared
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let hosting = NSHostingView(rootView: view.environment(store).frame(width: size.width, height: size.height).background(Palette.background))
         window.contentView = hosting
         window.orderBack(nil)

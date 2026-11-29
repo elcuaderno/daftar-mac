@@ -42,12 +42,105 @@ import Testing
         #expect(columns[2].drop == .due("2026-10-25") && columns[6].drop == .due(nil))
     }
 
+    @Test func aColumnThatTakesNoDropSaysWhyAndGoesWhenEmpty() {
+        let tasks = [task("- [ ] Late 📅 2026-10-20", line: 0), task("- [ ] Now ⏳ 2026-10-25", line: 1), task("- [/] Build", line: 2), task("- [x] Shipped ✅ 2026-10-20", line: 3)]
+        let day = TaskBoard.columns(tasks, by: .day, today: today)
+        // A reason for each column with no drop, and for no other.
+        #expect(day.allSatisfy { ($0.drop == nil) == ($0.refuses != nil) })
+        #expect(day.first { $0.id == "overdue" }?.refuses == TaskBoard.Refusal.overdue)
+        #expect(day.first { $0.id == "later" }?.refuses == TaskBoard.Refusal.later)
+        // Slipped and Later are empty and take no drop: gone. Tomorrow and Next 7 Days are empty and stay to drop on.
+        #expect(TaskBoard.visible(day).map(\.id) == ["overdue", "today", "tomorrow", "week", "none"])
+        // By status every column takes a drop: all stay, and none refuses.
+        let status = TaskBoard.columns(tasks, by: .status, today: today)
+        #expect(TaskBoard.visible(status) == status && status.allSatisfy { $0.refuses == nil })
+        for grouping in TaskBoard.Grouping.allCases {
+            let columns = TaskBoard.columns(tasks, by: grouping, today: today)
+            // Hiding a column never hides a task.
+            #expect(TaskBoard.visible(columns).flatMap(\.tasks) == columns.flatMap(\.tasks))
+            if grouping == .file || grouping == .project { #expect(columns.allSatisfy { $0.refuses == TaskBoard.Refusal.grouping }) }
+        }
+        #expect(TaskBoard.visible(TaskBoard.columns([], by: .day, today: today)).map(\.id) == ["today", "tomorrow", "week", "none"])
+        // The reason is part of what a column is: a kept value must not hide a change of it.
+        #expect(TaskBoard.Column(id: "a", title: "A", tasks: [], drop: nil, refuses: "x") != TaskBoard.Column(id: "a", title: "A", tasks: [], drop: nil))
+        #expect(TaskBoard.Column(id: "a", title: "A", tasks: [], drop: .due(nil), refuses: "x").refuses == nil)
+    }
+
     @Test func projectColumnsAreANotesProjectsInItsOrder() {
         let work = NoteParser.parse("## Trip\n- [ ] book\n### Later\n- [ ] pack\n## Kit\n- [ ] buy\n- [x] done\n").tasks.map { VaultTask(path: "Tasks/Work.md", task: $0) }
         let home = NoteParser.parse("- [ ] call\n").tasks.map { VaultTask(path: "Tasks/Home.md", task: $0) }
         let columns = TaskBoard.columns(work + home, by: .project, today: today)
         #expect(columns.map(\.title) == ["Home", "Work › Trip", "Work › Kit"])
         #expect(columns[1].tasks.map(\.task.text) == ["book", "pack"])
+    }
+
+    @Test func aCardMovesToEveryColumnThatTakesADropButItsOwn() {
+        let build = task("- [/] Build", line: 2), late = task("- [ ] Late 📅 2026-10-20", line: 3)
+        let tasks = [task("- [ ] Write 📅 2026-10-27", line: 0), build, late]
+        let status = TaskBoard.columns(tasks, by: .status, today: today)
+        #expect(TaskBoard.targets(for: build, in: status).map(\.id) == ["todo", "done", "cancelled"])
+        #expect(TaskBoard.targets(from: "doing", in: status).map(\.id) == ["todo", "done", "cancelled"])
+        #expect(TaskBoard.targets(for: late, in: status).map(\.id) == ["doing", "done", "cancelled"])
+        // By day: Overdue, Slipped and Later take no drop, and an overdue card is in none of the ones that do.
+        let day = TaskBoard.columns(tasks, by: .day, today: today)
+        #expect(TaskBoard.targets(for: late, in: day).map(\.id) == ["today", "tomorrow", "week", "none"])
+        #expect(TaskBoard.targets(for: build, in: day).map(\.id) == ["today", "tomorrow", "week"])
+        #expect(TaskBoard.targets(for: build, in: day) == TaskBoard.targets(from: "none", in: day))
+        // A task on no column of the board can go to each.
+        #expect(TaskBoard.targets(for: task("- [ ] Elsewhere", line: 9), in: status).count == 4)
+        // By file and by project nothing is written by a drop: no target.
+        #expect(TaskBoard.targets(for: build, in: TaskBoard.columns(tasks, by: .file, today: today)).isEmpty)
+        #expect(TaskBoard.targets(for: build, in: TaskBoard.columns(tasks, by: .project, today: today)).isEmpty)
+    }
+
+    @Test func theArrowsGoFromCardToCard() {
+        // To Do: A, B, C. In Progress: none. Done: D. Cancelled: E, F.
+        let tasks = [
+            task("- [ ] A 📅 2026-10-26", line: 0), task("- [ ] B 📅 2026-10-27", line: 1), task("- [ ] C 📅 2026-10-28", line: 2),
+            task("- [x] D ✅ 2026-10-24", line: 3), task("- [-] E ❌ 2026-10-24", line: 4), task("- [-] F ❌ 2026-10-23", line: 5),
+        ]
+        let columns = TaskBoard.columns(tasks, by: .status, today: today)
+        let id = { (line: Int) in tasks[line].id }
+        // Up and down within the column, held at its ends.
+        #expect(TaskBoard.step(from: id(1), .down, in: columns) == id(2))
+        #expect(TaskBoard.step(from: id(2), .down, in: columns) == id(2))
+        #expect(TaskBoard.step(from: id(1), .up, in: columns) == id(0))
+        #expect(TaskBoard.step(from: id(0), .up, in: columns) == id(0))
+        // Right passes the empty In Progress, at the row Done has: its last.
+        #expect(TaskBoard.step(from: id(2), .right, in: columns) == id(3))
+        #expect(TaskBoard.step(from: id(1), .right, in: columns) == id(3))
+        // The same row where the column has one.
+        #expect(TaskBoard.step(from: id(3), .right, in: columns) == id(4))
+        #expect(TaskBoard.step(from: id(5), .left, in: columns) == id(3))
+        #expect(TaskBoard.step(from: id(3), .left, in: columns) == id(0))
+        // Nowhere past the edges.
+        #expect(TaskBoard.step(from: id(0), .left, in: columns) == id(0))
+        #expect(TaskBoard.step(from: id(5), .right, in: columns) == id(5))
+        // No card yet, or one the filter took away: the first card.
+        #expect(TaskBoard.step(from: nil, .down, in: columns) == id(0))
+        #expect(TaskBoard.step(from: "Tasks/Gone.md:3", .right, in: columns) == id(0))
+        #expect(TaskBoard.step(from: nil, .down, in: TaskBoard.columns([], by: .status, today: today)) == nil)
+    }
+
+    @Test func shiftArrowsMoveACardToTheNextColumnThatTakesIt() {
+        let tasks = [task("- [ ] Late 📅 2026-10-20", line: 0), task("- [ ] Now 📅 2026-10-25", line: 1), task("- [ ] Far 📅 2026-12-01", line: 2)]
+        let status = TaskBoard.columns(tasks, by: .status, today: today)
+        #expect(TaskBoard.neighbourDrop(of: "todo", .right, in: status)?.column.id == "doing")
+        #expect(TaskBoard.neighbourDrop(of: "todo", .right, in: status)?.drop == .status("/"))
+        #expect(TaskBoard.neighbourDrop(of: "todo", .left, in: status) == nil)
+        #expect(TaskBoard.neighbourDrop(of: "cancelled", .right, in: status) == nil)
+        #expect(TaskBoard.neighbourDrop(of: "done", .left, in: status)?.column.id == "doing")
+        #expect(TaskBoard.neighbourDrop(of: "todo", .down, in: status) == nil)
+        // By day the columns that take no drop are passed over.
+        let day = TaskBoard.columns(tasks, by: .day, today: today)
+        #expect(TaskBoard.neighbourDrop(of: "overdue", .right, in: day)?.column.id == "today")
+        #expect(TaskBoard.neighbourDrop(of: "today", .left, in: day) == nil)
+        #expect(TaskBoard.neighbourDrop(of: "later", .right, in: day)?.drop == .due(nil))
+        #expect(TaskBoard.neighbourDrop(of: "later", .left, in: day)?.column.id == "week")
+        // By file nothing moves, and a column that is not there goes nowhere.
+        let file = TaskBoard.columns(tasks, by: .file, today: today)
+        #expect(TaskBoard.neighbourDrop(of: file[0].id, .right, in: file) == nil)
+        #expect(TaskBoard.neighbourDrop(of: "nowhere", .right, in: status) == nil)
     }
 
     @Test func fileColumns() {
