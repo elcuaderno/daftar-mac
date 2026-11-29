@@ -26,6 +26,18 @@ final class WindowModel {
         get { page == .jobs }
         set { page = newValue ? .jobs : (page == .jobs ? nil : page) }
     }
+    /// How far down the Today page was scrolled, for when it is shown again; never written anywhere.
+    @ObservationIgnored var todayScroll: CGFloat = 0
+    /// The row of the Today page the keys act on (`TaskLists.Cursor`), and
+    /// the place it had among the rows, for when it leaves the page.
+    var todaySelected: String?
+    @ObservationIgnored var todaySelectedAt = 0
+    /// Counts the times the Today page's keys asked for quick add's field
+    /// (N), and the times the field gave the keys back to the page (Escape).
+    var todayAdd = 0
+    var todayKeysBack = 0
+    /// Quick add's field has the keys: the page's key handler, which hears its keys first, leaves them to it.
+    @ObservationIgnored var todayTyping = false
     /// A page, not a note, is on screen.
     var showsPage: Bool { page != nil }
     /// The note panes: one, or two side by side after Split Right. The

@@ -175,6 +175,215 @@ public enum TaskLists {
         return sections
     }
 
+    /// The rows of the Today page a key can stand on, in the page's order:
+    /// each project's heading where a card has headings, then the rows it
+    /// shows. What is folded has no place in it, so a key never lands on
+    /// a row that is not drawn.
+    public struct Cursor: Sendable, Equatable {
+        public struct Place: Sendable, Equatable, Identifiable {
+            /// The card and the row or heading in it: a task under way is in two cards, at two places.
+            public var id: String
+            public var card: String
+            /// The fold id of the project it is in (`TodayFolds.id(card:section:)`).
+            public var section: String
+            /// Nil for a project's heading.
+            public var task: VaultTask?
+            /// Whether its card has headings, so its project can be folded.
+            public var folds: Bool
+        }
+
+        public var places: [Place] = []
+
+        public init(_ places: [Place] = []) { self.places = places }
+
+        /// One card of the page: its title, its tasks cut into projects, and whether it may start folded.
+        public struct Card: Sendable {
+            public var title: String
+            public var sections: [Section]
+            public var folds: Bool
+
+            public init(title: String, sections: [Section], folds: Bool = true) {
+                self.title = title
+                self.sections = sections
+                self.folds = folds
+            }
+        }
+
+        public static func id(card: String, task: String) -> String { card + "\u{2}" + task }
+
+        /// The places of [cards] with [folds] as the page draws them.
+        public init(cards: [Card], folds: TodayFolds) {
+            for card in cards {
+                let count = card.sections.reduce(0) { $0 + $1.count }
+                let headed = TodayFolds.isHeaded(count: count, sections: card.sections.count)
+                for section in card.sections {
+                    let fold = TodayFolds.id(card: card.title, section: section.id)
+                    if headed { places.append(Place(id: fold, card: card.title, section: fold, task: nil, folds: true)) }
+                    guard folds.isOpen(card: card.title, section: section.id, count: count, sections: card.sections.count, folds: card.folds) else { continue }
+                    for row in section.rows {
+                        places.append(Place(id: Self.id(card: card.title, task: row.id), card: card.title, section: fold, task: row.task, folds: headed))
+                        guard folds.showsSubTasks(card: card.title, row: row.id, children: row.children.count) else { continue }
+                        for child in row.children {
+                            places.append(Place(id: Self.id(card: card.title, task: child.id), card: card.title, section: fold, task: child, folds: headed))
+                        }
+                    }
+                }
+            }
+        }
+
+        public func place(_ id: String?) -> Place? { id.flatMap { id in places.first { $0.id == id } } }
+
+        /// The place [by] steps from [id], stopping at the ends. With no
+        /// place yet, or one that is gone, a step down is the first place
+        /// and a step up the last. Nil only when the page has no row.
+        public func moved(from id: String?, by steps: Int) -> String? {
+            guard !places.isEmpty else { return nil }
+            guard let id, let at = places.firstIndex(where: { $0.id == id }) else {
+                return steps < 0 ? places.last?.id : places.first?.id
+            }
+            return places[min(max(at + steps, 0), places.count - 1)].id
+        }
+
+        /// The place that takes the selection when [id] leaves the page (a
+        /// task ticked, or moved to another day): the next one, else the one
+        /// before. The same task in another card leaves with it, so it is never the answer.
+        public func after(removing id: String) -> String? {
+            guard let at = places.firstIndex(where: { $0.id == id }) else { return nil }
+            let gone = places[at].task?.id
+            func stays(_ place: Place) -> Bool { place.id != id && (gone == nil || place.task?.id != gone) }
+            return places[(at + 1)...].first(where: stays)?.id ?? places[..<at].last(where: stays)?.id
+        }
+
+        /// [id] when it is still a place, else the place that now stands
+        /// where it stood ([at], the index it had): a row that left by
+        /// another hand gives the selection to the row that moved up.
+        public func resolved(_ id: String?, at: Int) -> String? {
+            guard let id else { return nil }
+            if places.contains(where: { $0.id == id }) { return id }
+            return places.isEmpty ? nil : places[min(max(at, 0), places.count - 1)].id
+        }
+
+        public func index(of id: String?) -> Int? { id.flatMap { id in places.firstIndex { $0.id == id } } }
+
+        /// Whether the project of [place] shows its rows: a row is a place only while it does.
+        public func isOpen(_ place: Place) -> Bool {
+            places.contains { $0.section == place.section && $0.task != nil }
+        }
+    }
+
+    /// The line of the heading [section] is filed under in its note, found
+    /// by the line of its first task, never by the heading's name: a note
+    /// with two `## Work` sections has two places. A project is the nearest
+    /// heading of level 1 or 2 above the task (`ParsedTask.project`), else
+    /// the nearest heading of any level (`ParsedTask.section`). Nil for
+    /// tasks above every heading, and when [headings] no longer has it.
+    public static func headingLine(of section: Section, in headings: [Heading]) -> Int? {
+        guard !section.project.isEmpty, let first = section.rows.first?.task.task else { return nil }
+        let above = headings.filter { $0.line < first.line }
+        let heading = first.project.isEmpty ? above.last : above.last { $0.level <= 2 }
+        guard let heading, heading.text == section.project else { return nil }
+        return heading.line
+    }
+
+    /// Quick add's task: [text] as typed, made on [today] and scheduled for
+    /// it, so it is in Due today at once. The fields New Task's form starts
+    /// with, so the line is the one New Task writes. Nil for a blank line.
+    public static func quickTask(_ text: String, today: Day) -> TaskFields? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        var fields = TaskFields.new(today: today)
+        fields.text = text
+        fields.scheduled = today.description
+        return fields
+    }
+
+    /// One list of the menu bar's popover: its rows and how many it left out.
+    public struct MenuSlice: Sendable, Equatable, Identifiable {
+        public enum Kind: String, Sendable { case inProgress, overdue, today }
+        public var kind: Kind
+        public var tasks: [VaultTask]
+        /// The tasks of the group that are not shown, for "and N more in Today".
+        public var hidden: Int
+        public var id: Kind { kind }
+        public var title: String {
+            switch kind {
+            case .inProgress: "In progress"
+            case .overdue: "Overdue"
+            case .today: "Due today"
+            }
+        }
+        /// Every task of the slice, shown or not.
+        public var total: Int { tasks.count + hidden }
+    }
+
+    /// The popover's lists: what is under way (at most [inProgress]), what
+    /// is overdue, what is due today, sharing [limit] rows. Each list that
+    /// has tasks gets one row first, then the rows left go in that order,
+    /// so a long overdue list never hides that something is due today. A
+    /// task under way with a day is in two groups; it is shown in the first
+    /// and counted there only. A group with no task gives no slice.
+    public static func menu(_ groups: Groups, limit: Int = 10, inProgress cap: Int = 3) -> [MenuSlice] {
+        var seen = Set<String>()
+        var lists: [(MenuSlice.Kind, [VaultTask])] = []
+        for (kind, tasks) in [(MenuSlice.Kind.inProgress, groups.inProgress), (.overdue, groups.overdue), (.today, groups.today)] {
+            let fresh = tasks.filter { !seen.contains($0.id) }
+            seen.formUnion(fresh.map(\.id))
+            if !fresh.isEmpty { lists.append((kind, fresh)) }
+        }
+        func most(_ kind: MenuSlice.Kind, _ count: Int) -> Int { kind == .inProgress ? min(count, cap) : count }
+        var shown = Array(repeating: 0, count: lists.count)
+        var left = max(0, limit)
+        // Every list here has a task, and a cap of at least one.
+        for index in lists.indices where left > 0 && most(lists[index].0, 1) > 0 {
+            shown[index] = 1
+            left -= 1
+        }
+        for index in lists.indices where left > 0 {
+            let more = min(left, most(lists[index].0, lists[index].1.count) - shown[index])
+            shown[index] += more
+            left -= more
+        }
+        return lists.indices.map { index in
+            let (kind, tasks) = lists[index]
+            return MenuSlice(kind: kind, tasks: Array(tasks.prefix(shown[index])), hidden: tasks.count - shown[index])
+        }
+    }
+
+    /// The morning digest's words, from the tasks it is about; nil when there
+    /// is none, so no digest is sent. The title says the most pressing
+    /// group: what is due today, else what is overdue (and what slipped),
+    /// else what slipped; never "Nothing due today" on an alert that came.
+    /// The body names up to five due today, then, while fewer than five
+    /// are, up to three overdue, and counts what it did not name.
+    public static func digest(due: [VaultTask], overdue: [VaultTask], slipped: [VaultTask]) -> (title: String, body: String)? {
+        guard !due.isEmpty || !overdue.isEmpty || !slipped.isEmpty else { return nil }
+        func names(_ tasks: [VaultTask], _ count: Int, _ mark: String = "") -> [String] {
+            tasks.prefix(count).map { "• " + TaskText.plain($0.task.text) + mark }
+        }
+        let title: String
+        if !due.isEmpty {
+            title = "\(due.count) due today"
+        } else if !overdue.isEmpty {
+            title = "\(overdue.count) overdue" + (slipped.isEmpty ? "" : ", \(slipped.count) slipped")
+        } else {
+            title = "\(slipped.count) slipped"
+        }
+        var lines = names(due, 5)
+        if due.count > 5 { lines.append("and \(due.count - 5) more due today") }
+        let overdueNamed = due.count < 5 ? min(overdue.count, 3) : 0
+        lines += names(overdue, overdueNamed, " (overdue)")
+        if due.isEmpty && overdue.isEmpty { lines += names(slipped, 3) }
+        // What the title and the names have not said.
+        var counts: [String] = []
+        if overdue.count > overdueNamed { counts.append(overdueNamed == 0 ? "\(overdue.count) overdue" : "\(overdue.count - overdueNamed) more overdue") }
+        let slippedNamed = due.isEmpty && overdue.isEmpty ? min(slipped.count, 3) : 0
+        if slipped.count > slippedNamed, !due.isEmpty || slippedNamed > 0 {
+            counts.append(slippedNamed == 0 ? "\(slipped.count) slipped" : "\(slipped.count - slippedNamed) more slipped")
+        }
+        if !counts.isEmpty { lines.append(counts.joined(separator: " · ")) }
+        return (title, lines.joined(separator: "\n"))
+    }
+
     /// The text of a `tasks.folders` value as the folders it names.
     public static func folders(_ values: [String]) -> [String] {
         values.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }.filter { !$0.isEmpty }

@@ -322,6 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             store?.places.write()
+            store?.todayFolds.write()
             guard let store, !store.flushers.isEmpty || store.checks.formatting else { return .terminateNow }
             answered = false
             Task { @MainActor in
@@ -727,7 +728,8 @@ private struct TerminalSettings: View {
     }
 }
 
-/// The menu bar: what is on today, without opening a window.
+/// The menu bar: what is on today, without opening a window. The lists
+/// share ten rows (`TaskLists.menu`) and each says what it left out.
 struct MenuBarView: View {
     @Environment(VaultStore.self) private var store
     @Environment(\.openWindow) private var openWindow
@@ -736,48 +738,115 @@ struct MenuBarView: View {
         let today = Day.today()
         let meetings = store.calendarDays(from: today, count: 1).first?.meetings ?? []
         let upcoming = meetings.filter { ($0.end ?? .distantFuture) > Date() }
-        let groups = store.taskGroups(today: today, days: 0)
-        VStack(alignment: .leading, spacing: 10) {
+        // A week ahead, as the Today page asks: the same grouping, kept once, and what is next when nothing is due.
+        let groups = store.taskGroups(today: today)
+        let slices = TaskLists.menu(groups)
+        VStack(alignment: .leading, spacing: 12) {
             Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.headline)
                 .accessibilityAddTraits(.isHeader)
             if upcoming.isEmpty {
-                Text("No more meetings today.").foregroundStyle(.secondary)
+                Label("No more meetings today", systemImage: "calendar")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(upcoming) { MeetingRow(meeting: $0, compact: true) }
+                }
             }
-            ForEach(upcoming) { MeetingRow(meeting: $0) }
             Divider()
-            Text(Self.summary(groups))
-                .font(.callout).foregroundStyle(.secondary)
             // A tick here has no window's notice: its Undo is this line.
             MenuBarUndo()
-            // What has a deadline first: a missed one, then today's.
-            ForEach(groups.overdue.prefix(4)) { task in
-                TaskRow(task: task, color: Palette.red) { show(task.path, line: task.task.line) }
+            if slices.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.green)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Nothing due today").fontWeight(.semibold)
+                        Text(TodayLayout.next(groups, today: today)).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
-            ForEach(groups.today.prefix(8)) { task in
-                TaskRow(task: task) { show(task.path, line: task.task.line) }
+            ForEach(slices) { slice in
+                VStack(alignment: .leading, spacing: 6) {
+                    sliceHeader(slice)
+                    ForEach(slice.tasks) { task in
+                        TaskRow(task: task, color: Self.color(slice.kind)) { show(task.path, line: task.task.line) }
+                            .contextMenu { TaskRowMenu(task: task, model: nil) }
+                    }
+                    if slice.hidden > 0 {
+                        Button { show("today") } label: {
+                            Text("and \(slice.hidden) more in Today").font(.caption)
+                        }
+                        .buttonStyle(.link)
+                        .padding(.leading, 26)
+                        .accessibilityLabel("\(slice.hidden) more \(slice.title.lowercased()) in Today")
+                    }
+                }
+            }
+            if !groups.slipped.isEmpty {
+                Button { show("today") } label: {
+                    Label(Spoken.count(groups.slipped.count, "slipped task"), systemImage: "hourglass").font(.caption)
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .help("Scheduled for a day that has passed, with no due date")
             }
             Divider()
-            Button("Quick Capture…") { QuickCaptureController.shared.show() }
-                .buttonStyle(.borderless)
-            HStack {
-                Button("Open Daftar") { show("today") }
-                Spacer()
-                SettingsLink { Text("Settings…") }
-                Button("Quit") { NSApp.terminate(nil) }
-            }
-            .buttonStyle(.borderless)
+            footer
         }
         .padding(14)
         .frame(width: 360)
         .tint(Palette.accent)
     }
 
-    /// "3 due today · 1 overdue · 12 slipped", the parts that are none left out after the first.
-    static func summary(_ groups: VaultStore.TaskGroups) -> String {
-        var parts = ["\(groups.today.count) due today"]
-        if !groups.overdue.isEmpty { parts.append("\(groups.overdue.count) overdue") }
-        if !groups.slipped.isEmpty { parts.append("\(groups.slipped.count) slipped") }
-        return parts.joined(separator: " · ")
+    private func sliceHeader(_ slice: TaskLists.MenuSlice) -> some View {
+        let color = Self.color(slice.kind)
+        return HStack(spacing: 6) {
+            Text(slice.title).font(.caption.weight(.bold)).foregroundStyle(color)
+            Text("\(slice.total)")
+                .font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .background(color.opacity(0.14), in: Capsule())
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(slice.title), \(Spoken.count(slice.total, "task"))")
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Quick Capture, Open Daftar and Settings as labelled icons; Quit in the menu at the end.
+    private var footer: some View {
+        let shortcut = QuickCaptureController.shared.shortcut
+        return HStack(spacing: 4) {
+            Button { QuickCaptureController.shared.show() } label: {
+                FooterLabel(title: "Capture", symbol: "square.and.pencil")
+            }
+            .help(shortcut.isEmpty ? "Quick Capture" : "Quick Capture (\(shortcut))")
+            .accessibilityLabel("Quick Capture")
+            Button { show("today") } label: { FooterLabel(title: "Open", symbol: "macwindow") }
+                .help("Open Daftar on Today")
+                .accessibilityLabel("Open Daftar")
+            SettingsLink { FooterLabel(title: "Settings", symbol: "gearshape") }
+                .help("Daftar's settings")
+                .accessibilityLabel("Settings")
+            Spacer(minLength: 0)
+            Menu {
+                Button("Quit Daftar") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("More")
+            .accessibilityLabel("More")
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The colour of each list, as on the Today page.
+    static func color(_ kind: TaskLists.MenuSlice.Kind) -> Color {
+        switch kind {
+        case .inProgress: Palette.purple
+        case .overdue: Palette.red
+        case .today: Palette.accent
+        }
     }
 
     private func show(_ path: String, line: Int? = nil) {
@@ -785,6 +854,25 @@ struct MenuBarView: View {
         if NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) == false { openWindow(id: "main") }
         let value = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path
         if let url = URL(string: "daftar://open?path=" + value + (line.map { "&line=\($0)" } ?? "")) { NSWorkspace.shared.open(url) }
+    }
+}
+
+/// A button of the popover's footer: an icon over a short word.
+private struct FooterLabel: View {
+    var title: String
+    var symbol: String
+    @ViewState private var hovered = false
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 15)).frame(height: 18)
+            Text(title).font(.caption2)
+        }
+        .foregroundStyle(hovered ? Palette.accent : .secondary)
+        .frame(width: 64, height: 42)
+        .background(.quaternary.opacity(hovered ? 0.8 : 0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
     }
 }
 
