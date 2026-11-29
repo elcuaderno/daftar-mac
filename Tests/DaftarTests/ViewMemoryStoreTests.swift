@@ -57,7 +57,6 @@ import Testing
         #expect(!second.viewMemory.inspector)
         #expect(second.viewMemory.jobClosed)
         #expect(second.viewMemory.problemsFilter == .errors)
-        #expect(!second.viewMemory.sidebarTagsOpen && second.viewMemory.sidebarUpdatedOpen)
     }
 
     @Test func eachVaultKeepsItsOwn() throws {
@@ -65,15 +64,15 @@ import Testing
         let store = store()
         store.openSynchronously(a)
         store.viewMemory.inspector = false
-        store.viewMemory.sidebarTagsOpen = true
+        store.viewMemory.jobClosed = true
         // Leaving a vault writes what was waiting, to its own file.
         store.openSynchronously(b)
-        #expect(store.viewMemory.inspector && !store.viewMemory.sidebarTagsOpen)
+        #expect(store.viewMemory.inspector && !store.viewMemory.jobClosed)
         let state = store.settings.stateDirectory
         try #expect(!ViewMemory(data: Data(contentsOf: ViewMemoryStore.file(of: a, in: state))).inspector)
         store.viewMemory.problemsFilter = .warnings
         store.openSynchronously(a)
-        #expect(!store.viewMemory.inspector && store.viewMemory.sidebarTagsOpen)
+        #expect(!store.viewMemory.inspector && store.viewMemory.jobClosed)
         #expect(store.viewMemory.problemsFilter == .all)
         store.openSynchronously(b)
         #expect(store.viewMemory.inspector && store.viewMemory.problemsFilter == .warnings)

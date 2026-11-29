@@ -9,8 +9,6 @@ import Testing
         var memory = ViewMemory()
         memory.inspector = false
         memory.jobClosed = true
-        memory.sidebarTagsOpen = true
-        memory.sidebarUpdatedOpen = false
         memory.problems = .errors
         #expect(ViewMemory(data: memory.data) == memory)
         // Written twice, the file is the same bytes.
@@ -20,7 +18,7 @@ import Testing
 
     @Test func theDefaultsAreTheViewsOfANewVault() {
         let memory = ViewMemory()
-        #expect(memory.inspector && !memory.jobClosed && !memory.sidebarTagsOpen && memory.sidebarUpdatedOpen)
+        #expect(memory.inspector && !memory.jobClosed)
         #expect(memory.problems == .all)
     }
 
@@ -32,13 +30,11 @@ import Testing
     }
 
     @Test func anUnknownKeyIsLeftOutAndAWrongValueIsItsDefault() {
-        let text = #"{"inspector": false, "board_grouping": "project", "later": {"a": [1]}, "job_closed": "yes", "sidebar_tags_open": 1, "problems_filter": "loud"}"#
+        let text = #"{"inspector": false, "board_grouping": "project", "later": {"a": [1]}, "job_closed": "yes", "inspector_width": 1, "problems_filter": "loud"}"#
         let memory = ViewMemory(data: Data(text.utf8))
         #expect(!memory.inspector)
-        // "yes" and 1 are no answer to open or shut.
+        // "yes" is no answer to open or shut.
         #expect(!memory.jobClosed)
-        #expect(!memory.sidebarTagsOpen)
-        #expect(memory.sidebarUpdatedOpen)
         #expect(memory.problems == .all)
         #expect(!String(decoding: memory.data, as: UTF8.self).contains("board_grouping"))
     }

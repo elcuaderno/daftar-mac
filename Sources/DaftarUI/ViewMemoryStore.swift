@@ -11,8 +11,6 @@ import Observation
 final class ViewMemoryStore {
     var inspector = true { didSet { if inspector != oldValue { later() } } }
     var jobClosed = false { didSet { if jobClosed != oldValue { later() } } }
-    var sidebarTagsOpen = false { didSet { if sidebarTagsOpen != oldValue { later() } } }
-    var sidebarUpdatedOpen = true { didSet { if sidebarUpdatedOpen != oldValue { later() } } }
     var problemsFilter = Problems.Filter.all { didSet { if problemsFilter != oldValue { later() } } }
     @ObservationIgnored private var file: URL?
     @ObservationIgnored private var save: Task<Void, Never>?
@@ -27,8 +25,6 @@ final class ViewMemoryStore {
         var memory = ViewMemory()
         memory.inspector = inspector
         memory.jobClosed = jobClosed
-        memory.sidebarTagsOpen = sidebarTagsOpen
-        memory.sidebarUpdatedOpen = sidebarUpdatedOpen
         memory.problems = problemsFilter
         return memory
     }
@@ -47,8 +43,6 @@ final class ViewMemoryStore {
         defer { taking = false }
         inspector = memory.inspector
         jobClosed = memory.jobClosed
-        sidebarTagsOpen = memory.sidebarTagsOpen
-        sidebarUpdatedOpen = memory.sidebarUpdatedOpen
         problemsFilter = memory.problems
     }
 

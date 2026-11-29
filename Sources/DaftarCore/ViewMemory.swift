@@ -4,16 +4,13 @@ import Foundation
 /// keeps for itself, never a setting. It is read leniently, as everything
 /// kept is: a file that is not there or cannot be read is the defaults, a
 /// key that is not known is left out, and a value of the wrong kind is its
-/// default, so an older or a newer Daftar never fails on it.
+/// default, so an older or a newer Daftar never fails on it. The sidebar's
+/// open folders and its Tags and Updated sections are `TreeBook`'s, not here.
 public struct ViewMemory: Equatable, Sendable {
     /// The inspector beside a note.
     public var inspector = true
     /// The job board's closed stages, each as a column.
     public var jobClosed = false
-    /// The sidebar's Tags section.
-    public var sidebarTagsOpen = false
-    /// The sidebar's "Updated since you read" section.
-    public var sidebarUpdatedOpen = true
     /// The Problems panel's filter, by its name.
     public var problemsFilter = Problems.Filter.all.rawValue
 
@@ -26,7 +23,7 @@ public struct ViewMemory: Equatable, Sendable {
     }
 
     private enum Key: String {
-        case inspector, jobClosed = "job_closed", sidebarTagsOpen = "sidebar_tags_open", sidebarUpdatedOpen = "sidebar_updated_open"
+        case inspector, jobClosed = "job_closed"
         case problemsFilter = "problems_filter"
     }
 
@@ -39,8 +36,6 @@ public struct ViewMemory: Equatable, Sendable {
         }
         inspector = flag(.inspector, inspector)
         jobClosed = flag(.jobClosed, jobClosed)
-        sidebarTagsOpen = flag(.sidebarTagsOpen, sidebarTagsOpen)
-        sidebarUpdatedOpen = flag(.sidebarUpdatedOpen, sidebarUpdatedOpen)
         if let name = object[Key.problemsFilter.rawValue] as? String, let filter = Problems.Filter(rawValue: name) { problemsFilter = filter.rawValue }
     }
 
@@ -49,8 +44,6 @@ public struct ViewMemory: Equatable, Sendable {
         let object: [String: Any] = [
             Key.inspector.rawValue: inspector,
             Key.jobClosed.rawValue: jobClosed,
-            Key.sidebarTagsOpen.rawValue: sidebarTagsOpen,
-            Key.sidebarUpdatedOpen.rawValue: sidebarUpdatedOpen,
             Key.problemsFilter.rawValue: problems.rawValue,
         ]
         return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted])) ?? Data("{}".utf8)
