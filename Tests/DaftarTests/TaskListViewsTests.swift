@@ -259,6 +259,14 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         }
         try #require(editor() != nil)
         for (character, code) in [("k", UInt16(40)), (" ", 49), ("t", 17), ("p", 35), ("e", 14), ("j", 38)] {
+            // A busy runner can take the key window away between two keys, and the field's focus with it:
+            // the field gets it back, with the caret at the end, before the next key, as a person clicking in it would.
+            for _ in 0..<40 where editor() == nil || !model.todayTyping {
+                if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+                model.todayAdd += 1
+                try await Task.sleep(for: .milliseconds(50))
+                editor()?.moveToEndOfDocument(nil)
+            }
             try await type(character, code)
         }
         // The field's own text: the window's field editor may be another suite's by now.
