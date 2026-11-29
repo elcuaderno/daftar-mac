@@ -201,6 +201,21 @@ private struct KeysProbe: NSViewRepresentable {
         #expect(window.firstResponder !== probe)
     }
 
+    /// A tab chosen while the panel is open (⌘T, a tab's key) closes the panel of the tab
+    /// left, and its key monitor with it: the keys typed next are the new tab's.
+    @Test func anotherTabClosesThePanel() {
+        let tabs = WindowTabs()
+        let first = tabs.current
+        first.openSwitcher()
+        #expect(first.quickOpen)
+        let second = tabs.add()
+        #expect(tabs.current === second)
+        #expect(!first.launcherOpen)
+        second.palette = true
+        tabs.select(first)
+        #expect(!second.launcherOpen && !first.launcherOpen)
+    }
+
     @Test func anAngleInQuickOpenRunsACommandAndTheWindowKeepsTheOnesUsed() async throws {
         let tabs = WindowTabs()
         let model = tabs.current

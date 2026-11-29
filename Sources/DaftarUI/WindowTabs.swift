@@ -63,6 +63,9 @@ final class WindowTabs {
     func select(_ tab: WindowModel) {
         guard tab !== current, tabs.contains(where: { $0 === tab }) else { return }
         let old = current
+        // The panel is over the tab it was opened on: left open, its key monitor
+        // would keep taking the keys typed in the tab that comes.
+        old.closeLauncher()
         // The keys go to the tab on screen, never to the one left: its views
         // stay in the window, unseen, and would keep the first responder.
         if let window {
