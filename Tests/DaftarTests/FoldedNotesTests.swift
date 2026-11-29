@@ -41,14 +41,31 @@ import WebKit
         root = FileManager.default.temporaryDirectory.appending(path: "daftar-folded-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Self.note.write(to: root.appending(path: "Trip.md"), atomically: true, encoding: .utf8)
+        try Self.drawn.write(to: root.appending(path: "Drawn.md"), atomically: true, encoding: .utf8)
         try "[reader]\nfolded = true\n".write(to: root.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
         store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
         store.openSynchronously(root)
     }
 
-    func page() async throws -> (WKWebView, NSWindow) {
+    /// A code block and math under headings: what the page draws around them is not their text.
+    static let drawn = """
+        # Drawn
+
+        ## Code
+
+        ```python
+        print(1)
+        ```
+
+        ## Math
+
+        $$e^{i\\pi} + 1 = 0$$
+
+        """
+
+    func page(_ path: String = "Trip.md") async throws -> (WKWebView, NSWindow) {
         var web: WKWebView?
-        let reader = ReaderView(request: ReaderRequest(path: "Trip.md"), store: store, onOpen: { _, _, _ in }, onTag: { _ in }, onView: { web = $0 })
+        let reader = ReaderView(request: ReaderRequest(path: path), store: store, onOpen: { _, _, _ in }, onTag: { _ in }, onView: { web = $0 })
         let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: reader.environment(store))
@@ -103,6 +120,16 @@ import WebKit
         // What the person did is kept for the note.
         for _ in 0..<20 where store.places.keptFolds("Trip.md") == nil { try await Task.sleep(for: .milliseconds(100)) }
         #expect(store.places.keptFolds("Trip.md").map(Set.init) == ["2:Flights", "3:Seats", "2:Hotel"])
+    }
+
+    /// A hint says what the reader sees: not a code block's language and Copy button, nor KaTeX's hidden copies of the TeX.
+    @Test func aHintSaysTheTextNotTheChromeAroundIt() async throws {
+        let (web, window) = try await page("Drawn.md")
+        defer { window.orderOut(nil) }
+        _ = try await run(web, "document.querySelector('#note > h1[data-heading] > .fold-toggle').click(); 1")
+        try await Task.sleep(for: .milliseconds(300))
+        let hints = try await run(web, "[...document.querySelectorAll('#note > h2:not(.folded-away) > .fold-hint')].map(h => h.textContent).join('|')")
+        #expect(hints == "print(1)|eiπ+1=0")
     }
 
     @Test func aNoteThePersonOpenedWholeStaysOpen() async throws {

@@ -852,7 +852,7 @@ const folds = {
         sections += 1;
         continue;
       }
-      const text = el.textContent.replace(/\s+/g, " ").trim();
+      const text = shownText(el).replace(/\s+/g, " ").trim();
       if (!text) continue;
       words += text.split(" ").length;
       if (!first) first = text;
@@ -1660,6 +1660,16 @@ function mark(name, ranges) {
 function hidden(node) {
   const parent = node.parentElement;
   return !parent || Boolean(parent.closest(".katex-mathml, annotation, .code-head, .heading-link, .fold-toggle, .fold-hint, style, script"));
+}
+
+/** [el]'s text as a reader sees it: what find leaves out (TeX source, a code block's header) is not in it. */
+function shownText(el) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let text = "";
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!hidden(node)) text += node.data;
+  }
+  return text;
 }
 
 /** Opens what hides the match [range]: the closed callouts it is in, then the folded sections over it. */
