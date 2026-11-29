@@ -279,6 +279,9 @@ private struct WindowFollowing: ViewModifier {
                 // The voice reads the note it started on, and stops when this window leaves it.
                 if ReadAloud.shared.path != nil, ReadAloud.shared.path != path, model.readerView === ReadAloud.shared.view { ReadAloud.shared.stop() }
             }
+            // The inspector is as the person left it in this vault, and a change of it is kept.
+            .onChange(of: store.root, initial: true) { _, _ in tabs.take(store.viewMemory) }
+            .onChange(of: model.inspector) { _, shown in store.viewMemory.inspector = shown }
             // A setting that could not be saved is said, not dropped in silence.
             .onChange(of: store.settings.problem, initial: true) { _, problem in
                 if let problem { store.notice = problem }

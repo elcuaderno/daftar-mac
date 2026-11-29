@@ -11,7 +11,6 @@ struct JobBoardView: View {
     @Bindable var model: WindowModel
     @Environment(VaultStore.self) private var store
     @ViewState private var search: JobSearch?
-    @ViewState private var showsClosed = false
     @ViewState private var showsChannels = false
     @ViewState private var target: String?
 
@@ -36,7 +35,7 @@ struct JobBoardView: View {
                     ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 14) {
                             ForEach(board.going) { column($0, in: search, now: now) }
-                            if showsClosed {
+                            if store.viewMemory.jobClosed {
                                 ForEach(board.closed) { column($0, in: search, now: now) }
                             } else {
                                 closedSummary(board.closed, in: search)
@@ -77,7 +76,7 @@ struct JobBoardView: View {
                 Button { showsChannels.toggle() } label: { Label("Channels", systemImage: "point.3.connected.trianglepath.dotted") }
                     .help("How each channel did: its applications and how many got past applied")
                     .popover(isPresented: $showsChannels, arrowEdge: .bottom) { ChannelsTable(channels: search.channels()) }
-                Toggle(isOn: Binding(get: { showsClosed }, set: { on in withMotion(.snappy) { showsClosed = on } })) {
+                Toggle(isOn: Binding(get: { store.viewMemory.jobClosed }, set: { on in withMotion(.snappy) { store.viewMemory.jobClosed = on } })) {
                     Label("Closed", systemImage: "archivebox")
                 }
                 .toggleStyle(.button)
@@ -150,7 +149,7 @@ struct JobBoardView: View {
     private func closedSummary(_ columns: [JobSearch.Column], in search: JobSearch) -> some View {
         let count = columns.reduce(0) { $0 + $1.applications.count }
         return VStack(alignment: .leading, spacing: 10) {
-            Button { withMotion(.snappy) { showsClosed = true } } label: {
+            Button { withMotion(.snappy) { store.viewMemory.jobClosed = true } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "archivebox.fill").foregroundStyle(Palette.muted).accessibilityHidden(true)
                     Text("Closed").font(.subheadline.weight(.semibold))

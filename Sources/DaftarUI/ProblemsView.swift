@@ -99,7 +99,6 @@ struct ProblemsButton: View {
 struct ProblemsPanel: View {
     var model: WindowModel
     @Environment(VaultStore.self) private var store
-    @ViewState private var filter = Problems.Filter.all
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -142,7 +141,7 @@ struct ProblemsPanel: View {
                     .accessibilityLabel(checks.fixing ? "Fixing" : "Checking")
             }
             Spacer()
-            Picker("Show", selection: $filter) {
+            Picker("Show", selection: Bindable(store.viewMemory).problemsFilter) {
                 Text("Errors \(checks.counts.errors)").tag(Problems.Filter.errors)
                 Text("Warnings \(checks.counts.warnings)").tag(Problems.Filter.warnings)
                 Text("All").tag(Problems.Filter.all)
@@ -169,7 +168,7 @@ struct ProblemsPanel: View {
     }
 
     @ViewBuilder private func content(_ checks: VaultChecks) -> some View {
-        let notes = checks.grouped(filter)
+        let notes = checks.grouped(store.viewMemory.problemsFilter)
         if notes.isEmpty {
             Text(emptyText(checks))
                 .foregroundStyle(.secondary)
@@ -196,7 +195,7 @@ struct ProblemsPanel: View {
         case .idle, .running: return "Checking the vault…"
         default: break
         }
-        switch filter {
+        switch store.viewMemory.problemsFilter {
         case .errors: return "No errors."
         case .warnings: return "No warnings."
         case .all: return "No problems: the audit, lint and formatting are clean."
