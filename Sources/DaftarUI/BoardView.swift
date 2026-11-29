@@ -7,12 +7,7 @@ import SwiftUI
 struct BoardView: View {
     @Bindable var model: WindowModel
     @Environment(VaultStore.self) private var store
-    @ViewState private var grouping = TaskBoard.Grouping.status
-    @ViewState private var file: String?
-    @ViewState private var query = ""
-    @ViewState private var allClosed = false
-    /// The boxes with no date in notes outside `tasks.folders`: left out until asked for.
-    @ViewState private var checklists = false
+    /// The column a drag is over.
     @ViewState private var target: String?
     /// The filtered tasks and the notes that hold tasks, kept until the
     /// vault or a filter changes: a drag over a column or a change of the
@@ -42,46 +37,53 @@ struct BoardView: View {
     }
 
     var body: some View {
-        let tasks = shown
+        // How the board is grouped and filtered is the model's (`BoardState`):
+        // this view goes each time a card's note is opened.
+        let board = model.board
+        let files = files
+        let file = Self.file(board.file, among: files)
+        // A note chosen in the filter shows all its boxes: the person asked for that note.
+        let shownKey = ShownKey(revision: store.revision, file: file, query: board.query, folders: board.checklists || file != nil ? [] : store.settings.taskFolders)
+        let tasks = shownMemo.value(for: shownKey) {
+            Self.shown(store.index.tasks, excluded: store.excluded, file: file, query: board.query, folders: shownKey.folders)
+        }
         let statuses = store.index.statuses
         let today = Day.today()
-        let key = ColumnsKey(shown: shownKey, grouping: grouping, allClosed: allClosed, today: today, statuses: statuses)
+        let key = ColumnsKey(shown: shownKey, grouping: board.grouping, allClosed: board.allClosed, today: today, statuses: statuses)
         let (columns, open) = columnsMemo.value(for: key) {
-            (TaskBoard.columns(tasks, by: grouping, today: today, closedWithin: allClosed ? nil : 14, statuses: statuses), tasks.filter { $0.task.isOpen(in: statuses) }.count)
+            (TaskBoard.columns(tasks, by: board.grouping, today: today, closedWithin: board.allClosed ? nil : 14, statuses: statuses), tasks.filter { $0.task.isOpen(in: statuses) }.count)
         }
         VStack(spacing: 0) {
-            BoardHeader(count: open, files: files, grouping: $grouping, file: $file, query: $query, allClosed: $allClosed, checklists: $checklists)
+            BoardHeader(count: open, files: files, grouping: $model.board.grouping, file: Binding { file } set: { model.board.file = $0 },
+                query: $model.board.query, allClosed: $model.board.allClosed, checklists: $model.board.checklists)
             if columns.allSatisfy(\.tasks.isEmpty) {
                 ContentUnavailableView {
-                    Label(query.isEmpty ? "No tasks" : "No task matches “\(query)”", systemImage: "checklist")
+                    Label(board.query.isEmpty ? "No tasks" : "No task matches “\(board.query)”", systemImage: "checklist")
                 } description: {
                     Text("A task is a line like `- [ ] Call Sara 📅 2026-11-02` in any note.")
                 }
             } else {
                 BoardScroll(.horizontal) {
                     HStack(alignment: .top, spacing: 14) {
-                        ForEach(columns) { BoardColumnView(column: $0, tasks: tasks, grouping: grouping, model: model, target: $target) }
+                        ForEach(columns) { BoardColumnView(column: $0, tasks: tasks, grouping: board.grouping, model: model, target: $target) }
                     }
                     .padding(16)
                 }
             }
         }
         .background(Palette.background)
+        .onAppear { model.followBoard(of: store) }
+        .onChange(of: store.root) { model.followBoard(of: store) }
+        .onChange(of: model.board.kept) { model.keepBoard(of: store) }
     }
 
     // MARK: Data
 
-    /// The tasks the filters let through.
-    private var shown: [VaultTask] {
-        let key = shownKey
-        return shownMemo.value(for: key) {
-            Self.shown(store.index.tasks, excluded: store.excluded, file: file, query: query, folders: key.folders)
-        }
-    }
-
-    /// A note chosen in the filter shows all its boxes: the person asked for that note.
-    private var shownKey: ShownKey {
-        ShownKey(revision: store.revision, file: file, query: query, folders: checklists || file != nil ? [] : store.settings.taskFolders)
+    /// The note the board is filtered to: [kept] while it is among [files],
+    /// the notes that hold tasks. A kept note that went, or holds no box any
+    /// more, filters nothing, and the kept state is left as it is.
+    static func file(_ kept: String?, among files: [String]) -> String? {
+        kept.flatMap { files.contains($0) ? $0 : nil }
     }
 
     /// [tasks] without the hidden notes', of [file] when one is chosen, with [query] in their words,
@@ -113,6 +115,32 @@ struct BoardView: View {
                 return order == .orderedSame ? a.path < b.path : order == .orderedAscending
             }
             .map(\.path)
+    }
+}
+
+extension BoardState {
+    /// Where the board's state of the vault at [root] is kept: `board-<hash>.json`
+    /// in the app's state folder, by the hash the vault's tabs and reading places have.
+    static func file(of root: URL, in directory: URL) -> URL { directory.appending(path: "board-\(VaultTabs.hash(of: root)).json") }
+}
+
+extension WindowModel {
+    /// The board's state is the open vault's: read from its file when the
+    /// model's is another vault's, or none's. The words typed in the filter
+    /// are not a vault's and go with it.
+    func followBoard(of store: VaultStore) {
+        guard boardRoot != store.root else { return }
+        boardRoot = store.root
+        let read = store.root.map { BoardState.read(from: BoardState.file(of: $0, in: store.settings.stateDirectory)) } ?? BoardState()
+        boardKept = read
+        board = read
+    }
+
+    /// Writes the board's state when it is not what its file holds.
+    func keepBoard(of store: VaultStore) {
+        guard let root = store.root, root == boardRoot, board.kept != boardKept else { return }
+        boardKept = board.kept
+        board.write(to: BoardState.file(of: root, in: store.settings.stateDirectory))
     }
 }
 

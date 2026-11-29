@@ -5,7 +5,7 @@ import Foundation
 /// to done the task is ticked as a click ticks it, with its `✅` date and,
 /// for a recurring one, the next occurrence.
 public enum TaskBoard {
-    public enum Grouping: String, CaseIterable, Sendable {
+    public enum Grouping: String, CaseIterable, Sendable, Codable {
         case status, day, file, project
     }
 

@@ -10,7 +10,7 @@ import Testing
 /// `DAFTAR_TASKS_PICTURE=/tmp/tasks swift test --filter TaskListViewsTests/picture`
 /// writes `/tmp/tasks-today.png`, drawn by the view itself with no window
 /// on screen, and `TaskListViewsTests/boardPicture` the board, dark and
-/// light (`/tmp/tasks-board-status.png`, `-board-narrow.png`, each with a
+/// light (`/tmp/tasks-board-status.png`, `-board-day.png`, `-board-narrow.png`, each with a
 /// `-light` twin). The board's columns are glass in a scroll view, which an
 /// off-screen snapshot leaves white, so it is drawn with `boardPlain`:
 /// plain stacks on panel fills, the same cards and headers.
@@ -91,23 +91,90 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         try await draw(TodayView(model: WindowModel()), size: CGSize(width: 900, height: 2200), to: "\(tasksPicture)-today.png")
     }
 
-    /// The board as a picture: by status at a wide window's size, and in a narrow one.
+    /// The board as a picture: by status and by day at a wide window's size, and in a narrow one.
     @Test func boardPicture() async throws {
         guard let tasksPicture else { return }
         for dark in [true, false] {
             let name = dark ? "" : "-light"
-            try await draw(BoardView(model: WindowModel()).environment(\.boardPlain, true), size: CGSize(width: 1700, height: 900),
+            try await draw(BoardView(model: board()).environment(\.boardPlain, true), size: CGSize(width: 1700, height: 900),
                 to: "\(tasksPicture)-board-status\(name).png", dark: dark)
-            try await draw(BoardView(model: WindowModel()).environment(\.boardPlain, true), size: CGSize(width: 700, height: 900),
+            try await draw(BoardView(model: board(.day)).environment(\.boardPlain, true), size: CGSize(width: 1700, height: 900),
+                to: "\(tasksPicture)-board-day\(name).png", dark: dark)
+            try await draw(BoardView(model: board()).environment(\.boardPlain, true), size: CGSize(width: 700, height: 900),
                 to: "\(tasksPicture)-board-narrow\(name).png", dark: dark)
         }
+    }
+
+    /// A window's model whose board is this vault's, grouped by [grouping].
+    private func board(_ grouping: TaskBoard.Grouping = .status) -> WindowModel {
+        let model = WindowModel()
+        model.followBoard(of: store)
+        model.board.grouping = grouping
+        return model
+    }
+
+    /// The grouping and the filters are the window's, not the board view's:
+    /// a card's click opens its note, the view goes, and ⌘2 shows the board as it was left.
+    @Test func theBoardIsAsItWasLeftAfterACardsNoteWasOpened() {
+        let model = WindowModel()
+        model.showsBoard = true
+        model.followBoard(of: store)
+        model.board = BoardState(grouping: .day, file: "Tasks/Home.md", query: "shelf", allClosed: true, checklists: true)
+        model.open("Tasks/Home.md", line: 1, store: store)
+        #expect(!model.showsBoard)
+        model.showsBoard = true
+        model.followBoard(of: store)
+        #expect(model.board == BoardState(grouping: .day, file: "Tasks/Home.md", query: "shelf", allClosed: true, checklists: true))
+    }
+
+    /// The state is kept by the vault's folder in the app's state folder:
+    /// another window, or the next launch, starts from it, without the typed words.
+    @Test func theBoardsStateIsKeptForTheVaultAndReadByAnotherWindow() throws {
+        let file = BoardState.file(of: root, in: store.settings.stateDirectory)
+        #expect(file.lastPathComponent == "board-\(VaultTabs.hash(of: root)).json" && file.path.hasPrefix(root.appending(path: "config/state").path))
+        let model = WindowModel()
+        // Nothing is kept before the vault's state was read: a write then would be of the defaults.
+        model.board.grouping = .file
+        model.keepBoard(of: store)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        model.followBoard(of: store)
+        #expect(model.board == BoardState())
+        // Reading writes nothing, and neither do typed words alone.
+        model.keepBoard(of: store)
+        model.board.query = "shelf"
+        model.keepBoard(of: store)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        model.board.grouping = .project
+        model.board.file = "Tasks/Home.md"
+        model.board.checklists = true
+        model.keepBoard(of: store)
+        let second = WindowModel()
+        second.followBoard(of: store)
+        #expect(second.board == BoardState(grouping: .project, file: "Tasks/Home.md", checklists: true))
+        // A model that holds another vault's state reads this vault's: nothing of the vault before stays.
+        let other = WindowModel()
+        other.boardRoot = root.appending(path: "elsewhere")
+        other.board = BoardState(grouping: .day, file: "Other.md", query: "words", allClosed: true)
+        other.followBoard(of: store)
+        #expect(other.board == second.board)
+        // A vault never shown on the board starts from the defaults.
+        let fresh = BoardState.read(from: BoardState.file(of: root.appending(path: "elsewhere"), in: store.settings.stateDirectory))
+        #expect(fresh == BoardState())
+    }
+
+    /// A kept note that holds no task any more filters nothing, and the state is not rewritten for it.
+    @Test func aKeptNoteThatWentFiltersNothing() {
+        let files = BoardView.files(store.index.tasks.map(\.path))
+        #expect(BoardView.file("Tasks/Home.md", among: files) == "Tasks/Home.md")
+        #expect(BoardView.file("Tasks/Gone.md", among: files) == nil)
+        #expect(BoardView.file(nil, among: files) == nil)
     }
 
     /// The board laid out with no screen: every column is inside the window,
     /// each card is inside its column, and no card lies over another.
     @Test func theBoardsColumnsAndCardsDoNotOverlap() async throws {
         let size = CGSize(width: 1700, height: 900)
-        let found = try await frames(BoardView(model: WindowModel()).environment(\.boardPlain, true), size: size)
+        let found = try await frames(BoardView(model: board()).environment(\.boardPlain, true), size: size)
         let tasks = BoardView.shown(store.index.tasks, excluded: store.excluded, file: nil, query: "", folders: store.settings.taskFolders)
         let columns = TaskBoard.columns(tasks, by: .status, today: .today(), statuses: store.index.statuses)
         #expect(columns.count == 5)

@@ -379,6 +379,9 @@ import Testing
             _ = DailyNotes(json: data)
             _ = Templates(json: data)
             _ = ReadingPlaces(data: data)
+            // The board's state: whatever the file holds, a state comes back, and it is one that is written back the same.
+            let board = BoardState.decode(data)
+            #expect(BoardState.decode(board.encoded()) == board && board.query.isEmpty)
             _ = ConfigFile(text: text)
             // A list of names reads back as it was written.
             _ = ConfigFile(text: "x = " + text).strings("x")

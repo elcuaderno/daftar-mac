@@ -28,6 +28,12 @@ final class WindowModel {
     }
     /// A page, not a note, is on screen.
     var showsPage: Bool { page != nil }
+    /// How the board is grouped and filtered. The model's and not the
+    /// board view's, which is made again each time the board is shown.
+    var board = BoardState()
+    /// The vault [board] was read for, and what its file holds (`followBoard`).
+    @ObservationIgnored var boardRoot: URL?
+    @ObservationIgnored var boardKept: BoardState?
     /// The note panes: one, or two side by side after Split Right. The
     /// note, its mode and its history are each pane's own.
     private(set) var panes: [NotePane]
