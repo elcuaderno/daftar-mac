@@ -20,8 +20,32 @@ struct ShortcutRow: Identifiable, Equatable {
 /// moves here too.
 @MainActor
 enum ShortcutList {
-    /// Palette commands that are another entry's command under a second name.
-    static let aliases: Set<String> = ["graph"]
+    /// Palette commands that are another entry's command under a second name:
+    /// the picture's zoom is the View menu's Bigger Text, Smaller Text and
+    /// Actual Size while a picture is shown, and Open in New Tab is New Tab.
+    static let aliases: Set<String> = ["graph", "image-in", "image-out", "image-actual", "note-tab"]
+
+    /// The keys of commands the palette lists only in some places (with a
+    /// note open, in the editor, on a picture), as the menu bar names them:
+    /// the list has them wherever ⌘/ is pressed, the palette's own row first.
+    static let contextual: [ShortcutRow] = [
+        ShortcutRow(id: "note-tab-menu", title: "New Tab", group: "File", symbol: "plus.rectangle.on.rectangle", keys: "⌘T"),
+        ShortcutRow(id: "edit", title: "Edit the Note", group: "Note", symbol: "square.and.pencil", keys: "⌘E"),
+        ShortcutRow(id: "find", title: "Find in Note", group: "Note", symbol: "text.magnifyingglass", keys: "⌘F"),
+        ShortcutRow(id: "bookmark", title: "Bookmark the Note", group: "Note", symbol: "star.fill", keys: "⌘D"),
+        ShortcutRow(id: "rename", title: "Rename", group: "Note", symbol: "character.cursor.ibeam", keys: "⌘R"),
+        ShortcutRow(id: "move", title: "Move to…", group: "Note", symbol: "folder.badge.gearshape", keys: "⌥⌘M"),
+        ShortcutRow(id: "extract", title: "Extract Selection to New Note", group: "Note", symbol: "rectangle.portrait.and.arrow.right", keys: "⌥⌘X"),
+        ShortcutRow(id: "copy-block-link", title: "Copy Block Link", group: "Note", symbol: "link", keys: "⌥⌘B"),
+        ShortcutRow(id: "section-up", title: "Move Section Up", group: "Note", symbol: "arrow.up.to.line", keys: "⌥⌘↑"),
+        ShortcutRow(id: "section-down", title: "Move Section Down", group: "Note", symbol: "arrow.down.to.line", keys: "⌥⌘↓"),
+        ShortcutRow(id: "history", title: "Show the Note's History", group: "Git", symbol: "clock.arrow.circlepath", keys: "⌥⌘Y"),
+        ShortcutRow(id: "next-occurrence", title: "Select Next Occurrence", group: "Edit", symbol: "plus.rectangle.on.rectangle", keys: "⌥⌘E"),
+        ShortcutRow(id: "all-occurrences", title: "Select All Occurrences", group: "Edit", symbol: "square.stack.3d.up.fill", keys: "⌃⌘G"),
+        ShortcutRow(id: "format-note", title: "Format Note", group: "Edit", symbol: "text.alignleft", keys: "⌥⇧⌘F"),
+        ShortcutRow(id: "split", title: "Split Right", group: "View", symbol: "rectangle.split.2x1", keys: "⌘\\"),
+        ShortcutRow(id: "image-fit", title: "Zoom to Fit", group: "View", symbol: "arrow.up.left.and.arrow.down.right", keys: "⌘9"),
+    ]
 
     /// The keys of menu items that the palette does not list.
     static let extra: [ShortcutRow] = [
@@ -46,14 +70,16 @@ enum ShortcutList {
     static let order = ["Go", "File", "Edit", "Format", "Note", "View", "Window", "Git"]
 
     /// Every row: the palette's commands that have a key, the Format menu
-    /// (whether or not the editor is open now), and the menu-only keys.
+    /// (whether or not the editor is open now), the commands the palette has
+    /// only in some places, and the menu-only keys. The same wherever it is read.
     static func rows(palette: [PaletteCommand]) -> [ShortcutRow] {
-        let listed = palette.filter { !$0.shortcut.isEmpty && !aliases.contains($0.id) && !$0.id.hasPrefix("format-") }
-            .map { ShortcutRow(id: $0.id, title: $0.title, group: $0.group, symbol: $0.symbol, keys: $0.shortcut) }
         let format = FormatCommand.all.map {
             ShortcutRow(id: "format-" + $0.id, title: $0.title.replacingOccurrences(of: "…", with: ""), group: "Format", symbol: $0.symbol, keys: $0.keys)
         }
-        return listed + format + extra.filter { row in !listed.contains { $0.id == row.id } }
+        // The Format menu's copies in the palette come from `format`; any other `format-` command (Format Note) is its own.
+        let listed = palette.filter { command in !command.shortcut.isEmpty && !aliases.contains(command.id) && !format.contains { $0.id == command.id } }
+            .map { ShortcutRow(id: $0.id, title: $0.title, group: $0.group, symbol: $0.symbol, keys: $0.shortcut) }
+        return listed + format + (contextual + extra).filter { row in !listed.contains { $0.id == row.id } }
     }
 
     /// The rows that match [query] by name, group or keys, in their groups.

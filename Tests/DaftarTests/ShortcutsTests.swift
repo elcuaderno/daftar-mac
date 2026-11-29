@@ -100,6 +100,27 @@ private final class KeyCounter: NSView {
         #expect(listed.map(\.group).prefix(4) == ["Go", "File", "Edit", "Format"])
     }
 
+    /// The list is the same wherever ⌘/ is pressed: a note's keys are there on Today too,
+    /// Format Note (a `format-` command that is not the Format menu's) among them, and no key twice.
+    @Test func theListHasANotesKeysWithNoNoteOpen() throws {
+        let model = WindowModel()
+        let environment = EnvironmentValues()
+        let none = ShortcutList.rows(palette: PaletteCommands.all(model: model, store: store, openWindow: environment.openWindow, openSettings: environment.openSettings))
+        var seen: [KeyCombo: String] = [:]
+        for row in none {
+            let combo = try #require(KeyCombo.parse(row.keys), "\(row.id) has the shortcut \(row.keys)")
+            #expect(seen[combo] == nil, "\(row.keys) is \(seen[combo] ?? "") and \(row.id)")
+            seen[combo] = row.id
+        }
+        let keys = Set(none.map(\.keys))
+        for key in ["⌘E", "⌘F", "⌘D", "⌘R", "⌥⌘M", "⌘T", "⌥⌘Y", "⌥⌘X", "⌥⌘B", "⌥⌘↑", "⌥⌘↓", "⌥⌘E", "⌃⌘G", "⌘\\", "⌘9", "⌘+", "⌘−", "⌥⇧⌘F"] {
+            #expect(keys.contains(key), "\(key) is not listed with no note open")
+        }
+        for editing in [false, true] {
+            #expect(Set(ShortcutList.rows(palette: palette(editing: editing)).map(\.keys)) == keys, "editing: \(editing)")
+        }
+    }
+
     @Test func theListIsNarrowedByNameGroupOrKeys() {
         let rows = ShortcutList.rows(palette: palette(editing: false))
         #expect(ShortcutList.sections(rows, query: "bold").flatMap(\.rows).map(\.title) == ["Bold"])
