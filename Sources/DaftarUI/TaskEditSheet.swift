@@ -375,12 +375,13 @@ struct PostponeMenu: View {
 /// symbol. A cancelled one asks for the reason first.
 struct StatusMenu: View {
     var task: VaultTask
-    var model: WindowModel
+    /// Nil where there is no window to ask a reason in: the cancelled statuses are left out.
+    var model: WindowModel?
     @Environment(VaultStore.self) private var store
 
     var body: some View {
         Menu("Status") {
-            ForEach(store.index.statuses.all, id: \.symbol) { status in
+            ForEach(store.index.statuses.all.filter { model != nil || $0.type != .cancelled }, id: \.symbol) { status in
                 Toggle(isOn: Binding { task.task.status == status.symbol } set: { _ in choose(status) }) {
                     Text("\(status.name)  [\(String(status.symbol))]")
                 }
@@ -391,7 +392,7 @@ struct StatusMenu: View {
     private func choose(_ status: TaskStatus) {
         guard status.symbol != task.task.status else { return }
         if status.type == .cancelled {
-            model.taskCancel = TaskCancel(task: task, status: status.symbol)
+            model?.taskCancel = TaskCancel(task: task, status: status.symbol)
         } else {
             withMotion(.snappy) { _ = store.setTaskStatus(task, to: status.symbol) }
         }

@@ -49,6 +49,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         work += "## Trip\n"
         work += "- [ ] Renew the passport 🔺 📅 \(day(-5))\n"
         work += "- [ ] Book the train ⏫ 📅 \(day(0)) 🔁 every month\n"
+        work += "- [ ] File the tax form ⏳ \(day(-2)) 📅 \(day(6))\n"
         work += "- [ ] Call the hotel about the late arrival, the parking place for two nights, the breakfast hours on Sunday and whether the room has a desk that two people can work at ⏳ \(day(0))\n"
         for index in 0..<9 { work += "- [ ] Pack item \(index) ⏳ \(day(-20 + index))\n" }
         work += "## Garden\n"
@@ -85,8 +86,47 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(columns.map(\.title) == ["To Do", "In Progress", "In Review", "Done", "Cancelled"])
     }
 
+    private func line(_ words: String) throws -> String {
+        let text = try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8)
+        return try #require(text.components(separatedBy: "\n").first { $0.contains(words) })
+    }
+
+    private func task(_ words: String) throws -> VaultTask {
+        try #require(store.index.tasks.first { $0.task.text.contains(words) })
+    }
+
+    @Test func doTodayMovesTheDayTheTaskIsFiledByAndAddsNoOther() throws {
+        let today = Day.today()
+        // A plan that slipped stays a plan: its scheduled day moves, and it gets no due day.
+        store.setDay(of: try task("Order the"), to: today)
+        #expect(try line("Order the") == "- [ ] Order the **shelf** brackets — see [[Shelf Plan]] ⏳ \(today)")
+        // A deadline stays a deadline.
+        store.setDay(of: try task("Renew the passport"), to: today.adding(days: 1))
+        #expect(try line("Renew the passport") == "- [ ] Renew the passport 🔺 📅 \(today.adding(days: 1))")
+        // With both, the due day is the one the task is filed by; the plan is left as written.
+        store.setDay(of: try task("File the tax form"), to: today)
+        #expect(try line("File the tax form") == "- [ ] File the tax form ⏳ \(today.adding(days: -2)) 📅 \(today)")
+    }
+
+    @Test func aRowsButtonsLeaveOutTheDayItAlreadyHas() throws {
+        let model = WindowModel()
+        let late = TaskRow.Actions(try task("Renew the passport"), model: model, store: store)
+        #expect(late.today != nil && late.tomorrow != nil && late.edit != nil)
+        let now = TaskRow.Actions(try task("Book the train"), model: model, store: store)
+        #expect(now.today == nil && now.tomorrow != nil)
+        late.edit?()
+        #expect(model.taskEdit?.path == "Tasks/Home.md")
+    }
+
     @Test func picture() async throws {
         guard let tasksPicture else { return }
+        let overdue = store.taskGroups().overdue
+        try await draw(
+            TaskListCard(
+                title: "Overdue", symbol: "exclamationmark.circle.fill", tasks: overdue, color: Palette.red, model: WindowModel(), folds: false,
+                shownActions: overdue.first?.id
+            ).padding(32).frame(maxHeight: .infinity, alignment: .top),
+            size: CGSize(width: 824, height: 180), to: "\(tasksPicture)-actions.png")
         try await draw(page, size: CGSize(width: 824, height: 2600), to: "\(tasksPicture)-today.png")
         let empty = try Self.emptyVault()
         try await draw(page, size: CGSize(width: 824, height: 500), to: "\(tasksPicture)-empty.png", store: empty)

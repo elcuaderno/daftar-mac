@@ -544,6 +544,7 @@ struct TimelineCard: View {
         .background(Palette.accent.opacity(0.18), in: shape)
         .overlay(shape.strokeBorder(Palette.accent.opacity(0.7)))
         .clipShape(shape)
+        .contextMenu { TaskRowMenu(task: task, model: model) }
     }
 
     /// `09:30`; 1440 is `24:00`.

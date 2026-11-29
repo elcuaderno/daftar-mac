@@ -33,6 +33,8 @@ import WebKit
         var role: String
         var name: String
         var value: String
+        /// The actions it offers besides its press, by name.
+        var actions: [String] = []
     }
 
     /// [view] in a window off screen, and every element of its tree.
@@ -71,6 +73,10 @@ import WebKit
             let label = text(get("accessibilityLabel", .description))
             let title = text(get("accessibilityTitle", .title))
             out.append(Element(role: text(get("accessibilityRole", .role)), name: label.isEmpty ? title : label, value: text(get("accessibilityValue", .value))))
+            let custom = NSSelectorFromString("accessibilityCustomActions")
+            if element.responds(to: custom), let actions = element.perform(custom)?.takeUnretainedValue() as? [NSAccessibilityCustomAction] {
+                out[out.count - 1].actions = actions.map(\.name)
+            }
             // A scroll bar's arrows and page areas are AppKit's, not the app's.
             guard out.last?.role != NSAccessibility.Role.scrollBar.rawValue else { return }
             for child in get("accessibilityChildren", .children) as? [Any] ?? [] { walk(child, depth: depth + 1) }
@@ -94,6 +100,12 @@ import WebKit
         #expect(names.contains { $0.hasPrefix("Pay rent, open, due ") && $0.contains("overdue") })
         // The square is a toggle with its task, not an unnamed image.
         #expect(found.contains { $0.name == "Call Sara" && $0.value == "open" })
+        // What the pointer gets as buttons on the row, VoiceOver gets as the row's actions:
+        // a task of today has no Do Today, a late one has it.
+        let late = try #require(found.first { $0.name.hasPrefix("Pay rent, open") })
+        #expect(Set(late.actions) == ["Do Today", "Do Tomorrow", "Edit Task"])
+        let now = try #require(found.first { $0.name.hasPrefix("Call Sara, open") })
+        #expect(Set(now.actions) == ["Do Tomorrow", "Edit Task"])
     }
 
     @Test func boardCardsAreElementsWithTheirTask() async throws {

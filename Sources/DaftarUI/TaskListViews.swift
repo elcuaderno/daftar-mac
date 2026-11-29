@@ -14,9 +14,36 @@ struct TaskRow: View {
     var showsPlace = true
     /// Opens a note the task names, by the link's target as written; nil for a row with no link chips.
     var openNote: ((String) -> Void)?
+    /// What the buttons at the row's end do; nil for a row with none.
+    var actions: Actions?
+    /// The buttons shown without the pointer on the row: a picture's way to see them.
+    var showsActions = false
     var open: () -> Void
     @Environment(VaultStore.self) private var store
     @ViewState private var whole = false
+    @ViewState private var hovered = false
+
+    /// The quick actions of a row: the day it is for moved to today or to
+    /// tomorrow, and its form. One that is nil has no button.
+    struct Actions {
+        var today: (() -> Void)?
+        var tomorrow: (() -> Void)?
+        var edit: (() -> Void)?
+
+        /// The actions of [task] in a window: a task already for today has
+        /// no Today, one for tomorrow no Tomorrow, and a read-only vault none.
+        @MainActor
+        init(_ task: VaultTask, model: WindowModel, store: VaultStore, today: Day = .today()) {
+            guard !store.readOnly else { return }
+            let day = task.task.day.flatMap(Day.init)
+            if day != today { self.today = { store.setDay(of: task, to: today) } }
+            if day != today.adding(days: 1) { tomorrow = { store.setDay(of: task, to: today.adding(days: 1)) } }
+            edit = { model.taskEdit = TaskRef(path: task.path, line: task.task.line) }
+        }
+    }
+
+    /// The side of the square the tick answers on: the glyph alone was too small to hit.
+    static let hit: CGFloat = 22
 
     /// A sentence longer than this is cut to two lines, with a way to read all of it.
     static let long = 110
@@ -32,6 +59,8 @@ struct TaskRow: View {
                 Image(systemName: store.index.statuses.type(task.task.status) == .inProgress ? "square.inset.filled" : "square")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(color)
+                    .frame(minWidth: Self.hit, minHeight: Self.hit)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Complete")
@@ -57,10 +86,55 @@ struct TaskRow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Spoken.task(task.task, note: Vault.title(of: task.path), today: .today()))
                 .accessibilityHint("Opens the note at the task")
+                // VoiceOver has the actions always: it has no pointer to bring the buttons up.
+                .accessibilityActions {
+                    if let today = actions?.today { Button("Do Today", action: today) }
+                    if let tomorrow = actions?.tomorrow { Button("Do Tomorrow", action: tomorrow) }
+                    if let edit = actions?.edit { Button("Edit Task", action: edit) }
+                }
                 meta
                 links
             }
         }
+        .padding(.horizontal, Self.wash).padding(.vertical, 3)
+        .background(color.opacity(hovered ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            if let actions, hovered || showsActions { buttons(actions) }
+        }
+        // The wash is wider than the row: the text stays where the card's other lines are.
+        .padding(.horizontal, -Self.wash)
+        .onHover { hovered = $0 }
+    }
+
+    static let wash: CGFloat = 6
+
+    /// The buttons over the row's end, on a ground of their own so the
+    /// sentence under them does not show through.
+    private func buttons(_ actions: Actions) -> some View {
+        HStack(spacing: 2) {
+            if let today = actions.today { button("Do Today", "sun.max", today) }
+            if let tomorrow = actions.tomorrow { button("Do Tomorrow", "sunrise", tomorrow) }
+            if let edit = actions.edit { button("Edit Task…", "pencil", edit) }
+        }
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .background(Palette.background, in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.35)))
+        .padding(3)
+        // The row's own element says these as its actions.
+        .accessibilityHidden(true)
+    }
+
+    private func button(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(color)
+                .frame(width: Self.hit, height: Self.hit)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
     }
 
     private var meta: some View {
@@ -214,6 +288,8 @@ struct TaskListCard: View {
     var note: String?
     /// False for a group that is always shown whole: what is due.
     var folds = true
+    /// The task whose buttons show with no pointer on it: a picture's way to see them.
+    var shownActions: String?
     @Environment(VaultStore.self) private var store
     /// The headings and the sub-task lists the person opened or shut against the rule.
     @ViewState private var flipped: Set<String> = []
@@ -300,16 +376,54 @@ struct TaskListCard: View {
     }
 
     private func one(_ task: VaultTask, row: TaskLists.Row?, showsPlace: Bool) -> some View {
-        TaskRow(task: task, color: color, row: row, showsPlace: showsPlace, openNote: { model.openLinked($0, from: task.path, store: store) }) {
+        TaskRow(
+            task: task, color: color, row: row, showsPlace: showsPlace, openNote: { model.openLinked($0, from: task.path, store: store) },
+            actions: TaskRow.Actions(task, model: model, store: store), showsActions: shownActions == task.id
+        ) {
             model.open(task.path, line: task.task.line, store: store)
         }
-        .contextMenu {
+        .contextMenu { TaskRowMenu(task: task, model: model) }
+    }
+}
+
+/// What a right click on a task offers, wherever the task is drawn: a row of
+/// Today, a box of the timeline, a row of the menu bar. With no window
+/// ([model] nil, the menu bar) it has what needs no sheet and no note pane:
+/// the days and the statuses that ask for no reason.
+struct TaskRowMenu: View {
+    var task: VaultTask
+    var model: WindowModel?
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        let today = Day.today()
+        let day = task.task.day.flatMap(Day.init)
+        if let model {
             Button("Edit Task…") { model.taskEdit = TaskRef(path: task.path, line: task.task.line) }
-            StatusMenu(task: task, model: model)
+        }
+        StatusMenu(task: task, model: model)
+        if let model {
             Button("Cancel Task…") { model.taskCancel = TaskCancel(task: task) }
+        }
+        if task.task.isOpen {
+            Divider()
+            if day != today { Button("Do Today") { store.setDay(of: task, to: today) } }
+            if day != today.adding(days: 1) { Button("Do Tomorrow") { store.setDay(of: task, to: today.adding(days: 1)) } }
             PostponeMenu(task: task)
+        }
+        if let model {
+            Divider()
             Button("Open the Note") { model.open(task.path, line: task.task.line, store: store) }
         }
+    }
+}
+
+extension VaultStore {
+    /// The day [task] is filed by, its due day or else its scheduled one,
+    /// set to [day]: a plan stays a plan and a deadline a deadline
+    /// (`TaskBoard.Drop.due`). The line is read again at the write.
+    func setDay(of task: VaultTask, to day: Day) {
+        withMotion(.snappy) { _ = moveTask(task, to: .due(day.description)) }
     }
 }
 

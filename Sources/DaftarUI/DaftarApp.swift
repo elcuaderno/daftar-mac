@@ -750,9 +750,11 @@ struct MenuBarView: View {
             // What has a deadline first: a missed one, then today's.
             ForEach(groups.overdue.prefix(4)) { task in
                 TaskRow(task: task, color: Palette.red) { show(task.path, line: task.task.line) }
+                    .contextMenu { TaskRowMenu(task: task, model: nil) }
             }
             ForEach(groups.today.prefix(8)) { task in
                 TaskRow(task: task) { show(task.path, line: task.task.line) }
+                    .contextMenu { TaskRowMenu(task: task, model: nil) }
             }
             Divider()
             Button("Quick Capture…") { QuickCaptureController.shared.show() }
