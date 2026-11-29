@@ -79,8 +79,13 @@ import Testing
             #expect(Vaults(config: text(config)).inUse.map { Vaults(config: "").path(of: $0) } == a.path, comment)
             #expect(store.index.files.contains("Alpha.md") && !store.index.files.contains("Beta.md"), comment)
         }
+        // `A` has a folder, open in the sidebar's tree.
+        try FileManager.default.createDirectory(at: a.appending(path: "Sub"), withIntermediateDirectories: true)
+        try "# Deep\n".write(to: a.appending(path: "Sub/Deep.md"), atomically: true, encoding: .utf8)
         await start(a)
         isA("at the start")
+        store.treeBook.set("Sub", open: true)
+        store.treeBook.tags = true
         let alpha = text(a.appending(path: "Alpha.md"))
 
         // From `A` to `B`: nothing of `A` is left.
@@ -92,6 +97,8 @@ import Testing
         #expect(store.search.search("betaword", limit: 10).map(\.path) == ["Beta.md"])
         #expect(store.search.search("alphaword", limit: 10).isEmpty)
         #expect(store.index.files == ["Beta.md"])
+        // No folder of `A` is open in `B`'s tree, and the sections are as in a vault never opened.
+        #expect(store.treeBook.expansion == TreeExpansion())
         #expect(store.index.tasksInOrder.isEmpty)
         #expect(store.index.backlinks.isEmpty && store.index.notes.keys.sorted() == ["Beta.md"])
         // The statuses are the defaults.
@@ -119,6 +126,8 @@ import Testing
         // Back to `A`: each is `A`'s again, and the write is refused.
         #expect(await change(a))
         isA("after the change back")
+        // `A`'s tree is as it was left.
+        #expect(store.treeBook.isOpen("Sub") && store.treeBook.tags)
         #expect(text(a.appending(path: "Alpha.md")) == alpha)
         #expect(Vaults(config: text(config)).folders.count == 2)
     }

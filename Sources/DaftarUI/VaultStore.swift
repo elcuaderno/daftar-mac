@@ -123,6 +123,8 @@ final class VaultStore {
     @ObservationIgnored var followers: [ObjectIdentifier: (VaultChange) -> Void] = [:]
     /// Where each note was being read, for every window.
     @ObservationIgnored let places = PlaceBook()
+    /// Which folders of the sidebar's tree are open, for every window.
+    @ObservationIgnored let treeBook = TreeBook()
     /// The audit's findings, its fixes, and format on save (`daftar-cli`).
     let checks = VaultChecks()
     /// What the sidebar's list shows, set only when it changes.
@@ -357,6 +359,7 @@ final class VaultStore {
         pushRefused = false
         noticeOffer = nil
         rescanAgain = false
+        treeBook.leave()
         checks.left()
         revision += 1
     }
@@ -379,6 +382,7 @@ final class VaultStore {
         templates = Templates.read(root: url)
         beautitab = Beautitab.read(root: url)
         places.load(root: url, directory: settings.stateDirectory)
+        treeBook.load(root: url, directory: settings.stateDirectory)
         loading = true
         watcher = FileWatcher(root: url) { [weak self] paths in
             Task { @MainActor in self?.changed(paths) }
@@ -392,6 +396,7 @@ final class VaultStore {
             await MainActor.run {
                 guard self.root == url else { return }
                 self.index = index
+                self.treeBook.prune(to: TreeExpansion.folders(in: index.tree))
                 self.loading = false
                 self.revision += 1
                 self.lastChanged = []
@@ -480,8 +485,10 @@ final class VaultStore {
         beautitab = Beautitab.read(root: url)
         readVaultSettings(url)
         places.load(root: url, directory: settings.stateDirectory)
+        treeBook.load(root: url, directory: settings.stateDirectory)
         search = SearchIndex()
         index = Vault.index(url, search: search)
+        treeBook.prune(to: TreeExpansion.folders(in: index.tree))
         isRepository = FileManager.default.fileExists(atPath: url.appending(path: ".git").path)
         refreshReadOnly()
         revision += 1
@@ -828,6 +835,7 @@ final class VaultStore {
 
     private func tell(_ change: VaultChange) {
         places.follow(change)
+        treeBook.follow(change, folders: TreeExpansion.folders(in: index.tree))
         for follow in followers.values { follow(change) }
     }
 

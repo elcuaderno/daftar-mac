@@ -80,157 +80,154 @@ struct FilesList: View {
     @Environment(\.openWindow) private var openWindow
     /// The folder a dragged file is over.
     @ViewState private var dropTarget: String?
-    @ViewState private var tagsOpen = false
-    @ViewState private var updatedOpen = true
+    /// The row picked last in this list: its note is on screen already, so the list does not scroll to it.
+    @ViewState private var picked = PickedRow()
     var body: some View {
         // The list reads `store.sidebar` only: a save that changes nothing it shows does not draw it again.
         let facts = store.sidebar
+        // Which folders and sections are open is the vault's kept state, not the view's:
+        // a search takes this list away, and the tree comes back as it was left.
+        let book = store.treeBook
         let today = Day.today()
         // Past midnight the counts are of yesterday until the vault changes: counted for today here.
         let counts = facts.counts.day == today ? facts.counts : SidebarFacts.counts(store, day: today)
-        List(selection: selection) {
-            Section {
-                Label {
-                    Text("Today")
-                } icon: {
-                    Image(systemName: "sun.max.fill").resizable().scaledToFit().foregroundStyle(Palette.yellow)
-                        .frame(width: IconicImage.slot, height: IconicImage.slot)
-                }
-                .badge(counts.due + counts.overdue)
-                .accessibilityValue(Spoken.count(counts.due, "task") + " due, \(counts.overdue) overdue")
-                .tag(SidebarItem.today)
-                Label {
-                    Text("Board")
-                } icon: {
-                    Image(systemName: "rectangle.split.3x1.fill").resizable().scaledToFit().foregroundStyle(Palette.purple)
-                        .frame(width: IconicImage.slot, height: IconicImage.slot)
-                }
-                .badge(counts.inProgress)
-                .accessibilityValue(Spoken.count(counts.inProgress, "task") + " in progress")
-                .tag(SidebarItem.board)
-                if store.drill.counts.due > 0 {
+        ScrollViewReader { proxy in
+            List(selection: selection) {
+                Section {
                     Label {
-                        Text("Review Cards")
+                        Text("Today")
                     } icon: {
-                        Image(systemName: "rectangle.on.rectangle.angled").resizable().scaledToFit().foregroundStyle(Palette.green)
+                        Image(systemName: "sun.max.fill").resizable().scaledToFit().foregroundStyle(Palette.yellow)
                             .frame(width: IconicImage.slot, height: IconicImage.slot)
                     }
-                    .badge(store.drill.counts.due)
-                    .accessibilityValue(Spoken.count(store.drill.counts.due, "card") + " due")
-                    .tag(SidebarItem.drill)
-                }
-            }
-            let bookmarks = store.bookmarks.entries.filter { $0.folder || facts.files.contains($0.path) }
-            if !bookmarks.isEmpty {
-                Section("Bookmarks") {
-                    ForEach(bookmarks, id: \.path) { entry in
+                    .badge(counts.due + counts.overdue)
+                    .accessibilityValue(Spoken.count(counts.due, "task") + " due, \(counts.overdue) overdue")
+                    .tag(SidebarItem.today)
+                    Label {
+                        Text("Board")
+                    } icon: {
+                        Image(systemName: "rectangle.split.3x1.fill").resizable().scaledToFit().foregroundStyle(Palette.purple)
+                            .frame(width: IconicImage.slot, height: IconicImage.slot)
+                    }
+                    .badge(counts.inProgress)
+                    .accessibilityValue(Spoken.count(counts.inProgress, "task") + " in progress")
+                    .tag(SidebarItem.board)
+                    if store.drill.counts.due > 0 {
                         Label {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(entry.title ?? (Vault.isNote(entry.path) ? Vault.title(of: entry.path) : String(entry.path.split(separator: "/").last ?? "")))
-                                    .lineLimit(1)
-                                if let group = entry.group {
-                                    Text(group).font(.caption2).foregroundStyle(Palette.yellow.opacity(0.8))
+                            Text("Review Cards")
+                        } icon: {
+                            Image(systemName: "rectangle.on.rectangle.angled").resizable().scaledToFit().foregroundStyle(Palette.green)
+                                .frame(width: IconicImage.slot, height: IconicImage.slot)
+                        }
+                        .badge(store.drill.counts.due)
+                        .accessibilityValue(Spoken.count(store.drill.counts.due, "card") + " due")
+                        .tag(SidebarItem.drill)
+                    }
+                }
+                let bookmarks = store.bookmarks.entries.filter { $0.folder || facts.files.contains($0.path) }
+                if !bookmarks.isEmpty {
+                    Section("Bookmarks") {
+                        ForEach(bookmarks, id: \.path) { entry in
+                            Label {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(entry.title ?? (Vault.isNote(entry.path) ? Vault.title(of: entry.path) : String(entry.path.split(separator: "/").last ?? "")))
+                                        .lineLimit(1)
+                                    if let group = entry.group {
+                                        Text(group).font(.caption2).foregroundStyle(Palette.yellow.opacity(0.8))
+                                    }
+                                }
+                            } icon: {
+                                if entry.folder, let logo = store.logo(of: entry.path) {
+                                    IconicImage(icon: nil, fallback: "folder.fill", fallbackColor: Palette.accent, logo: logo)
+                                } else {
+                                    Image(systemName: entry.folder ? "folder.fill" : "star.fill")
+                                        .foregroundStyle(entry.folder ? Palette.accent : Palette.yellow)
+                                        .frame(width: IconicImage.slot, height: IconicImage.slot)
                                 }
                             }
-                        } icon: {
-                            if entry.folder, let logo = store.logo(of: entry.path) {
-                                IconicImage(icon: nil, fallback: "folder.fill", fallbackColor: Palette.accent, logo: logo)
-                            } else {
-                                Image(systemName: entry.folder ? "folder.fill" : "star.fill")
-                                    .foregroundStyle(entry.folder ? Palette.accent : Palette.yellow)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityValue(entry.folder ? "Bookmarked folder" : "Bookmark")
+                            // A bookmarked folder opens its folder note.
+                            .tag(SidebarItem.bookmark(entry.folder ? entry.path + "/" + (entry.path.split(separator: "/").last.map(String.init) ?? "") + ".md" : entry.path))
+                            .contextMenu {
+                                Button("Remove Bookmark") { store.toggleBookmark(entry.path) }
+                            }
+                        }
+                    }
+                }
+                let updated = facts.updated
+                if !updated.isEmpty {
+                    Section(isExpanded: Binding { book.updated } set: { book.updated = $0 }) {
+                        ForEach(updated.prefix(12), id: \.path) { entry in
+                            let path = entry.path
+                            Label {
+                                HStack {
+                                    Text(Vault.title(of: path)).lineLimit(1)
+                                    Spacer()
+                                    if let modified = entry.modified {
+                                        Text(modified, format: .relative(presentation: .named, unitsStyle: .narrow))
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "sparkles").foregroundStyle(Palette.aqua)
                                     .frame(width: IconicImage.slot, height: IconicImage.slot)
                             }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityHint("Changed since you last read it")
+                            .tag(SidebarItem.bookmark(path))
+                            .help("Changed on \(entry.modified?.formatted(date: .abbreviated, time: .shortened) ?? "disk") since you last read it")
+                            .contextMenu {
+                                Button("Mark as Read") { store.places.markRead(path) }
+                            }
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityValue(entry.folder ? "Bookmarked folder" : "Bookmark")
-                        // A bookmarked folder opens its folder note.
-                        .tag(SidebarItem.bookmark(entry.folder ? entry.path + "/" + (entry.path.split(separator: "/").last.map(String.init) ?? "") + ".md" : entry.path))
-                        .contextMenu {
-                            Button("Remove Bookmark") { store.toggleBookmark(entry.path) }
+                        if updated.count > 1 {
+                            Button("Mark All as Read") { for entry in updated { store.places.markRead(entry.path) } }
+                                .buttonStyle(.borderless).font(.caption).foregroundStyle(Palette.aqua)
                         }
+                    } header: {
+                        Text("Updated since you read · \(updated.count)")
                     }
                 }
-            }
-            let updated = facts.updated
-            if !updated.isEmpty {
-                Section(isExpanded: $updatedOpen) {
-                    ForEach(updated.prefix(12), id: \.path) { entry in
-                        let path = entry.path
-                        Label {
-                            HStack {
-                                Text(Vault.title(of: path)).lineLimit(1)
+                Section(store.name) {
+                    TreeRows(nodes: facts.tree, model: model, dropTarget: $dropTarget, drop: drop)
+                }
+                let tags = facts.tagTree
+                if !tags.isEmpty {
+                    Section(isExpanded: Binding { book.tags } set: { book.tags = $0 }) {
+                        OutlineGroup(tags, children: \.children) { node in
+                            let color = Palette.named(NSPalette.tagColor(node.tag))
+                            HStack(spacing: 6) {
+                                Image(systemName: "number").font(.caption.weight(.bold)).foregroundStyle(color)
+                                    .frame(width: IconicImage.slot, height: IconicImage.slot)
+                                Text(node.name).foregroundStyle(color).lineLimit(1)
                                 Spacer()
-                                if let modified = entry.modified {
-                                    Text(modified, format: .relative(presentation: .named, unitsStyle: .narrow))
-                                        .font(.caption2).foregroundStyle(.secondary)
+                                Text("\(node.count)").font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(color)
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(color.opacity(0.15), in: Capsule())
+                            }
+                            // The colour is the tag's own; the words are what it says.
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("#" + node.tag)
+                            .accessibilityValue(Spoken.count(node.count, "note"))
+                            .tag(SidebarItem.tag(node.tag))
+                            .contextMenu {
+                                Button("Rename Tag…") { model.tagRename = TagTarget(tag: node.tag) }
+                                Button("Copy Tag") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString("#" + node.tag, forType: .string)
                                 }
                             }
-                        } icon: {
-                            Image(systemName: "sparkles").foregroundStyle(Palette.aqua)
-                                .frame(width: IconicImage.slot, height: IconicImage.slot)
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityHint("Changed since you last read it")
-                        .tag(SidebarItem.bookmark(path))
-                        .help("Changed on \(entry.modified?.formatted(date: .abbreviated, time: .shortened) ?? "disk") since you last read it")
-                        .contextMenu {
-                            Button("Mark as Read") { store.places.markRead(path) }
-                        }
+                    } header: {
+                        Text("Tags · \(facts.tagCount)")
                     }
-                    if updated.count > 1 {
-                        Button("Mark All as Read") { for entry in updated { store.places.markRead(entry.path) } }
-                            .buttonStyle(.borderless).font(.caption).foregroundStyle(Palette.aqua)
-                    }
-                } header: {
-                    Text("Updated since you read · \(updated.count)")
                 }
             }
-            Section(store.name) {
-                OutlineGroup(facts.tree, children: \.children) { node in
-                    FileRow(node: node, dropTarget: dropTarget == node.path)
-                        .tag(SidebarItem.file(node.folderNote ?? node.path))
-                        .contextMenu { FileMenu(path: node.folderNote ?? node.path, folder: node.isFolder ? node.path : nil, model: model) }
-                        .draggable(node.path)
-                        .dropDestination(for: String.self) { paths, _ in
-                            drop(paths, into: node)
-                        } isTargeted: { over in
-                            if over, node.isFolder { dropTarget = node.path } else if dropTarget == node.path { dropTarget = nil }
-                        }
-                }
-            }
-            let tags = facts.tagTree
-            if !tags.isEmpty {
-                Section(isExpanded: $tagsOpen) {
-                    OutlineGroup(tags, children: \.children) { node in
-                        let color = Palette.named(NSPalette.tagColor(node.tag))
-                        HStack(spacing: 6) {
-                            Image(systemName: "number").font(.caption.weight(.bold)).foregroundStyle(color)
-                                .frame(width: IconicImage.slot, height: IconicImage.slot)
-                            Text(node.name).foregroundStyle(color).lineLimit(1)
-                            Spacer()
-                            Text("\(node.count)").font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(color)
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(color.opacity(0.15), in: Capsule())
-                        }
-                        // The colour is the tag's own; the words are what it says.
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("#" + node.tag)
-                        .accessibilityValue(Spoken.count(node.count, "note"))
-                        .tag(SidebarItem.tag(node.tag))
-                        .contextMenu {
-                            Button("Rename Tag…") { model.tagRename = TagTarget(tag: node.tag) }
-                            Button("Copy Tag") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString("#" + node.tag, forType: .string)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Tags · \(facts.tagCount)")
-                }
-            }
+            .listStyle(.sidebar)
+            // Apart from the list, so a note opened draws this small view and not the list.
+            .background(TreeReveal(model: model, proxy: proxy, picked: picked))
         }
-        .listStyle(.sidebar)
     }
 
     /// A file or folder dragged onto a folder moves into it, links and all.
@@ -269,16 +266,128 @@ struct FilesList: View {
             if model.showsPage { return nil }
             return model.path.map { .file($0) }
         } set: { item in
+            // The arrow keys pick a row too: only a click opens or shuts a folder, or the
+            // list would fold and unfold under the arrows.
+            let type = NSApp.currentEvent?.type
             switch item {
-            case .today: model.showsToday = true
-            case .board: model.showsBoard = true
-            case .drill: model.showsDrill = true
-            case .tag(let tag): model.searchTag(tag)
-            case .file(let path) where store.index.files.contains(path),
-                .bookmark(let path) where store.index.files.contains(path):
-                if path != model.path || model.showsPage { model.open(path, store: store) }
+            case .file(let path), .bookmark(let path): picked.path = path != model.path ? path : nil
             default: break
             }
+            SidebarChoice.choose(item, clicked: type == .leftMouseDown || type == .leftMouseUp, model: model, store: store)
+        }
+    }
+}
+
+/// The note of the row picked last in the sidebar, in a class so that
+/// keeping it is not a change of the view's state.
+@MainActor final class PickedRow {
+    var path: String?
+}
+
+/// What picking a sidebar row does.
+@MainActor enum SidebarChoice {
+    /// A page, a tag's notes or a note opens. A folder's row carries its
+    /// folder note, which opens (and its folder with it, since the tree
+    /// follows the note on screen); a folder with no folder note opens or
+    /// shuts when it was [clicked].
+    static func choose(_ item: SidebarItem?, clicked: Bool, model: WindowModel, store: VaultStore) {
+        switch item {
+        case .today: model.showsToday = true
+        case .board: model.showsBoard = true
+        case .drill: model.showsDrill = true
+        case .tag(let tag): model.searchTag(tag)
+        case .file(let path) where store.index.files.contains(path),
+            .bookmark(let path) where store.index.files.contains(path):
+            if path != model.path || model.showsPage { model.open(path, store: store) }
+            // A click on a folder's name, with its note on screen already, still opens the folder.
+            else { store.treeBook.reveal(path) }
+        case .file(let path) where clicked && store.folder(path) != nil:
+            store.treeBook.toggle(path)
+        default: break
+        }
+    }
+}
+
+/// A row of the tree by its path, of a type of its own: a bookmark and an
+/// updated note are rows of the same path in the same list, and the list
+/// scrolls to the one in the tree.
+struct TreeRowID: Hashable {
+    var path: String
+}
+
+extension TreeNode {
+    fileprivate var row: TreeRowID { TreeRowID(path: path) }
+}
+
+/// The rows of one folder of the tree, and under each open folder its own.
+/// What `OutlineGroup` draws, with the open folders kept by the store
+/// (`TreeBook`) instead of inside SwiftUI: a folder's rows are made only
+/// while it is open.
+private struct TreeRows: View {
+    var nodes: [TreeNode]
+    var model: WindowModel
+    @Binding var dropTarget: String?
+    var drop: ([String], TreeNode) -> Bool
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        ForEach(nodes, id: \.row) { node in
+            if let children = node.children {
+                DisclosureGroup(isExpanded: store.treeBook.binding(node.path)) {
+                    TreeRows(nodes: children, model: model, dropTarget: $dropTarget, drop: drop)
+                } label: {
+                    row(node)
+                }
+            } else {
+                row(node)
+            }
+        }
+    }
+
+    private func row(_ node: TreeNode) -> some View {
+        FileRow(node: node, dropTarget: dropTarget == node.path)
+            .tag(SidebarItem.file(node.folderNote ?? node.path))
+            .contextMenu { FileMenu(path: node.folderNote ?? node.path, folder: node.isFolder ? node.path : nil, model: model) }
+            .draggable(node.path)
+            .dropDestination(for: String.self) { paths, _ in
+                drop(paths, node)
+            } isTargeted: { over in
+                if over, node.isFolder { dropTarget = node.path } else if dropTarget == node.path { dropTarget = nil }
+            }
+    }
+}
+
+/// Keeps the tree on the note on screen: its folders open, and its row in
+/// view. A note opened with Quick Open, a link or Back is otherwise picked
+/// in a row nobody sees. Draws nothing.
+private struct TreeReveal: View {
+    var model: WindowModel
+    var proxy: ScrollViewProxy
+    var picked: PickedRow
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        Color.clear
+            .onChange(of: model.path, initial: true) { reveal() }
+            // Another tab's note of the same path, and a vault that has just been read.
+            .onChange(of: ObjectIdentifier(model)) { reveal() }
+            .onChange(of: store.loading) { reveal() }
+    }
+
+    private func reveal() {
+        guard let path = model.path, !store.loading else { return }
+        let opened = store.treeBook.reveal(path)
+        // A row just clicked is in view where it was clicked: a bookmark's
+        // click must not take the list away to the tree.
+        let clicked = picked.path == path
+        picked.path = nil
+        guard !clicked else { return }
+        // The rows of a folder just opened are in the list a turn later.
+        let row = TreeRowID(path: path)
+        if opened {
+            DispatchQueue.main.async { withMotion { proxy.scrollTo(row) } }
+        } else {
+            withMotion { proxy.scrollTo(row) }
         }
     }
 }
