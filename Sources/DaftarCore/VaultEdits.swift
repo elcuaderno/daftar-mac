@@ -71,6 +71,28 @@ public enum VaultEdits {
         return lines.joined(separator: "\n")
     }
 
+    /// Where the task a form showed as [before], once on [line], is in [text]
+    /// now: the task with the same text nearest that line, since a line added
+    /// or taken away above it moves it. Its status and dates may have changed
+    /// (that is why a form reads it again). Nil when no task has that text,
+    /// or when two at the same distance have it and the form cannot know which.
+    public static func taskLine(of before: TaskFields, in text: String, near line: Int) -> Int? {
+        let lines = text.components(separatedBy: "\n")
+        func same(_ index: Int) -> Bool {
+            guard lines.indices.contains(index) else { return false }
+            let raw = lines[index]
+            let clean = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
+            return TaskLine.fields(clean)?.text == before.text
+        }
+        for distance in 0...max(lines.count, line) {
+            let above = same(line - distance), below = distance > 0 && same(line + distance)
+            if above && below { return nil }
+            if above { return line - distance }
+            if below { return line + distance }
+        }
+        return nil
+    }
+
     /// Applies [edit] to the file at [path] in [root], written in place.
     /// [edit] applied to each of [paths], several files at a time: a tag
     /// rename can write thousands of notes. For each path, in order, whether

@@ -50,6 +50,9 @@ struct TaskEditSheet: View {
     @ViewState private var more = false
     /// The save was refused, as the line changed: the form offers to read it again.
     @ViewState private var refused = false
+    /// The line the task is on now: Load Again finds it again when a line
+    /// above it came or went. Nil until it is read.
+    @ViewState private var line: Int?
     /// The date fields with words typed in them: Return there sets the date and does not save.
     @ViewState private var typing: Set<String> = []
 
@@ -77,7 +80,7 @@ struct TaskEditSheet: View {
                     // Where the task is, as a link to it.
                     Button {
                         dismiss()
-                        onOpen(task.path, task.line)
+                        onOpen(task.path, line ?? task.line)
                     } label: {
                         Label(subtitle, systemImage: "arrow.up.right").labelStyle(TrailingIcon())
                     }
@@ -131,7 +134,8 @@ struct TaskEditSheet: View {
     private var subtitle: String {
         if let task {
             // The note and the task's project, as a card says it.
-            let group = store.index.tasks.first { $0.path == task.path && $0.task.line == task.line }?.task.group ?? ""
+            let at = line ?? task.line
+            let group = store.index.tasks.first { $0.path == task.path && $0.task.line == at }?.task.group ?? ""
             return group.isEmpty ? Vault.title(of: task.path) : "\(Vault.title(of: task.path)) › \(group)"
         }
         return noteExists ? "In \(Vault.title(of: notePath))" : "Pick the note it goes in"
@@ -382,10 +386,22 @@ struct TaskEditSheet: View {
             return
         }
         let lines = text.components(separatedBy: "\n")
-        guard lines.indices.contains(task.line), let found = TaskLine.fields(lines[task.line].trimmingCharacters(in: CharacterSet(charactersIn: "\r"))) else {
+        // Read again after a refused save: the task the form showed, wherever a
+        // line added or taken away above it moved it, never what is on its old line now.
+        var at = line ?? task.line
+        if let shown = before {
+            guard let moved = VaultEdits.taskLine(of: shown, in: text, near: at) else {
+                before = nil
+                error = "That task is no longer in the note, or the note has two of it there. Open the note to edit it."
+                return
+            }
+            at = moved
+        }
+        guard lines.indices.contains(at), let found = TaskLine.fields(lines[at].trimmingCharacters(in: CharacterSet(charactersIn: "\r"))) else {
             error = "That line is no longer a task. The note changed; open it again."
             return
         }
+        line = at
         before = found
         fields = found
         more = found.start != nil || found.created != nil || found.recurring != nil
@@ -406,7 +422,7 @@ struct TaskEditSheet: View {
             return
         }
         guard let task else { return }
-        if store.editTask(path: task.path, line: task.line, before: before, fields: fields) { dismiss() }
+        if store.editTask(path: task.path, line: line ?? task.line, before: before, fields: fields) { dismiss() }
         else {
             error = "The note changed before the save. Nothing was written."
             refused = true

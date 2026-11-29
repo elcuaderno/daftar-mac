@@ -71,6 +71,24 @@ import Testing
         #expect(throws: VaultEdits.Failure.taskMoved) { try VaultEdits.editTask(in: text, line: 2, before: before, fields: after) }
     }
 
+    /// Load Again after a refused save finds the task the form showed, not
+    /// whatever task is on its old line now.
+    @Test func loadAgainFindsTheTaskALineAboveMoved() throws {
+        let before = try #require(TaskLine.fields("- [ ] Book the train 📅 2026-12-03"))
+        let now = "# Tasks\n- [ ] Call the bank\n- [ ] Pay rent 📅 2026-12-01\n- [ ] Book the train 📅 2026-12-03\n"
+        let line = try #require(VaultEdits.taskLine(of: before, in: now, near: 2))
+        #expect(line == 3)
+        var after = before
+        after.due = "2026-12-10"
+        let written = try VaultEdits.editTask(in: now, line: line, before: before, fields: after)
+        #expect(written.contains("- [ ] Book the train 📅 2026-12-10") && written.contains("- [ ] Pay rent 📅 2026-12-01"))
+        // A line taken away above moves it up; a task ticked elsewhere is still found.
+        #expect(VaultEdits.taskLine(of: before, in: "- [x] Book the train ✅ 2026-11-29\n", near: 2) == 0)
+        // Gone, or two at the same distance: the form cannot know which, so none.
+        #expect(VaultEdits.taskLine(of: before, in: "- [ ] Pay rent\n", near: 0) == nil)
+        #expect(VaultEdits.taskLine(of: before, in: "- [ ] Book the train\n- [ ] x\n- [ ] Book the train\n", near: 1) == nil)
+    }
+
     /// The task form corrects a done or a cancelled date: the date changes where it is, and nothing else does.
     @Test func aClosedDateIsCorrectedInPlace() throws {
         let done = "- [x] Ship ⏫ 📅 2026-10-30 ✅ 2026-11-02 ^ship"
