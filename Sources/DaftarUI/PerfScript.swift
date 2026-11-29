@@ -17,6 +17,7 @@ import WebKit
 /// tab 2                  the tab at that place in the window's tabs, from 0
 /// touch Books/Books.md   a line added to a file -- never in a git repository
 /// shot /tmp/window.png   the window in front, as a picture
+/// size 1400 900          the window, brought in front, that wide and high, at the top left of its screen
 /// key j                 a key to the window, or cmd+w; esc, return, tab and space by name
 /// state after ⌘T         the tabs, the tab in front (*), each one's line, who has the keys, the pages and the windows
 /// page after a change    how much text the page in front shows, and its end
@@ -214,6 +215,15 @@ enum PerfScript {
             address.queryItems = [URLQueryItem(name: "path", value: rest)]
             guard let url = address.url else { return false }
             DaftarServices.openInThisApp(url)
+            return true
+        case "size":
+            let numbers = rest.split(separator: " ").compactMap { Double($0) }
+            guard let window = front, numbers.count == 2, let screen = window.screen ?? NSScreen.main else { return false }
+            // In front: a window under another app's is not drawn, and its web pages come out blank.
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            let top = screen.visibleFrame.maxY
+            window.setFrame(NSRect(x: screen.visibleFrame.minX + 40, y: top - numbers[1] - 20, width: numbers[0], height: numbers[1]), display: true)
             return true
         case "tab":
             guard let tabs = WindowTabs.of(front), let place = Int(rest), tabs.tabs.indices.contains(place) else { return false }
