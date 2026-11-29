@@ -264,33 +264,30 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8) == before)
     }
 
-    /// On a clear day the first task added turns the calm card into Due today: quick add is the
-    /// same field through that, so it keeps the keys for the next line and says where the task went.
-    @Test func quickAddKeepsTheKeysWhenItsTaskEndsACalmDay() async throws {
+    /// On a clear day the first task due turns the calm card into Due today: quick add is the same
+    /// field through that (it was made again, and lost its keys, its line and its "Added to" line).
+    @Test func quickAddIsTheSameFieldWhenACalmDayGetsATaskDue() async throws {
         let empty = try Self.emptyVault()
         let model = WindowModel()
         model.showsToday = true
         let window = try await Self.keyWindow(TodayView(model: model).environment(empty))
         defer { window.orderOut(nil) }
-        func type(_ characters: String, _ code: UInt16) async throws { try await Self.type(characters, code, in: window) }
         func editor() -> NSTextView? { window.firstResponder as? NSTextView }
         for _ in 0..<60 where editor() == nil {
             if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
             model.todayAdd += 1
             try await Task.sleep(for: .milliseconds(100))
         }
-        let field = try #require(editor())
-        try await type("a", 0)
-        try await type("\r", 36)
-        // The window stays the key window while the field takes the keys back after the write:
-        // with every suite running at once, another window may take it.
-        for step in 0..<80 where step < 10 || empty.taskGroups().today.isEmpty || !model.todayTyping {
-            if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        #expect(empty.taskGroups().today.map(\.task.text) == ["a"])
-        // The same field, empty, with the keys.
-        #expect(editor() === field && field.string.isEmpty && model.todayTyping, "\(String(describing: window.firstResponder)) \(field.string) \(model.todayTyping) \(window.isKeyWindow)")
+        try #require(editor() != nil)
+        try await Self.type("a", 0, in: window)
+        #expect(editor()?.string == "a")
+        // A task due today arrives (the field's own Return, another window, a pull): the calm card goes.
+        try empty.write("# Nothing\n\n- [ ] Water the plants 📅 \(Day.today())\n", to: "Note.md")
+        for _ in 0..<40 where empty.taskGroups().today.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(!empty.taskGroups().today.isEmpty)
+        try await Task.sleep(for: .milliseconds(400))
+        // The same field, with what was typed and the keys.
+        #expect(editor()?.string == "a" && model.todayTyping, "\(String(describing: window.firstResponder)) \(model.todayTyping)")
     }
 
     @Test func quickAddWritesATaskForTodayAtTheEndOfTodaysScratchpadSection() async throws {
