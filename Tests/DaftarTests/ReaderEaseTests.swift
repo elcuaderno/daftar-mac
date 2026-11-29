@@ -378,6 +378,19 @@ import WebKit
         // The choice holds for the page: the note drawn again keeps it.
         _ = try await run(web, "document.querySelectorAll('#note .code-block')[1].querySelector('.code-wrap').click(); 1")
         #expect(try await run(web, wrapped) == "scroll:false|scroll:false|wrap:true|wrap:true|scroll:false")
+        // Away from the pointer the buttons show nothing, yet they are still
+        // Tab stops: `display: none` took them from the keyboard and VoiceOver.
+        // (The test's window is not key, so `:focus-within`, which brings them
+        // out, never matches here.)
+        let focusable = """
+            (() => {
+              const button = document.querySelectorAll('#note .code-block')[4].querySelector('.code-copy');
+              const before = button.getBoundingClientRect().width;
+              button.focus();
+              return String(document.activeElement === button && before <= 1 && getComputedStyle(button).display !== 'none');
+            })()
+            """
+        #expect(try await run(web, focusable) == "true")
     }
 
     // MARK: - Every link has a key

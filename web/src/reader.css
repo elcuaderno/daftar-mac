@@ -614,13 +614,19 @@ code { border-radius: 5px; }
   color: var(--lang-color); padding: 0 0.45em; order: 1;
 }
 .code-copy, .code-wrap {
-  display: none; align-items: center; gap: 0.35em;
+  display: inline-flex; align-items: center; gap: 0.35em;
   font: inherit; font-size: 0.75em; color: var(--text-muted);
   background: none; border: 1px solid transparent; border-radius: 6px; padding: 0.15em 0.5em; cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
 }
-/* The buttons come with the pointer or the keyboard, before the language. */
-.code-block:hover :is(.code-copy, .code-wrap), .code-block:focus-within :is(.code-copy, .code-wrap), .code-copy.is-done { display: inline-flex; }
+/* The buttons come with the pointer or the keyboard, before the language.
+   Away from both they take no room and show nothing, but stay Tab stops and
+   named to VoiceOver (not `display: none`, which takes them from both): Tab
+   to one brings the corner out. */
+.code-block:not(:hover, :focus-within) :is(.code-copy, .code-wrap):not(.is-done) {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 :is(.code-copy, .code-wrap):hover { color: var(--text); border-color: var(--table-hairline); }
 :is(.code-copy, .code-wrap) .icon { width: 1.1em; height: 1.1em; background: currentColor; -webkit-mask: var(--icon-copy) center / contain no-repeat; mask: var(--icon-copy) center / contain no-repeat; }
 .code-wrap .icon { -webkit-mask-image: var(--icon-wrap); mask-image: var(--icon-wrap); }
