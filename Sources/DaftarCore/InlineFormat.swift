@@ -281,8 +281,13 @@ public enum InlineFormat {
         }
         let wrapped = toggle(marker: marker, in: text, selection: selection)
         guard added > 0 else { return wrapped }
-        // The wrap's text opens with `==`: the circle goes straight after it.
         let body = wrapped.text as NSString
+        // A caret in the empty pair `====` the key left: the toggle would take
+        // the pair away, which a colour must not do. The circle goes in at the caret.
+        guard body.hasPrefix(marker) else {
+            return Edit(range: NSRange(location: selection.location, length: 0), text: new, selection: NSRange(location: selection.location + added, length: 0))
+        }
+        // The wrap's text opens with `==`: the circle goes straight after it.
         return Edit(
             range: wrapped.range, text: body.replacingCharacters(in: NSRange(location: 2, length: 0), with: new),
             selection: NSRange(location: wrapped.selection.location + added, length: wrapped.selection.length))

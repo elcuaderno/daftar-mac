@@ -127,6 +127,9 @@ import Testing
         #expect(colour(nil, "a ==🟠▮old◂== b") == "a ==▮old◂== b")
         #expect(colour("🟣", "a ▮==🔴all==◂ b") == "a ▮==🟣all==◂ b")
         #expect(colour("🟠", "a ==🔴tr▮ap== b") == "a ==🟠tr▮ap== b")
+        // A caret in the empty pair the key left takes the colour there, and the pair stays.
+        #expect(colour("🔴", "a ==▮==") == "a ==🔴▮==")
+        #expect(colour("🔴", "a ==▮== b") == "a ==🔴▮== b")
     }
 
     @Test func whatIsNoMarkIsLeftAlone() {
