@@ -36,6 +36,8 @@ final class WindowModel {
     /// (N), and the times the field gave the keys back to the page (Escape).
     var todayAdd = 0
     var todayKeysBack = 0
+    /// Quick add's field has the keys: the page's key handler, which hears its keys first, leaves them to it.
+    @ObservationIgnored var todayTyping = false
     /// A page, not a note, is on screen.
     var showsPage: Bool { page != nil }
     /// The note panes: one, or two side by side after Split Right. The

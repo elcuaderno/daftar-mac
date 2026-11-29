@@ -38,7 +38,9 @@ struct TodayView: View {
             .focusEffectDisabled()
             .focused($keyed)
             .onKeyPress(phases: [.down, .repeat]) { press in
-                guard let action = TodayKeys.action(key: press.key, modifiers: press.modifiers) else { return .ignored }
+                // Only while the page itself has the keys: a key typed in quick add's field comes here
+                // first, and j, Space or Return there would move, tick or open a row instead of being typed.
+                guard !model.todayTyping, let action = TodayKeys.action(key: press.key, modifiers: press.modifiers) else { return .ignored }
                 return TodayKeys(model: model, store: store).perform(action) ? .handled : .ignored
             }
             .onChange(of: model.todaySelected) { _, selected in

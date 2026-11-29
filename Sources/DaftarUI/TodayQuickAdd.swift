@@ -66,6 +66,9 @@ struct TodayQuickAdd: View {
             guard !store.readOnly else { return store.notice = VaultStore.readOnlyNotice }
             focused = true
         }
+        // A key typed here reaches the page's handler first (`TodayView`), which must let it be typed.
+        .onChange(of: focused, initial: true) { model.todayTyping = focused }
+        .onDisappear { model.todayTyping = false }
     }
 
     private func submit() {

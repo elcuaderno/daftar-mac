@@ -209,6 +209,43 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(TodayKeys.action(key: "x") == nil)
     }
 
+    /// A key typed in quick add's field is the field's: it comes to the page's key handler
+    /// first, and there j, Space, T and P moved, ticked and moved rows of the vault.
+    @Test func aKeyTypedInQuickAddIsTypedAndActsOnNoRow() async throws {
+        let model = WindowModel()
+        model.showsToday = true
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 900, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: TodayView(model: model).environment(store))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        func type(_ characters: String, _ code: UInt16) async throws {
+            window.sendEvent(try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)))
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        let places = TodayKeys(model: model, store: store).cursor.places
+        // The page has the keys once it is shown: j selects the first row.
+        for _ in 0..<60 where model.todaySelected == nil {
+            try await type("j", 38)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(model.todaySelected == places[0].id)
+        let before = try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8)
+        // N's way into the field, then a sentence with the page's letters in it.
+        model.todayAdd += 1
+        func editor() -> NSTextView? { window.firstResponder as? NSTextView }
+        for _ in 0..<60 where editor() == nil { try await Task.sleep(for: .milliseconds(50)) }
+        for (character, code) in [("k", UInt16(40)), (" ", 49), ("t", 17), ("p", 35), ("e", 14), ("j", 38)] {
+            try await type(character, code)
+        }
+        #expect(editor()?.string == "k tpej")
+        #expect(model.todaySelected == places[0].id && model.taskEdit == nil)
+        #expect(try String(contentsOf: root.appending(path: "Tasks/Home.md"), encoding: .utf8) == before)
+    }
+
     @Test func quickAddWritesATaskForTodayAtTheEndOfTodaysScratchpadSection() async throws {
         let today = Day.today()
         try "# Inbox\n\n## 2020-01-01\n- an old line\n".write(to: root.appending(path: "Scratchpad.md"), atomically: true, encoding: .utf8)
