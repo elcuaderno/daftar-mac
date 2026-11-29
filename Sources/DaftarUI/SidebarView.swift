@@ -24,7 +24,9 @@ struct SidebarView: View {
     @ViewState private var host = HostWindow()
 
     var body: some View {
-        Group {
+        // A stack, not a `Group`: a group hands the inset to each list, and the search
+        // field was then made again, without the keys, at the first letter typed.
+        ZStack {
             if model.query.trimmingCharacters(in: .whitespaces).isEmpty {
                 FilesList(model: model)
             } else {
@@ -32,7 +34,7 @@ struct SidebarView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            SidebarSearchField(text: $model.query, prompt: "Search \(store.name)")
+            SidebarSearchField(text: $model.query, prompt: "Search \(store.name)", model: model)
                 .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
         }
         .background(HostWindowFinder(host: host))
@@ -507,13 +509,80 @@ struct SearchResults: View {
 
     private var searched: Bool { searchedFor == model.query }
 
+    /// Every row the list shows, from top to bottom: what the arrow keys in the search field walk.
+    private var rows: [SearchRows.Row] {
+        SearchRows.flatten(names: names, text: searched ? hits.map(\.path) : [], meaning: meaningHits)
+    }
+
+    /// The hits by meaning the list shows now: none while it looks, downloads or says why not.
+    private var meaningHits: [Meaning.Hit] {
+        guard showsMeaning, meaning.failure == nil, MeaningService.shared.build?.downloading != true else { return [] }
+        return meaningRows.shown
+    }
+
+    private var meaningRows: MeaningRows {
+        let listed = Set(names).union(searched ? hits.map(\.path) : [])
+        return MeaningRows(query: meaning, key: model.query.trimmingCharacters(in: .whitespaces),
+            leaving: { listed.contains($0) || store.excluded.contains($0) },
+            empty: "Nothing more by meaning.") { hit in
+            open(SearchRows.Row(kind: .meaning, path: hit.path, line: hit.zeroBasedLine))
+        }
+    }
+
+    /// The row the keys chose is the list's selection, drawn as the list draws one. A row
+    /// is known by its note's path, which each list's `ForEach` has as its id and which is
+    /// in one list only. A click opens a row by its button; the arrow keys in the list
+    /// itself only choose.
+    private var chosen: Binding<String?> {
+        Binding {
+            let rows = rows
+            return rows.isEmpty ? nil : rows[SearchRows.clamped(model.searchSelected, count: rows.count)].path
+        } set: { path in
+            if let place = rows.firstIndex(where: { $0.path == path }) { model.searchSelected = place }
+        }
+    }
+
+    /// Opens [row] as a click on it does: a hit in the text marks the word in the note,
+    /// and one by meaning opens at its section. In a new tab for ⌘Return.
+    private func open(_ row: SearchRows.Row, newTab: Bool = false) {
+        if let place = rows.firstIndex(of: row) { model.searchSelected = place }
+        if newTab { return model.openTab(row.path, store: store) }
+        if row.kind == .text { model.findText = firstWord }
+        model.open(row.path, line: row.line, store: store)
+    }
+
     var body: some View {
-        List {
+        let count = rows.count
+        ScrollViewReader { proxy in
+            list
+                .onChange(of: count, initial: true) {
+                    model.searchCount = count
+                    // The lists fill at their own pace: the row chosen may be gone.
+                    let kept = SearchRows.clamped(model.searchSelected, count: count)
+                    if kept != model.searchSelected { model.searchSelected = kept }
+                }
+                .onDisappear { model.searchCount = 0 }
+                .onChange(of: model.searchSelected) {
+                    let rows = rows
+                    guard rows.indices.contains(model.searchSelected) else { return }
+                    proxy.scrollTo(rows[model.searchSelected].path)
+                }
+                // Return in the search field: the row chosen, of the rows shown now.
+                .onChange(of: model.searchSubmit) {
+                    let rows = rows
+                    guard !rows.isEmpty else { return }
+                    open(rows[SearchRows.clamped(model.searchSelected, count: rows.count)], newTab: model.searchSubmitInTab)
+                }
+        }
+    }
+
+    private var list: some View {
+        List(selection: chosen) {
             if !names.isEmpty {
                 Section("Notes") {
                     ForEach(names, id: \.self) { path in
                         Button {
-                            model.open(path, store: store)
+                            open(SearchRows.Row(kind: .name, path: path))
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: Base.isBase(path) ? "tablecells" : "doc.text").foregroundStyle(Base.isBase(path) ? Palette.green : Palette.accent)
@@ -538,8 +607,7 @@ struct SearchResults: View {
             Section(searched ? "In the text · \(hits.count == 100 ? "100+" : String(hits.count))" : "Searching the text…") {
                 ForEach(searched ? hits : [], id: \.path) { hit in
                     Button {
-                        model.findText = firstWord
-                        model.open(hit.path, store: store)
+                        open(SearchRows.Row(kind: .text, path: hit.path))
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(Vault.title(of: hit.path)).font(.headline)
@@ -562,12 +630,7 @@ struct SearchResults: View {
             }
             if showsMeaning {
                 Section {
-                    let listed = Set(names).union(searched ? hits.map(\.path) : [])
-                    MeaningRows(query: meaning, key: model.query.trimmingCharacters(in: .whitespaces),
-                        leaving: { listed.contains($0) || store.excluded.contains($0) },
-                        empty: "Nothing more by meaning.") { hit in
-                        model.open(hit.path, line: hit.zeroBasedLine, store: store)
-                    }
+                    meaningRows
                 } header: {
                     SectionTitle(title: "By meaning", count: 0, color: Palette.purple)
                 }
@@ -1301,14 +1364,31 @@ func openInObsidian(_ path: String, store: VaultStore) {
 /// toolbar item out and made it again, hosting views and all, each time the
 /// window became or stopped being the one in front -- 47 ms of every switch
 /// of tabs, and as much of a new tab.
+///
+/// The results under it are reached from the field: Down and Up choose a
+/// row, Return opens it (⌘Return in a new tab), and Escape, once the field
+/// is empty, gives the keys back to the note.
 struct SidebarSearchField: NSViewRepresentable {
     @Binding var text: String
     var prompt: String
+    var model: WindowModel
 
-    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text, model: model) }
+
+    /// AppKit's search field, which tells VoiceOver how many results there are and which keys reach them.
+    final class Field: NSSearchField {
+        weak var model: WindowModel?
+
+        override func accessibilityHelp() -> String? {
+            guard let model, !stringValue.trimmingCharacters(in: .whitespaces).isEmpty else { return "Type to search the notes' names and text." }
+            guard model.searchCount > 0 else { return "No results yet." }
+            return Spoken.count(model.searchCount, "result") + ". Up and Down Arrow choose, Return opens, Command Return opens in a new tab, Escape clears."
+        }
+    }
 
     func makeNSView(context: Context) -> NSSearchField {
-        let field = NSSearchField()
+        let field = Field()
+        field.model = model
         field.delegate = context.coordinator
         // The clear button and Escape empty the field without a text change: the action says so.
         field.target = context.coordinator
@@ -1325,6 +1405,8 @@ struct SidebarSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSSearchField, context: Context) {
         context.coordinator.text = $text
+        context.coordinator.model = model
+        (field as? Field)?.model = model
         if field.stringValue != text { field.stringValue = text }
         if field.placeholderString != prompt {
             field.placeholderString = prompt
@@ -1335,8 +1417,57 @@ struct SidebarSearchField: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         var text: Binding<String>
+        var model: WindowModel
 
-        init(text: Binding<String>) { self.text = text }
+        init(text: Binding<String>, model: WindowModel) {
+            self.text = text
+            self.model = model
+        }
+
+        /// The keys of the results list, taken from the field's editor. Every other
+        /// command is the field's own (false): the editing keys, the clear button, and
+        /// anything an input method is still composing.
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            let event = NSApp.currentEvent
+            let commandReturn = event?.type == .keyDown && (event?.keyCode == 36 || event?.keyCode == 76)
+                && event?.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command) == true
+            return take(selector, in: control, commandReturn: commandReturn)
+        }
+
+        /// [selector] as a key of the results; false when it is the field's own.
+        /// ⌘Return has no command of its own: AppKit sends `noop:` for it.
+        func take(_ selector: Selector, in control: NSControl, commandReturn: Bool = false) -> Bool {
+            switch selector {
+            case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
+                // With no row the arrows are the field's, which move the cursor in its text.
+                guard model.searchCount > 0 else { return false }
+                let step = selector == #selector(NSResponder.moveDown(_:)) ? 1 : -1
+                let next = SearchRows.moved(model.searchSelected, by: step, count: model.searchCount)
+                if next != model.searchSelected { model.searchSelected = next }
+                return true
+            case #selector(NSResponder.insertNewline(_:)):
+                return submit(newTab: commandReturn, from: control)
+            case NSSelectorFromString("noop:") where commandReturn:
+                return submit(newTab: true, from: control)
+            case #selector(NSResponder.cancelOperation(_:)):
+                // With text, Escape is the field's: it empties it. Empty, the keys go back to the note.
+                guard control.stringValue.isEmpty else { return false }
+                model.giveKeysToNote(in: control.window)
+                return true
+            default:
+                return false
+            }
+        }
+
+        private func submit(newTab: Bool, from control: NSControl) -> Bool {
+            guard model.searchCount > 0 else { return false }
+            model.searchSubmitInTab = newTab
+            model.searchSubmit += 1
+            // The note that opens is read with the keys; a new tab takes them itself.
+            if !newTab { model.giveKeysToNote(in: control.window) }
+            return true
+        }
 
         func controlTextDidChange(_ notification: Notification) {
             if let field = notification.object as? NSSearchField { searched(field) }
@@ -1344,6 +1475,26 @@ struct SidebarSearchField: NSViewRepresentable {
 
         @objc func searched(_ field: NSSearchField) {
             if text.wrappedValue != field.stringValue { text.wrappedValue = field.stringValue }
+        }
+    }
+}
+
+extension WindowModel {
+    /// The keys leave the sidebar's search field for the note in the focused pane:
+    /// its editor while it edits, else its page. With neither (the home page, Today)
+    /// nothing has them, and the page that comes takes them.
+    func giveKeysToNote(in window: NSWindow?) {
+        guard let window else { return }
+        func text(in view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap(text).first }
+        let pane = focused
+        if !showsPage, let page = pane.readerView, page.window === window {
+            if pane.editing, let editor = SoftChange.editor(over: page).flatMap(text) {
+                window.makeFirstResponder(editor)
+            } else {
+                window.makeFirstResponder(page)
+            }
+        } else {
+            window.makeFirstResponder(nil)
         }
     }
 }

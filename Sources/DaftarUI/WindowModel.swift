@@ -83,7 +83,17 @@ final class WindowModel {
         didSet { for pane in panes { pane.places = places } }
     }
     /// The sidebar's search field; while it holds text the sidebar lists hits.
-    var query = ""
+    var query = "" {
+        didSet { if query != oldValue { searchSelected = 0 } }
+    }
+    /// The row of the sidebar's search the arrow keys chose, counted from the top (`SearchRows`).
+    var searchSelected = 0
+    /// Grows with each Return in the sidebar's search field: the chosen row opens,
+    /// in a new tab when [searchSubmitInTab] (⌘Return).
+    var searchSubmit = 0
+    @ObservationIgnored var searchSubmitInTab = false
+    /// How many rows the search lists now: where the arrow keys stop, and what VoiceOver is told.
+    @ObservationIgnored var searchCount = 0
     /// Grows with each Search in Vault command, which puts the cursor in
     /// the sidebar's search field.
     var searchRequests = 0
