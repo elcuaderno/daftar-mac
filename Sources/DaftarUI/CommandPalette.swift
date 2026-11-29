@@ -152,6 +152,11 @@ enum PaletteCommands {
         if model.canGoForward {
             out.append(PaletteCommand(id: "forward", title: "Go Forward", group: "Go", symbol: "chevron.right", color: Palette.muted, shortcut: "⌘]") { model.goForward() })
         }
+        if let tabs = model.tabs, tabs.canReopen {
+            out.append(PaletteCommand(id: "reopen-tab", title: "Reopen Closed Tab", group: "File", symbol: "arrow.uturn.backward.square", color: Palette.muted, shortcut: "⇧⌘T") {
+                tabs.reopenClosed(store: store)
+            })
+        }
         if let note {
             let bookmarked = store.bookmarks.contains(note)
             out += [

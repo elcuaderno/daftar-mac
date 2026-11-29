@@ -32,6 +32,7 @@ enum ShortcutList {
         ShortcutRow(id: "next-period", title: "Next Day, Week or Month", group: "Go", symbol: "chevron.right", keys: "⌥⌘→"),
         ShortcutRow(id: "open-vault", title: "Open Vault", group: "File", symbol: "folder", keys: "⇧⌘O"),
         ShortcutRow(id: "close-tab", title: "Close Tab", group: "File", symbol: "xmark", keys: "⌘W"),
+        ShortcutRow(id: "reopen-tab", title: "Reopen Closed Tab", group: "File", symbol: "arrow.uturn.backward.square", keys: "⇧⌘T"),
         ShortcutRow(id: "find-next", title: "Find Next", group: "Edit", symbol: "chevron.down", keys: "⌘G"),
         ShortcutRow(id: "find-previous", title: "Find Previous", group: "Edit", symbol: "chevron.up", keys: "⇧⌘G"),
         ShortcutRow(id: "duplicate-line-up", title: "Duplicate Line Above", group: "Format", symbol: "plus.square.on.square", keys: "⌥⇧↑"),
@@ -95,8 +96,8 @@ struct ShortcutSections: View {
                                         .frame(minWidth: 14)
                                         .padding(.horizontal, 4)
                                         .frame(height: 22)
-                                        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.secondary.opacity(0.3)))
+                                        .background(Palette.panel, in: RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous).strokeBorder(.secondary.opacity(0.3)))
                                 }
                             }
                         }
@@ -133,12 +134,13 @@ struct ShortcutsSheet: View {
                     .focused($focused)
                     .accessibilityLabel("Search the keyboard shortcuts")
                     .onKeyPress(.escape) { dismiss(); return .handled }
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                // It only shows: Done, prominent, as every such sheet has (`Chrome.swift`).
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.glassProminent)
             }
             .padding(14)
             Divider()
             if sections.isEmpty {
-                Text("No shortcut matches “\(query)”.").foregroundStyle(.secondary).padding(20).frame(maxHeight: .infinity)
+                EmptyHint("No shortcut matches “\(query)”.").padding(20).frame(maxHeight: .infinity)
             } else {
                 ScrollView { ShortcutSections(sections: sections).padding(14) }
             }
