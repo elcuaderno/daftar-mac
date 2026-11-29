@@ -48,12 +48,8 @@ struct ContentView: View {
         .tint(Palette.accent)
         .modifier(WindowFollowing(model: model, tabs: tabs))
         .toolbar { toolbar }
-        .sheet(isPresented: $model.quickOpen) {
-            QuickOpenView(model: model)
-        }
-        .sheet(isPresented: $model.palette) {
-            CommandPaletteView(model: model)
-        }
+        // Quick Open and the command palette: a panel over the window, not a sheet.
+        .overlay { LauncherLayer(tabs: tabs) }
         .sheet(isPresented: $model.graph) {
             GraphView(model: model)
         }

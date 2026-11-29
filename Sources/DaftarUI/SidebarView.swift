@@ -24,7 +24,9 @@ struct SidebarView: View {
     @ViewState private var host = HostWindow()
 
     var body: some View {
-        Group {
+        // A stack, not a `Group`: a group hands the inset to each list, and the search
+        // field was then made again, without the keys, at the first letter typed.
+        ZStack {
             if model.query.trimmingCharacters(in: .whitespaces).isEmpty {
                 FilesList(model: model)
             } else {
@@ -32,7 +34,7 @@ struct SidebarView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            SidebarSearchField(text: $model.query, prompt: "Search \(store.name)")
+            SidebarSearchField(text: $model.query, prompt: "Search \(store.name)", model: model)
                 .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
         }
         .background(HostWindowFinder(host: host))
@@ -80,157 +82,154 @@ struct FilesList: View {
     @Environment(\.openWindow) private var openWindow
     /// The folder a dragged file is over.
     @ViewState private var dropTarget: String?
-    @ViewState private var tagsOpen = false
-    @ViewState private var updatedOpen = true
+    /// The row picked last in this list: its note is on screen already, so the list does not scroll to it.
+    @ViewState private var picked = PickedRow()
     var body: some View {
         // The list reads `store.sidebar` only: a save that changes nothing it shows does not draw it again.
         let facts = store.sidebar
+        // Which folders and sections are open is the vault's kept state, not the view's:
+        // a search takes this list away, and the tree comes back as it was left.
+        let book = store.treeBook
         let today = Day.today()
         // Past midnight the counts are of yesterday until the vault changes: counted for today here.
         let counts = facts.counts.day == today ? facts.counts : SidebarFacts.counts(store, day: today)
-        List(selection: selection) {
-            Section {
-                Label {
-                    Text("Today")
-                } icon: {
-                    Image(systemName: "sun.max.fill").resizable().scaledToFit().foregroundStyle(Palette.yellow)
-                        .frame(width: IconicImage.slot, height: IconicImage.slot)
-                }
-                .badge(counts.due + counts.overdue)
-                .accessibilityValue(Spoken.count(counts.due, "task") + " due, \(counts.overdue) overdue")
-                .tag(SidebarItem.today)
-                Label {
-                    Text("Board")
-                } icon: {
-                    Image(systemName: "rectangle.split.3x1.fill").resizable().scaledToFit().foregroundStyle(Palette.purple)
-                        .frame(width: IconicImage.slot, height: IconicImage.slot)
-                }
-                .badge(counts.inProgress)
-                .accessibilityValue(Spoken.count(counts.inProgress, "task") + " in progress")
-                .tag(SidebarItem.board)
-                if store.drill.counts.due > 0 {
+        ScrollViewReader { proxy in
+            List(selection: selection) {
+                Section {
                     Label {
-                        Text("Review Cards")
+                        Text("Today")
                     } icon: {
-                        Image(systemName: "rectangle.on.rectangle.angled").resizable().scaledToFit().foregroundStyle(Palette.green)
+                        Image(systemName: "sun.max.fill").resizable().scaledToFit().foregroundStyle(Palette.yellow)
                             .frame(width: IconicImage.slot, height: IconicImage.slot)
                     }
-                    .badge(store.drill.counts.due)
-                    .accessibilityValue(Spoken.count(store.drill.counts.due, "card") + " due")
-                    .tag(SidebarItem.drill)
-                }
-            }
-            let bookmarks = store.bookmarks.entries.filter { $0.folder || facts.files.contains($0.path) }
-            if !bookmarks.isEmpty {
-                Section("Bookmarks") {
-                    ForEach(bookmarks, id: \.path) { entry in
+                    .badge(counts.due + counts.overdue)
+                    .accessibilityValue(Spoken.count(counts.due, "task") + " due, \(counts.overdue) overdue")
+                    .tag(SidebarItem.today)
+                    Label {
+                        Text("Board")
+                    } icon: {
+                        Image(systemName: "rectangle.split.3x1.fill").resizable().scaledToFit().foregroundStyle(Palette.purple)
+                            .frame(width: IconicImage.slot, height: IconicImage.slot)
+                    }
+                    .badge(counts.inProgress)
+                    .accessibilityValue(Spoken.count(counts.inProgress, "task") + " in progress")
+                    .tag(SidebarItem.board)
+                    if store.drill.counts.due > 0 {
                         Label {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(entry.title ?? (Vault.isNote(entry.path) ? Vault.title(of: entry.path) : String(entry.path.split(separator: "/").last ?? "")))
-                                    .lineLimit(1)
-                                if let group = entry.group {
-                                    Text(group).font(.caption2).foregroundStyle(Palette.yellow.opacity(0.8))
+                            Text("Review Cards")
+                        } icon: {
+                            Image(systemName: "rectangle.on.rectangle.angled").resizable().scaledToFit().foregroundStyle(Palette.green)
+                                .frame(width: IconicImage.slot, height: IconicImage.slot)
+                        }
+                        .badge(store.drill.counts.due)
+                        .accessibilityValue(Spoken.count(store.drill.counts.due, "card") + " due")
+                        .tag(SidebarItem.drill)
+                    }
+                }
+                let bookmarks = store.bookmarks.entries.filter { $0.folder || facts.files.contains($0.path) }
+                if !bookmarks.isEmpty {
+                    Section("Bookmarks") {
+                        ForEach(bookmarks, id: \.path) { entry in
+                            Label {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(entry.title ?? (Vault.isNote(entry.path) ? Vault.title(of: entry.path) : String(entry.path.split(separator: "/").last ?? "")))
+                                        .lineLimit(1)
+                                    if let group = entry.group {
+                                        Text(group).font(.caption2).foregroundStyle(Palette.yellow.opacity(0.8))
+                                    }
+                                }
+                            } icon: {
+                                if entry.folder, let logo = store.logo(of: entry.path) {
+                                    IconicImage(icon: nil, fallback: "folder.fill", fallbackColor: Palette.accent, logo: logo)
+                                } else {
+                                    Image(systemName: entry.folder ? "folder.fill" : "star.fill")
+                                        .foregroundStyle(entry.folder ? Palette.accent : Palette.yellow)
+                                        .frame(width: IconicImage.slot, height: IconicImage.slot)
                                 }
                             }
-                        } icon: {
-                            if entry.folder, let logo = store.logo(of: entry.path) {
-                                IconicImage(icon: nil, fallback: "folder.fill", fallbackColor: Palette.accent, logo: logo)
-                            } else {
-                                Image(systemName: entry.folder ? "folder.fill" : "star.fill")
-                                    .foregroundStyle(entry.folder ? Palette.accent : Palette.yellow)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityValue(entry.folder ? "Bookmarked folder" : "Bookmark")
+                            // A bookmarked folder opens its folder note.
+                            .tag(SidebarItem.bookmark(entry.folder ? entry.path + "/" + (entry.path.split(separator: "/").last.map(String.init) ?? "") + ".md" : entry.path))
+                            .contextMenu {
+                                Button("Remove Bookmark") { store.toggleBookmark(entry.path) }
+                            }
+                        }
+                    }
+                }
+                let updated = facts.updated
+                if !updated.isEmpty {
+                    Section(isExpanded: Binding { book.updated } set: { book.updated = $0 }) {
+                        ForEach(updated.prefix(12), id: \.path) { entry in
+                            let path = entry.path
+                            Label {
+                                HStack {
+                                    Text(Vault.title(of: path)).lineLimit(1)
+                                    Spacer()
+                                    if let modified = entry.modified {
+                                        Text(modified, format: .relative(presentation: .named, unitsStyle: .narrow))
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "sparkles").foregroundStyle(Palette.aqua)
                                     .frame(width: IconicImage.slot, height: IconicImage.slot)
                             }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityHint("Changed since you last read it")
+                            .tag(SidebarItem.bookmark(path))
+                            .help("Changed on \(entry.modified?.formatted(date: .abbreviated, time: .shortened) ?? "disk") since you last read it")
+                            .contextMenu {
+                                Button("Mark as Read") { store.places.markRead(path) }
+                            }
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityValue(entry.folder ? "Bookmarked folder" : "Bookmark")
-                        // A bookmarked folder opens its folder note.
-                        .tag(SidebarItem.bookmark(entry.folder ? entry.path + "/" + (entry.path.split(separator: "/").last.map(String.init) ?? "") + ".md" : entry.path))
-                        .contextMenu {
-                            Button("Remove Bookmark") { store.toggleBookmark(entry.path) }
+                        if updated.count > 1 {
+                            Button("Mark All as Read") { for entry in updated { store.places.markRead(entry.path) } }
+                                .buttonStyle(.borderless).font(.caption).foregroundStyle(Palette.aqua)
                         }
+                    } header: {
+                        Text("Updated since you read · \(updated.count)")
                     }
                 }
-            }
-            let updated = facts.updated
-            if !updated.isEmpty {
-                Section(isExpanded: $updatedOpen) {
-                    ForEach(updated.prefix(12), id: \.path) { entry in
-                        let path = entry.path
-                        Label {
-                            HStack {
-                                Text(Vault.title(of: path)).lineLimit(1)
+                Section(store.name) {
+                    TreeRows(nodes: facts.tree, model: model, dropTarget: $dropTarget, drop: drop)
+                }
+                let tags = facts.tagTree
+                if !tags.isEmpty {
+                    Section(isExpanded: Binding { book.tags } set: { book.tags = $0 }) {
+                        OutlineGroup(tags, children: \.children) { node in
+                            let color = Palette.named(NSPalette.tagColor(node.tag))
+                            HStack(spacing: 6) {
+                                Image(systemName: "number").font(.caption.weight(.bold)).foregroundStyle(color)
+                                    .frame(width: IconicImage.slot, height: IconicImage.slot)
+                                Text(node.name).foregroundStyle(color).lineLimit(1)
                                 Spacer()
-                                if let modified = entry.modified {
-                                    Text(modified, format: .relative(presentation: .named, unitsStyle: .narrow))
-                                        .font(.caption2).foregroundStyle(.secondary)
+                                Text("\(node.count)").font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(color)
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(color.opacity(0.15), in: Capsule())
+                            }
+                            // The colour is the tag's own; the words are what it says.
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("#" + node.tag)
+                            .accessibilityValue(Spoken.count(node.count, "note"))
+                            .tag(SidebarItem.tag(node.tag))
+                            .contextMenu {
+                                Button("Rename Tag…") { model.tagRename = TagTarget(tag: node.tag) }
+                                Button("Copy Tag") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString("#" + node.tag, forType: .string)
                                 }
                             }
-                        } icon: {
-                            Image(systemName: "sparkles").foregroundStyle(Palette.aqua)
-                                .frame(width: IconicImage.slot, height: IconicImage.slot)
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityHint("Changed since you last read it")
-                        .tag(SidebarItem.bookmark(path))
-                        .help("Changed on \(entry.modified?.formatted(date: .abbreviated, time: .shortened) ?? "disk") since you last read it")
-                        .contextMenu {
-                            Button("Mark as Read") { store.places.markRead(path) }
-                        }
+                    } header: {
+                        Text("Tags · \(facts.tagCount)")
                     }
-                    if updated.count > 1 {
-                        Button("Mark All as Read") { for entry in updated { store.places.markRead(entry.path) } }
-                            .buttonStyle(.borderless).font(.caption).foregroundStyle(Palette.aqua)
-                    }
-                } header: {
-                    Text("Updated since you read · \(updated.count)")
                 }
             }
-            Section(store.name) {
-                OutlineGroup(facts.tree, children: \.children) { node in
-                    FileRow(node: node, dropTarget: dropTarget == node.path)
-                        .tag(SidebarItem.file(node.folderNote ?? node.path))
-                        .contextMenu { FileMenu(path: node.folderNote ?? node.path, folder: node.isFolder ? node.path : nil, model: model) }
-                        .draggable(node.path)
-                        .dropDestination(for: String.self) { paths, _ in
-                            drop(paths, into: node)
-                        } isTargeted: { over in
-                            if over, node.isFolder { dropTarget = node.path } else if dropTarget == node.path { dropTarget = nil }
-                        }
-                }
-            }
-            let tags = facts.tagTree
-            if !tags.isEmpty {
-                Section(isExpanded: $tagsOpen) {
-                    OutlineGroup(tags, children: \.children) { node in
-                        let color = Palette.named(NSPalette.tagColor(node.tag))
-                        HStack(spacing: 6) {
-                            Image(systemName: "number").font(.caption.weight(.bold)).foregroundStyle(color)
-                                .frame(width: IconicImage.slot, height: IconicImage.slot)
-                            Text(node.name).foregroundStyle(color).lineLimit(1)
-                            Spacer()
-                            Text("\(node.count)").font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(color)
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(color.opacity(0.15), in: Capsule())
-                        }
-                        // The colour is the tag's own; the words are what it says.
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("#" + node.tag)
-                        .accessibilityValue(Spoken.count(node.count, "note"))
-                        .tag(SidebarItem.tag(node.tag))
-                        .contextMenu {
-                            Button("Rename Tag…") { model.tagRename = TagTarget(tag: node.tag) }
-                            Button("Copy Tag") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString("#" + node.tag, forType: .string)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Tags · \(facts.tagCount)")
-                }
-            }
+            .listStyle(.sidebar)
+            // Apart from the list, so a note opened draws this small view and not the list.
+            .background(TreeReveal(model: model, proxy: proxy, picked: picked))
         }
-        .listStyle(.sidebar)
     }
 
     /// A file or folder dragged onto a folder moves into it, links and all.
@@ -269,16 +268,129 @@ struct FilesList: View {
             if model.showsPage { return nil }
             return model.path.map { .file($0) }
         } set: { item in
+            // The arrow keys pick a row too: only a click opens or shuts a folder, or the
+            // list would fold and unfold under the arrows.
+            let type = NSApp.currentEvent?.type
             switch item {
-            case .today: model.showsToday = true
-            case .board: model.showsBoard = true
-            case .drill: model.showsDrill = true
-            case .tag(let tag): model.searchTag(tag)
-            case .file(let path) where store.index.files.contains(path),
-                .bookmark(let path) where store.index.files.contains(path):
-                if path != model.path || model.showsPage { model.open(path, store: store) }
+            case .file(let path), .bookmark(let path): picked.path = path != model.path ? path : nil
             default: break
             }
+            SidebarChoice.choose(item, clicked: type == .leftMouseDown || type == .leftMouseUp, model: model, store: store)
+        }
+    }
+}
+
+/// The note of the row picked last in the sidebar, in a class so that
+/// keeping it is not a change of the view's state.
+@MainActor final class PickedRow {
+    var path: String?
+}
+
+/// What picking a sidebar row does.
+@MainActor enum SidebarChoice {
+    /// A page, a tag's notes or a note opens. A folder's row carries its
+    /// folder note, which opens (and its folder with it, since the tree
+    /// follows the note on screen); a folder with no folder note opens or
+    /// shuts when it was [clicked].
+    static func choose(_ item: SidebarItem?, clicked: Bool, model: WindowModel, store: VaultStore) {
+        switch item {
+        case .today: model.showsToday = true
+        case .board: model.showsBoard = true
+        case .drill: model.showsDrill = true
+        case .tag(let tag): model.searchTag(tag)
+        case .file(let path) where store.index.files.contains(path),
+            .bookmark(let path) where store.index.files.contains(path):
+            if path != model.path || model.showsPage { model.open(path, store: store) }
+            // A click on a folder's name, with its note on screen already, still opens the folder.
+            else { store.treeBook.reveal(path) }
+        case .file(let path) where clicked && store.folder(path) != nil:
+            store.treeBook.toggle(path)
+        default: break
+        }
+    }
+}
+
+/// A row of the tree by its path, of a type of its own: a bookmark and an
+/// updated note are rows of the same path in the same list, and the list
+/// scrolls to the one in the tree.
+struct TreeRowID: Hashable {
+    var path: String
+}
+
+extension TreeNode {
+    fileprivate var row: TreeRowID { TreeRowID(path: path) }
+}
+
+/// The rows of one folder of the tree, and under each open folder its own.
+/// What `OutlineGroup` draws, with the open folders kept by the store
+/// (`TreeBook`) instead of inside SwiftUI: a folder's rows are made only
+/// while it is open.
+private struct TreeRows: View {
+    var nodes: [TreeNode]
+    var model: WindowModel
+    @Binding var dropTarget: String?
+    var drop: ([String], TreeNode) -> Bool
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        ForEach(nodes, id: \.row) { node in
+            if let children = node.children {
+                DisclosureGroup(isExpanded: store.treeBook.binding(node.path)) {
+                    TreeRows(nodes: children, model: model, dropTarget: $dropTarget, drop: drop)
+                } label: {
+                    row(node)
+                }
+            } else {
+                row(node)
+            }
+        }
+    }
+
+    private func row(_ node: TreeNode) -> some View {
+        FileRow(node: node, dropTarget: dropTarget == node.path)
+            .tag(SidebarItem.file(node.folderNote ?? node.path))
+            .contextMenu { FileMenu(path: node.folderNote ?? node.path, folder: node.isFolder ? node.path : nil, model: model) }
+            .draggable(node.path)
+            .dropDestination(for: String.self) { paths, _ in
+                drop(paths, node)
+            } isTargeted: { over in
+                if over, node.isFolder { dropTarget = node.path } else if dropTarget == node.path { dropTarget = nil }
+            }
+    }
+}
+
+/// Keeps the tree on the note on screen: its folders open, and its row in
+/// view. A note opened with Quick Open, a link or Back is otherwise picked
+/// in a row nobody sees. Draws nothing.
+private struct TreeReveal: View {
+    var model: WindowModel
+    var proxy: ScrollViewProxy
+    var picked: PickedRow
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        Color.clear
+            .onChange(of: model.path, initial: true) { reveal() }
+            // Another tab's note of the same path, and a vault that has just been read.
+            .onChange(of: ObjectIdentifier(model)) { reveal() }
+            .onChange(of: store.loading) { reveal() }
+    }
+
+    private func reveal() {
+        guard let path = model.path, !store.loading else { return }
+        let opened = store.treeBook.reveal(path)
+        // A row just clicked is in view where it was clicked: a bookmark's
+        // click must not take the list away to the tree.
+        let clicked = picked.path == path
+        picked.path = nil
+        guard !clicked else { return }
+        // The rows of a folder just opened are in the list a turn later.
+        // A folder note is its folder's row.
+        let row = TreeRowID(path: TreeExpansion.row(of: path))
+        if opened {
+            DispatchQueue.main.async { withMotion { proxy.scrollTo(row) } }
+        } else {
+            withMotion { proxy.scrollTo(row) }
         }
     }
 }
@@ -398,13 +510,80 @@ struct SearchResults: View {
 
     private var searched: Bool { searchedFor == model.query }
 
+    /// Every row the list shows, from top to bottom: what the arrow keys in the search field walk.
+    private var rows: [SearchRows.Row] {
+        SearchRows.flatten(names: names, text: searched ? hits.map(\.path) : [], meaning: meaningHits)
+    }
+
+    /// The hits by meaning the list shows now: none while it looks, downloads or says why not.
+    private var meaningHits: [Meaning.Hit] {
+        guard showsMeaning, meaning.failure == nil, MeaningService.shared.build?.downloading != true else { return [] }
+        return meaningRows.shown
+    }
+
+    private var meaningRows: MeaningRows {
+        let listed = Set(names).union(searched ? hits.map(\.path) : [])
+        return MeaningRows(query: meaning, key: model.query.trimmingCharacters(in: .whitespaces),
+            leaving: { listed.contains($0) || store.excluded.contains($0) },
+            empty: "Nothing more by meaning.") { hit in
+            open(SearchRows.Row(kind: .meaning, path: hit.path, line: hit.zeroBasedLine))
+        }
+    }
+
+    /// The row the keys chose is the list's selection, drawn as the list draws one. A row
+    /// is known by its note's path, which each list's `ForEach` has as its id and which is
+    /// in one list only. A click opens a row by its button; the arrow keys in the list
+    /// itself only choose.
+    private var chosen: Binding<String?> {
+        Binding {
+            let rows = rows
+            return rows.isEmpty ? nil : rows[SearchRows.clamped(model.searchSelected, count: rows.count)].path
+        } set: { path in
+            if let place = rows.firstIndex(where: { $0.path == path }) { model.searchSelected = place }
+        }
+    }
+
+    /// Opens [row] as a click on it does: a hit in the text marks the word in the note,
+    /// and one by meaning opens at its section. In a new tab for ⌘Return.
+    private func open(_ row: SearchRows.Row, newTab: Bool = false) {
+        if let place = rows.firstIndex(of: row) { model.searchSelected = place }
+        if newTab { return model.openTab(row.path, store: store) }
+        if row.kind == .text { model.findText = firstWord }
+        model.open(row.path, line: row.line, store: store)
+    }
+
     var body: some View {
-        List {
+        let count = rows.count
+        ScrollViewReader { proxy in
+            list
+                .onChange(of: count, initial: true) {
+                    model.searchCount = count
+                    // The lists fill at their own pace: the row chosen may be gone.
+                    let kept = SearchRows.clamped(model.searchSelected, count: count)
+                    if kept != model.searchSelected { model.searchSelected = kept }
+                }
+                .onDisappear { model.searchCount = 0 }
+                .onChange(of: model.searchSelected) {
+                    let rows = rows
+                    guard rows.indices.contains(model.searchSelected) else { return }
+                    proxy.scrollTo(rows[model.searchSelected].path)
+                }
+                // Return in the search field: the row chosen, of the rows shown now.
+                .onChange(of: model.searchSubmit) {
+                    let rows = rows
+                    guard !rows.isEmpty else { return }
+                    open(rows[SearchRows.clamped(model.searchSelected, count: rows.count)], newTab: model.searchSubmitInTab)
+                }
+        }
+    }
+
+    private var list: some View {
+        List(selection: chosen) {
             if !names.isEmpty {
                 Section("Notes") {
                     ForEach(names, id: \.self) { path in
                         Button {
-                            model.open(path, store: store)
+                            open(SearchRows.Row(kind: .name, path: path))
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: Base.isBase(path) ? "tablecells" : "doc.text").foregroundStyle(Base.isBase(path) ? Palette.green : Palette.accent)
@@ -429,8 +608,7 @@ struct SearchResults: View {
             Section(searched ? "In the text · \(hits.count == 100 ? "100+" : String(hits.count))" : "Searching the text…") {
                 ForEach(searched ? hits : [], id: \.path) { hit in
                     Button {
-                        model.findText = firstWord
-                        model.open(hit.path, store: store)
+                        open(SearchRows.Row(kind: .text, path: hit.path))
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(Vault.title(of: hit.path)).font(.headline)
@@ -453,12 +631,7 @@ struct SearchResults: View {
             }
             if showsMeaning {
                 Section {
-                    let listed = Set(names).union(searched ? hits.map(\.path) : [])
-                    MeaningRows(query: meaning, key: model.query.trimmingCharacters(in: .whitespaces),
-                        leaving: { listed.contains($0) || store.excluded.contains($0) },
-                        empty: "Nothing more by meaning.") { hit in
-                        model.open(hit.path, line: hit.zeroBasedLine, store: store)
-                    }
+                    meaningRows
                 } header: {
                     SectionTitle(title: "By meaning", count: 0, color: Palette.purple)
                 }
@@ -948,234 +1121,6 @@ struct LinkRow: View {
     }
 }
 
-/// ⌘P: a file by its name or its path, in a Spotlight-like panel.
-struct QuickOpenView: View {
-    @Bindable var model: WindowModel
-    @Environment(VaultStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @ViewState private var selected = 0
-    /// Worked out once for each keystroke, not in `body`, which SwiftUI may
-    /// evaluate many times for one change.
-    @ViewState private var results: [SwitcherRow] = []
-    /// The rows only hold the query's letters, spread out.
-    @ViewState private var loose = false
-    /// The query and the index revision [results] were worked out for:
-    /// Return with the same ones opens a row without ranking every file again.
-    @ViewState private var resultsFor: (query: String, revision: Int)?
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.title2.weight(.semibold)).foregroundStyle(Palette.accent)
-                    .accessibilityHidden(true)
-                    // Escape closes the panel wherever the focus is, not only
-                    // while the field has it; a panel left open would make
-                    // the next ⌘P do nothing.
-                    .background {
-                        Button("Close") { dismiss() }
-                            .keyboardShortcut(.cancelAction)
-                            .opacity(0)
-                            .accessibilityHidden(true)
-                    }
-                TextField("Open a file by name or path, or Note#Heading", text: $model.switcherQuery)
-                    .textFieldStyle(.plain)
-                    .font(.title2)
-                    .focused($focused)
-                    .accessibilityLabel("Quick Open")
-                    .accessibilityValue(model.switcherQuery)
-                    .accessibilityHint(results.isEmpty ? emptyText : Spoken.count(results.count, "result") + ". Up and Down Arrow choose, Return opens.")
-                    .onSubmit { choose(results) }
-                    .onKeyPress(.downArrow) { selected = min(selected + 1, max(results.count - 1, 0)); return .handled }
-                    .onKeyPress(.upArrow) { selected = max(selected - 1, 0); return .handled }
-                    .onKeyPress(.escape) { dismiss(); return .handled }
-            }
-            .padding(14)
-            Divider()
-            if results.isEmpty {
-                // One height for the panel, always: a sheet that resizes while
-                // the person types makes SwiftUI lay it out again and again.
-                Text(emptyText)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                if loose {
-                    Label("No close match. These only hold the letters you typed.", systemImage: "questionmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 18).padding(.top, 8)
-                }
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 2) {
-                            // A row is its place in the list, as `.id(index)` below says: with a
-                            // second identity, the result, macOS 27 left old rows on screen.
-                            ForEach(Array(results.enumerated()), id: \.offset) { index, row in
-                                let chosen = index == selected
-                                let (title, folder, marks) = labels(row)
-                                HStack(spacing: 10) {
-                                    Image(systemName: row.heading == nil ? symbol(row.path) : "number")
-                                        .foregroundStyle(chosen ? .white : row.heading == nil ? color(row.path) : Palette.purple)
-                                        .frame(width: 18)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(Self.marked(title, marks.title, chosen: chosen)).lineLimit(1)
-                                        if !folder.isEmpty {
-                                            Text(Self.marked(folder, marks.folder, chosen: chosen))
-                                                .font(.caption).lineLimit(1).truncationMode(.head)
-                                                .foregroundStyle(chosen ? .white.opacity(0.8) : .secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                }
-                                .foregroundStyle(index == selected ? .white : .primary)
-                                // A deprecated concept is dimmed; it comes after the others of its rank.
-                                .opacity(!chosen && store.isDeprecated(row.path) ? 0.5 : 1)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(
-                                    index == selected
-                                        ? AnyShapeStyle(LinearGradient(colors: [Palette.accent, Palette.pink], startPoint: .leading, endPoint: .trailing))
-                                        : AnyShapeStyle(.clear),
-                                    in: RoundedRectangle(cornerRadius: 8))
-                                .contentShape(Rectangle())
-                                .onTapGesture { selected = index; choose(results) }
-                                .accessibilityRow((folder.isEmpty ? title : "\(title), \(folder)") + (store.isDeprecated(row.path) ? ", deprecated" : ""), selected: chosen) {
-                                    selected = index
-                                    choose(results)
-                                }
-                                .id(index)
-                            }
-                        }
-                        .padding(8)
-                    }
-                    .onChange(of: selected) { _, index in proxy.scrollTo(index) }
-                }
-            }
-        }
-        .frame(width: 600, height: 420)
-        .onAppear { focused = true }
-        .defaultFocus($focused, true)
-        // Once the field has the focus, keys go to it again; what was typed
-        // before is already its text, with the cursor after it.
-        .onChange(of: focused) {
-            model.switcherFieldFocused = focused
-            guard focused else { return }
-            DispatchQueue.main.async {
-                if let editor = NSApp.keyWindow?.firstResponder as? NSTextView {
-                    editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
-                }
-                if model.switcherSubmit {
-                    model.switcherSubmit = false
-                    choose(results)
-                }
-            }
-        }
-        // A panel opened soon after the last one closed gets its focus late,
-        // while the old sheet is still going away, and the first keys were
-        // lost. The field asks again until it has the focus.
-        .task {
-            for _ in 0..<20 {
-                try? await Task.sleep(for: .milliseconds(50))
-                if focused { break }
-                focused = true
-            }
-        }
-        // ⌘P again while the panel is open puts the focus back in its field.
-        .onChange(of: model.quickOpenRequests) { focused = true }
-        // At once on each change, not in a task that runs later: Return
-        // pressed before a task ran opened a result for the old text.
-        .onAppear { (results, loose) = rows() }
-        .onChange(of: model.switcherQuery) {
-            (results, loose) = rows()
-            selected = 0
-        }
-        .onChange(of: store.revision) {
-            (results, loose) = rows()
-            selected = min(selected, max(results.count - 1, 0))
-        }
-    }
-
-    private func rows() -> (rows: [SwitcherRow], loose: Bool) {
-        resultsFor = (model.switcherQuery, store.revision)
-        return store.switcherRows(model.switcherQuery, recent: model.recent, current: model.showsPage ? nil : model.path)
-    }
-
-    private var emptyText: String {
-        let query = model.switcherQuery.trimmingCharacters(in: .whitespaces)
-        if query.isEmpty { return "Type a name, a path such as “Folder/Name”, or “Note#Heading”." }
-        if let (file, _) = QuickSwitcher.heading(in: query) {
-            return file.isEmpty && (model.showsPage || model.path == nil) ? "Open a note first, or type its name before the #." : "No heading matches “\(query)”."
-        }
-        return "No file matches “\(query)”."
-    }
-
-    /// A row's two lines and the letters to mark in them. A heading shows
-    /// its text, then its note's name and folder.
-    private func labels(_ row: SwitcherRow) -> (String, String, (title: Set<Int>, folder: Set<Int>)) {
-        let query = model.switcherQuery
-        if let heading = row.heading {
-            let part = QuickSwitcher.heading(in: query)?.heading ?? ""
-            let marks = Set(Fuzzy.match(part, in: heading.text)?.positions ?? [])
-            let place = Vault.title(of: row.path) + (QuickSwitcher.folder(of: row.path).isEmpty ? "" : " — " + QuickSwitcher.folder(of: row.path))
-            return (String(repeating: "#", count: heading.level) + " " + heading.text, place, (Set(marks.map { $0 + heading.level + 1 }), []))
-        }
-        let title = Vault.title(of: row.path), folder = QuickSwitcher.folder(of: row.path)
-        return (title, folder, QuickSwitcher.highlights(query, title: title, folder: folder))
-    }
-
-    private func symbol(_ path: String) -> String {
-        if Base.isBase(path) { return "tablecells" }
-        if Canvas.isCanvas(path) { return "rectangle.on.rectangle" }
-        if Vault.isNote(path) { return "doc.text" }
-        if Vault.isImage(path) { return "photo" }
-        switch (path as NSString).pathExtension.lowercased() {
-        case "pdf": return "doc.richtext"
-        case "mp3", "m4a", "wav", "ogg", "flac": return "waveform"
-        case "mp4", "mov", "webm", "mkv": return "film"
-        default: return "doc"
-        }
-    }
-
-    private func color(_ path: String) -> Color {
-        Base.isBase(path) ? Palette.green : Canvas.isCanvas(path) ? Palette.purple : Vault.isNote(path) ? Palette.accent : Palette.yellow
-    }
-
-    /// [text] with the letters at [marks] bold and in the accent colour.
-    static func marked(_ text: String, _ marks: Set<Int>, chosen: Bool) -> AttributedString {
-        guard !marks.isEmpty else { return AttributedString(text) }
-        var out = AttributedString()
-        for (offset, character) in text.enumerated() {
-            var piece = AttributedString(String(character))
-            if marks.contains(offset) {
-                piece.inlinePresentationIntent = .stronglyEmphasized
-                piece.foregroundColor = chosen ? .white : Palette.accent
-            }
-            out += piece
-        }
-        return out
-    }
-
-    private func choose(_ shown: [SwitcherRow]) {
-        // The results for the text in the field now, whatever the list shows:
-        // the list's own when they were worked out for this text and this index.
-        let current = resultsFor.map { $0.query == model.switcherQuery && $0.revision == store.revision } ?? false
-        var results = shown
-        if !current {
-            let fresh = rows()
-            (results, loose) = (fresh.rows, fresh.loose)
-            self.results = results
-        }
-        if results != shown { selected = 0 }
-        guard results.indices.contains(selected) else {
-            // Return on an empty list ends the field's editing; the focus
-            // goes back so the next key, Escape too, still reaches it.
-            DispatchQueue.main.async { focused = true }
-            return
-        }
-        model.open(results[selected].path, heading: results[selected].heading?.text, store: store)
-        dismiss()
-    }
-}
-
 @MainActor
 func openInObsidian(_ path: String, store: VaultStore) {
     guard let file = store.url(of: path) else { return }
@@ -1192,14 +1137,31 @@ func openInObsidian(_ path: String, store: VaultStore) {
 /// toolbar item out and made it again, hosting views and all, each time the
 /// window became or stopped being the one in front -- 47 ms of every switch
 /// of tabs, and as much of a new tab.
+///
+/// The results under it are reached from the field: Down and Up choose a
+/// row, Return opens it (⌘Return in a new tab), and Escape, once the field
+/// is empty, gives the keys back to the note.
 struct SidebarSearchField: NSViewRepresentable {
     @Binding var text: String
     var prompt: String
+    var model: WindowModel
 
-    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text, model: model) }
+
+    /// AppKit's search field, which tells VoiceOver how many results there are and which keys reach them.
+    final class Field: NSSearchField {
+        weak var model: WindowModel?
+
+        override func accessibilityHelp() -> String? {
+            guard let model, !stringValue.trimmingCharacters(in: .whitespaces).isEmpty else { return "Type to search the notes' names and text." }
+            guard model.searchCount > 0 else { return "No results yet." }
+            return Spoken.count(model.searchCount, "result") + ". Up and Down Arrow choose, Return opens, Command Return opens in a new tab, Escape clears."
+        }
+    }
 
     func makeNSView(context: Context) -> NSSearchField {
-        let field = NSSearchField()
+        let field = Field()
+        field.model = model
         field.delegate = context.coordinator
         // The clear button and Escape empty the field without a text change: the action says so.
         field.target = context.coordinator
@@ -1216,6 +1178,8 @@ struct SidebarSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSSearchField, context: Context) {
         context.coordinator.text = $text
+        context.coordinator.model = model
+        (field as? Field)?.model = model
         if field.stringValue != text { field.stringValue = text }
         if field.placeholderString != prompt {
             field.placeholderString = prompt
@@ -1226,8 +1190,57 @@ struct SidebarSearchField: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         var text: Binding<String>
+        var model: WindowModel
 
-        init(text: Binding<String>) { self.text = text }
+        init(text: Binding<String>, model: WindowModel) {
+            self.text = text
+            self.model = model
+        }
+
+        /// The keys of the results list, taken from the field's editor. Every other
+        /// command is the field's own (false): the editing keys, the clear button, and
+        /// anything an input method is still composing.
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            let event = NSApp.currentEvent
+            let commandReturn = event?.type == .keyDown && (event?.keyCode == 36 || event?.keyCode == 76)
+                && event?.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command) == true
+            return take(selector, in: control, commandReturn: commandReturn)
+        }
+
+        /// [selector] as a key of the results; false when it is the field's own.
+        /// ⌘Return has no command of its own: AppKit sends `noop:` for it.
+        func take(_ selector: Selector, in control: NSControl, commandReturn: Bool = false) -> Bool {
+            switch selector {
+            case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
+                // With no row the arrows are the field's, which move the cursor in its text.
+                guard model.searchCount > 0 else { return false }
+                let step = selector == #selector(NSResponder.moveDown(_:)) ? 1 : -1
+                let next = SearchRows.moved(model.searchSelected, by: step, count: model.searchCount)
+                if next != model.searchSelected { model.searchSelected = next }
+                return true
+            case #selector(NSResponder.insertNewline(_:)):
+                return submit(newTab: commandReturn, from: control)
+            case NSSelectorFromString("noop:") where commandReturn:
+                return submit(newTab: true, from: control)
+            case #selector(NSResponder.cancelOperation(_:)):
+                // With text, Escape is the field's: it empties it. Empty, the keys go back to the note.
+                guard control.stringValue.isEmpty else { return false }
+                model.giveKeysToNote(in: control.window)
+                return true
+            default:
+                return false
+            }
+        }
+
+        private func submit(newTab: Bool, from control: NSControl) -> Bool {
+            guard model.searchCount > 0 else { return false }
+            model.searchSubmitInTab = newTab
+            model.searchSubmit += 1
+            // The note that opens is read with the keys; a new tab takes them itself.
+            if !newTab { model.giveKeysToNote(in: control.window) }
+            return true
+        }
 
         func controlTextDidChange(_ notification: Notification) {
             if let field = notification.object as? NSSearchField { searched(field) }
@@ -1235,6 +1248,26 @@ struct SidebarSearchField: NSViewRepresentable {
 
         @objc func searched(_ field: NSSearchField) {
             if text.wrappedValue != field.stringValue { text.wrappedValue = field.stringValue }
+        }
+    }
+}
+
+extension WindowModel {
+    /// The keys leave the sidebar's search field for the note in the focused pane:
+    /// its editor while it edits, else its page. With neither (the home page, Today)
+    /// nothing has them, and the page that comes takes them.
+    func giveKeysToNote(in window: NSWindow?) {
+        guard let window else { return }
+        func text(in view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap(text).first }
+        let pane = focused
+        if !showsPage, let page = pane.readerView, page.window === window {
+            if pane.editing, let editor = SoftChange.editor(over: page).flatMap(text) {
+                window.makeFirstResponder(editor)
+            } else {
+                window.makeFirstResponder(page)
+            }
+        } else {
+            window.makeFirstResponder(nil)
         }
     }
 }

@@ -437,7 +437,7 @@ struct DrillView: View {
     /// the terminal or a sheet, and keys with ⌘, ⌃ or ⌥, are not the page's.
     private func handle(_ event: NSEvent) -> Bool {
         guard model.showsDrill, ActiveWindow.shared.model === model, let window = event.window, window === NSApp.keyWindow,
-            window.attachedSheet == nil, !model.quickOpen
+            window.attachedSheet == nil, !model.launcherOpen
         else { return false }
         if let responder = window.firstResponder as? NSTextInputClient, !(responder is WKWebView) {
             if !(responder is NSTextView) || (responder as? NSTextView)?.isEditable == true { return false }

@@ -325,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store?.todayFolds.write()
             // The tabs of the window in front, for the next launch.
             store?.keepTabs(quitting: true)
+            store?.treeBook.write()
             guard let store, !store.flushers.isEmpty || store.checks.formatting else { return .terminateNow }
             answered = false
             Task { @MainActor in

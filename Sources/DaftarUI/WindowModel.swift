@@ -113,7 +113,17 @@ final class WindowModel {
         didSet { for pane in panes { pane.places = places } }
     }
     /// The sidebar's search field; while it holds text the sidebar lists hits.
-    var query = ""
+    var query = "" {
+        didSet { if query != oldValue { searchSelected = 0 } }
+    }
+    /// The row of the sidebar's search the arrow keys chose, counted from the top (`SearchRows`).
+    var searchSelected = 0
+    /// Grows with each Return in the sidebar's search field: the chosen row opens,
+    /// in a new tab when [searchSubmitInTab] (⌘Return).
+    var searchSubmit = 0
+    @ObservationIgnored var searchSubmitInTab = false
+    /// How many rows the search lists now: where the arrow keys stop, and what VoiceOver is told.
+    @ObservationIgnored var searchCount = 0
     /// Grows with each Search in Vault command, which puts the cursor in
     /// the sidebar's search field.
     var searchRequests = 0
@@ -132,13 +142,15 @@ final class WindowModel {
     @ObservationIgnored var switcherFieldFocused = false
     @ObservationIgnored private var keyMonitor: Any?
 
-    /// ⌘P. The panel is a sheet, which takes about 300 ms to appear; the
-    /// keys typed in that time went to the window behind it -- lost in the
-    /// reader, typed into the note in the editor -- and a fast "kub" was
-    /// searched as "b". Until the field has the focus, the keys are held
-    /// for it: letters go into its text, Escape closes it, Return opens the
-    /// first result once there is one.
+    /// ⌘P. The panel is over the window in the next frame (`LauncherLayer`),
+    /// and its field takes the keys as it comes. As a sheet it took about
+    /// 300 ms to appear; the keys typed in that time went to the window
+    /// behind it -- lost in the reader, typed into the note in the editor --
+    /// and a fast "kub" was searched as "b". Until the field has the keys
+    /// they are still held for it: letters go into its text, Escape closes
+    /// it, Return opens the first result once there is one.
     func openSwitcher() {
+        if palette { palette = false }
         // ⌘P again while the panel is open starts a new search there, as a
         // fresh panel would; the focus goes back to its field.
         if quickOpen {
@@ -188,7 +200,14 @@ final class WindowModel {
         switcherFieldFocused = false
     }
     /// ⇧⌘P, the command palette, and the commands used last, first.
-    var palette = false
+    var palette = false {
+        didSet {
+            // One panel: the palette takes Quick Open's place, with a field of its own text.
+            guard palette, !oldValue else { return }
+            if quickOpen { quickOpen = false }
+            switcherQuery = ""
+        }
+    }
     var recentCommands: [String] = []
     /// The graph of the open note and its neighbours.
     var graph = false
