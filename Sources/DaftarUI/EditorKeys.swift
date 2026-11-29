@@ -56,7 +56,8 @@ extension NoteTextView {
         if Callout.head(of: ns.substring(with: line)) != nil, let body = EditorCommands.emptyCalloutBody(in: ns, afterLineEndingAt: NSMaxRange(line)) {
             return setSelectedRange(NSRange(location: body, length: 0))
         }
-        switch EditorCommands.onReturn(after: ns.substring(with: line)) {
+        let above = line.location > 0 ? ns.substring(with: ns.lineRange(for: NSRange(location: line.location - 1, length: 0))).trimmingCharacters(in: .newlines) : nil
+        switch EditorCommands.onReturn(after: ns.substring(with: line), under: above) {
         case .insert(let text):
             insertText(text, replacementRange: cursor)
         case .endList:

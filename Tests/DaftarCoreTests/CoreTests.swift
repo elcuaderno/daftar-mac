@@ -800,6 +800,10 @@ import Testing
         #expect(EditorCommands.onReturn(after: "> ") == .endList)
         #expect(EditorCommands.onReturn(after: ">") == .endList)
         #expect(EditorCommands.onReturn(after: "> > ") == .endList)
+        // But the `>` alone under a callout's title is the line the vault requires: Return goes into the body and keeps it.
+        #expect(EditorCommands.onReturn(after: ">", under: "> [!note] A title") == .insert("\n> "))
+        #expect(EditorCommands.onReturn(after: "> >", under: "> > [!info] Inside") == .insert("\n> > "))
+        #expect(EditorCommands.onReturn(after: ">", under: "> said") == .endList)
         // A list in a quote is a list, as before.
         #expect(EditorCommands.onReturn(after: "> - quoted") == .insert("\n> - "))
         #expect(EditorCommands.onReturn(after: "> 1. first") == .insert("\n> 2. "))

@@ -22,8 +22,11 @@ public enum EditorCommands {
         case endList
     }
 
-    public static func onReturn(after line: String) -> Return? {
-        guard let match = line.wholeMatch(of: item) else { return quoteReturn(after: line) }
+    /// [above] is the line over [line], when there is one: the `>` alone
+    /// under a callout's title is the line the vault requires there, so
+    /// Return on it goes into the body instead of clearing it.
+    public static func onReturn(after line: String, under above: String? = nil) -> Return? {
+        guard let match = line.wholeMatch(of: item) else { return quoteReturn(after: line, under: above) }
         let indent = String(match.1)
         let space = String(match.5)
         let text = String(match.7)
@@ -34,14 +37,18 @@ public enum EditorCommands {
         return .insert("\n" + indent + marker + space + (hasTask ? "[ ] " : ""))
     }
 
-    private static func quoteReturn(after line: String) -> Return? {
+    private static func quoteReturn(after line: String, under above: String?) -> Return? {
         guard line.utf8.contains(0x3E), let match = line.wholeMatch(of: quoted) else { return nil }
-        if match.2.allSatisfy({ $0 == " " || $0 == "\t" }) { return .endList }
         // The marks as the vault writes them: `> ` for each level, after the line's own indent.
         let marks = String(match.1)
         let indent = String(marks.prefix { $0 == " " || $0 == "\t" })
         let depth = marks.utf8.count(where: { $0 == 0x3E })
         let alone = indent + Array(repeating: ">", count: depth).joined(separator: " ")
+        if match.2.allSatisfy({ $0 == " " || $0 == "\t" }) {
+            // Cleared, the line under a title would leave the body glued to it, or outside the callout.
+            if let above, Callout.head(of: above) != nil { return .insert("\n" + alone + " ") }
+            return .endList
+        }
         if Callout.head(of: line) != nil { return .insert("\n" + alone + "\n" + alone + " ") }
         return .insert("\n" + alone + " ")
     }

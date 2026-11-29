@@ -273,6 +273,16 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         #expect(view.string == "```python\n>>> print(1)\n\n>>> \n\n```\n\n> said\n> \n")
     }
 
+    /// Return on the `>` alone under a callout's title keeps that line and goes into the body.
+    @Test func returnOnTheLineUnderACalloutsTitleKeepsIt() throws {
+        try open("> [!note] Title\n>\n> body\n")
+        window.makeFirstResponder(view)
+        caret(in: "Title\n>", plus: 7)
+        key(Self.enter)
+        #expect(view.string == "> [!note] Title\n>\n> \n> body\n")
+        #expect(view.selectedRange().location == at("> \n> body") + 2)
+    }
+
     @Test func enterTabEscapeSpaceAndBackspace() throws {
         try open("Top\n\n")
         end()
