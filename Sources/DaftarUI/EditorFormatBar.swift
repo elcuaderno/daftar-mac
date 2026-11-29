@@ -10,12 +10,12 @@ final class FormatBar: NSView {
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
-    /// A button's title, what it says under the pointer, and the marker it
-    /// wraps the selection in; nil is `[[ ]]`.
+    /// A button's title, what it says under the pointer (the Format menu's
+    /// name and key, `FormatCommand.help`), and the marker it wraps the
+    /// selection in; nil is `[[ ]]`.
     static let items: [(title: String, help: String, marker: String?)] = [
-        ("B", "Bold (⌘B)", "**"), ("I", "Italic (⌘I)", "*"), ("==", "Highlight", "=="), ("</>", "Code", "`"), ("S", "Strikethrough", "~~"),
-        ("[[ ]]", "Link to a note (⌘K)", nil),
-    ]
+        ("B", "bold", "**"), ("I", "italic", "*"), ("==", "highlight", "=="), ("</>", "code", "`"), ("S", "strikethrough", "~~"), ("[[ ]]", "link", nil),
+    ].map { ($0.0, FormatCommand.named($0.1)?.help ?? $0.1, $0.2) }
 
     init() {
         super.init(frame: .zero)

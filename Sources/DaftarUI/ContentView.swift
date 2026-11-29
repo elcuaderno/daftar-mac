@@ -54,6 +54,9 @@ struct ContentView: View {
         .sheet(isPresented: $model.palette) {
             CommandPaletteView(model: model)
         }
+        .sheet(isPresented: $model.shortcuts) {
+            ShortcutsSheet(model: model)
+        }
         .sheet(isPresented: $model.graph) {
             GraphView(model: model)
         }
@@ -174,9 +177,11 @@ private struct HistoryButton: View {
         if forward {
             Button { model.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
                 .disabled(!model.canGoForward)
+                .help("Forward (⌘])")
         } else {
             Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
                 .disabled(!model.canGoBack)
+                .help("Back (⌘[)")
         }
     }
 }
@@ -203,6 +208,7 @@ private struct ShareButton: View {
         let url = model.showsPage ? nil : model.path.flatMap { store.url(of: $0) }
         ShareLink(item: url ?? URL(filePath: "/"))
             .disabled(url == nil)
+            .help("Share the note's file")
     }
 }
 
@@ -245,7 +251,7 @@ private struct InspectorButton: View {
 
     var body: some View {
         Button { tabs.chrome.inspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
-            .help("Show or hide the outline and backlinks")
+            .help("Show or hide the outline and backlinks (⌥⌘I)")
     }
 }
 

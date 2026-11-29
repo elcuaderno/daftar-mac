@@ -170,7 +170,9 @@ final class WindowModel {
     var conflicts = false
     /// "Rename Tag…": the tag whose sheet is open.
     var tagRename: TagTarget?
-    /// ⇧⌘H, "Replace in Vault…": the folder it opens on.
+    /// ⌘/, Help › Keyboard Shortcuts.
+    var shortcuts = false
+    /// ⌥⌘F, "Replace in Vault…": the folder it opens on.
     var vaultReplace: ReplaceTarget?
     /// "Rename Heading…": the heading whose sheet is open.
     var headingRename: HeadingTarget?

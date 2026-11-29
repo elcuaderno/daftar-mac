@@ -77,41 +77,44 @@ struct AppCommands: Commands {
         FileCommands(window: window, store: store)
         EditorModeCommands(window: window, store: store)
         ProblemsCommands(window: window, store: store)
+        FormatCommands(window: window, store: store)
+        HelpCommands(window: window)
         // The window's own tabs (`WindowTabs`), where AppKit had its window tabs' commands.
         CommandGroup(after: .windowArrangement) {
-            Button("Show Previous Tab") { window?.tabs?.step(-1) }
+            Button("Show Previous Tab", systemImage: "arrow.left.square") { window?.tabs?.step(-1) }
                 .keyboardShortcut(.tab, modifiers: [.control, .shift])
                 .disabled((window?.tabs?.tabs.count ?? 1) < 2)
-            Button("Show Next Tab") { window?.tabs?.step(1) }
+            Button("Show Next Tab", systemImage: "arrow.right.square") { window?.tabs?.step(1) }
                 .keyboardShortcut(.tab, modifiers: .control)
                 .disabled((window?.tabs?.tabs.count ?? 1) < 2)
-            Button("Move Tab to New Window") {
+            Button("Move Tab to New Window", systemImage: "macwindow.badge.plus") {
                 if let window { window.tabs?.moveToNewWindow(window) { openWindow(id: "main") } }
             }
             .disabled((window?.tabs?.tabs.count ?? 1) < 2)
-            Button("Merge All Windows") { window?.tabs?.mergeAll() }
+            Button("Merge All Windows", systemImage: "rectangle.stack") { window?.tabs?.mergeAll() }
                 .disabled(window == nil || WindowTabs.all.count < 2)
         }
         CommandGroup(after: .pasteboard) {
-            Button("Copy Block Link") { window?.copyBlockLink(store: store) }
+            Button("Copy Block Link", systemImage: "link") { window?.copyBlockLink(store: store) }
                 .keyboardShortcut("b", modifiers: [.command, .option])
                 .disabled(window?.showsText != true)
             Divider()
-            Button("Find…") { window?.find(.showFindInterface) }
+            Button("Find…", systemImage: "doc.text.magnifyingglass") { window?.find(.showFindInterface) }
                 .keyboardShortcut("f")
                 .disabled(window?.showsText != true)
-            Button("Search in Vault") { window?.searchRequests += 1 }
+            Button("Search in Vault", systemImage: "magnifyingglass") { window?.searchRequests += 1 }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(window == nil || store.root == nil)
-            Button("Find Next") { window?.find(.nextMatch) }
+            Button("Find Next", systemImage: "chevron.down") { window?.find(.nextMatch) }
                 .keyboardShortcut("g")
                 .disabled(window?.showsText != true)
-            Button("Find Previous") { window?.find(.previousMatch) }
+            Button("Find Previous", systemImage: "chevron.up") { window?.find(.previousMatch) }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
                 .disabled(window?.showsText != true)
-            Button("Replace in Vault…") { window?.vaultReplace = ReplaceTarget(folder: "") }
+            // ⌥⌘F, the key of Find and Replace in Xcode: ⇧⌘H is Highlight in the editor, which took the key first.
+            Button("Replace in Vault…", systemImage: "text.magnifyingglass") { window?.vaultReplace = ReplaceTarget(folder: "") }
                 .disabled(store.readOnly)
-                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .keyboardShortcut("f", modifiers: [.command, .option])
                 .disabled(window == nil || store.root == nil)
         }
         CommandGroup(after: .newItem) {
@@ -124,104 +127,110 @@ struct AppCommands: Commands {
                     .disabled(vault.missing || vault.inUse)
                 }
                 Divider()
-                Button("Open Vault…") { chooseVault(store) }
+                Button("Open Vault…", systemImage: "folder") { chooseVault(store) }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
             }
             Divider()
-            Button("Quick Open…") { window?.openSwitcher() }
+            Button("Quick Open…", systemImage: "magnifyingglass") { window?.openSwitcher() }
                 .keyboardShortcut("p")
                 .disabled(window == nil)
-            Button("Command Palette…") { window?.palette = true }
+            Button("Command Palette…", systemImage: "command") { window?.palette = true }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(window == nil)
-            Button("Quick Capture…") { QuickCaptureController.shared.show() }
+            Button("Quick Capture…", systemImage: "tray.and.arrow.down") { QuickCaptureController.shared.show() }
         }
         // ⌘P is the file switcher, as in Obsidian; nothing here prints.
         CommandGroup(replacing: .printItem) {}
         CommandGroup(after: .sidebar) {
-            Button("Show Inspector") { window?.inspector.toggle() }
+            Button(window?.inspector == true ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right") { window?.inspector.toggle() }
                 .keyboardShortcut("i", modifiers: [.command, .option])
-            Button("Show Terminal") { window?.terminal.toggle() }
+                .disabled(window == nil || window?.showsPage == true)
+            Button(window?.terminal == true ? "Hide Terminal" : "Show Terminal", systemImage: "apple.terminal") { window?.terminal.toggle() }
                 .keyboardShortcut("`", modifiers: .control)
-            Button("Show Graph") { window?.graph = true }
+                .disabled(window == nil)
+            Button("Show Graph", systemImage: "point.3.connected.trianglepath.dotted") { window?.graph = true }
                 .keyboardShortcut("g", modifiers: [.command, .option])
                 .disabled(window == nil)
-            Button("Translate…") { window?.translate(store: store) }
+            Button("Translate…", systemImage: "translate") { window?.translate(store: store) }
                 .keyboardShortcut("t", modifiers: [.command, .control])
                 .disabled(window?.showsText != true)
-            Button(ReadAloud.shared.isSpeaking ? "Stop Reading Aloud" : "Read Aloud") { window?.readAloud() }
+            Button(ReadAloud.shared.isSpeaking ? "Stop Reading Aloud" : "Read Aloud", systemImage: "speaker.wave.2") { window?.readAloud() }
                 .keyboardShortcut("r", modifiers: [.command, .option])
                 .disabled(!ReadAloud.shared.isSpeaking && window?.showsText != true)
-            Button("Apple Intelligence…") { window?.assistant = true }
+            Button("Apple Intelligence…", systemImage: "apple.intelligence") { window?.assistant = true }
                 .keyboardShortcut("a", modifiers: [.command, .option])
                 .disabled(window?.showsText != true)
             Divider()
-            Button(window?.editing == true ? "Read" : "Edit") { window?.editing.toggle() }
+            Button(window?.editing == true ? "Read" : "Edit", systemImage: window?.editing == true ? "book" : "square.and.pencil") { window?.editing.toggle() }
                 .keyboardShortcut("e")
                 .disabled(window?.showsText != true || store.readOnly)
-            Button(window?.isSplit == true ? "Close Split" : "Split Right") { window?.toggleSplit() }
+            Button(window?.isSplit == true ? "Close Split" : "Split Right", systemImage: "rectangle.split.2x1") { window?.toggleSplit() }
                 .keyboardShortcut("\\")
                 .disabled(window == nil || window?.showsPage == true)
-            Toggle("Show Hidden Files", isOn: Bindable(store.settings).showHidden)
+            Button("Focus Other Pane", systemImage: "arrow.left.arrow.right") { window?.focusOtherPane() }
+                .disabled(window?.isSplit != true || window?.showsPage == true)
+            Toggle("Show Hidden Files", systemImage: "eye", isOn: Bindable(store.settings).showHidden)
                 .keyboardShortcut(".", modifiers: [.command, .shift])
             Divider()
             // On a picture the same keys zoom the picture, as in Preview.
-            Button(window?.showsImage == true ? "Zoom In" : "Bigger Text") {
+            Button(window?.showsImage == true ? "Zoom In" : "Bigger Text", systemImage: "textformat.size.larger") {
                 if let window, window.showsImage { window.zoomImage("in") } else { store.settings.textSize = min(store.settings.textSize + 1, 28) }
             }
             .keyboardShortcut("+")
-            Button(window?.showsImage == true ? "Zoom Out" : "Smaller Text") {
+            Button(window?.showsImage == true ? "Zoom Out" : "Smaller Text", systemImage: "textformat.size.smaller") {
                 if let window, window.showsImage { window.zoomImage("out") } else { store.settings.textSize = max(store.settings.textSize - 1, 10) }
             }
             .keyboardShortcut("-")
-            Button("Actual Size") {
+            Button("Actual Size", systemImage: "1.magnifyingglass") {
                 if let window, window.showsImage { window.zoomImage("actual") } else { store.settings.textSize = 14 }
             }
             .keyboardShortcut("0")
-            Button("Zoom to Fit") { window?.zoomImage("fit") }
+            Button("Zoom to Fit", systemImage: "arrow.up.left.and.arrow.down.right") { window?.zoomImage("fit") }
                 .keyboardShortcut("9")
                 .disabled(window?.showsImage != true)
         }
         CommandMenu("Go") {
-            Button("Back") { window?.goBack() }
+            Button("Back", systemImage: "chevron.left") { window?.goBack() }
                 .keyboardShortcut("[")
                 .disabled(!(window?.canGoBack ?? false))
-            Button("Forward") { window?.goForward() }
+            Button("Forward", systemImage: "chevron.right") { window?.goForward() }
                 .keyboardShortcut("]")
                 .disabled(!(window?.canGoForward ?? false))
             Divider()
-            Button("Home") { window?.goHome() }
+            Button("Home", systemImage: "house") { window?.goHome() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(window == nil || window?.showsHome == true)
-            Button("Today") { window?.showsToday = true }
+            Button("Today", systemImage: "sun.max") { window?.showsToday = true }
                 .keyboardShortcut("1")
-            Button("Board") { window?.showsBoard = true }
+            Button("Board", systemImage: "rectangle.split.3x1") { window?.showsBoard = true }
                 .keyboardShortcut("2")
-            Button(store.periodic.period.current) { window?.openPeriodicNote(store: store) }
+            Button(store.periodic.period.current, systemImage: "calendar") { window?.openPeriodicNote(store: store) }
                 .keyboardShortcut("3")
                 .disabled(window == nil || store.root == nil)
-            Button("Previous \(store.periodic.period.noun)") {
+            Button("Previous \(store.periodic.period.noun)", systemImage: "arrow.left") {
                 if let window, let path = window.periodicNeighbour(-1, store: store) { window.open(path, store: store) }
             }
             .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
             .disabled(window?.periodicNeighbour(-1, store: store) == nil)
-            Button("Next \(store.periodic.period.noun)") {
+            Button("Next \(store.periodic.period.noun)", systemImage: "arrow.right") {
                 if let window, let path = window.periodicNeighbour(1, store: store) { window.open(path, store: store) }
             }
             .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
             .disabled(window?.periodicNeighbour(1, store: store) == nil)
-            Button("Weekly Review") { window?.openWeeklyReview(store: store) }
+            Button("Weekly Review", systemImage: "calendar.badge.checkmark") { window?.openWeeklyReview(store: store) }
                 .keyboardShortcut("4")
                 .disabled(window == nil || store.root == nil)
-            Button("Review Cards") { window?.showsDrill = true }
+            Button("Review Cards", systemImage: "rectangle.on.rectangle.angled") { window?.showsDrill = true }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-            Button("Job Search") { window?.showsJobs = true }
+            Button("Job Search", systemImage: "briefcase") { window?.showsJobs = true }
                 .keyboardShortcut("j", modifiers: [.command, .shift])
+            Button("Random Note", systemImage: "dice") { window?.openRandomNote(store: store) }
+                .disabled(window == nil || store.root == nil)
             Divider()
-            Button(store.readOnly ? "Pull" : "Sync Now") { Task { await store.sync() } }
+            Button(store.readOnly ? "Pull" : "Sync Now", systemImage: "arrow.triangle.2.circlepath") { Task { await store.sync() } }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(!store.isRepository)
-            Button("Resolve Sync Conflicts…") { window?.conflicts = true }
+            Button("Resolve Sync Conflicts…", systemImage: "exclamationmark.triangle") { window?.conflicts = true }
                 .disabled(!store.rebasing || window == nil)
         }
     }
@@ -308,6 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TabClose.install()
             Notifier.shared.start()
             QuickCaptureController.shared.start()
+            FormatKeys.install()
             DaftarServices.shared.start()
             PerfScript.runIfAsked { [weak self] in self?.store }
         }
@@ -795,61 +805,69 @@ struct FileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Note") { window?.fileAction = .newNote(folder: window?.currentFolder ?? "") }
+            Button("New Note", systemImage: "square.and.pencil") { window?.fileAction = .newNote(folder: window?.currentFolder ?? "") }
                 .keyboardShortcut("n")
                 .disabled(window == nil || store.readOnly)
-            Button("New Folder…") { window?.fileAction = .newFolder(parent: window?.currentFolder ?? "") }
+            Button("New Folder…", systemImage: "folder.badge.plus") { window?.fileAction = .newFolder(parent: window?.currentFolder ?? "") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(window == nil || store.readOnly)
-            Button("Scratchpad") { window?.openScratchpad(store: store) }
+            Button("Scratchpad", systemImage: "note.text") { window?.openScratchpad(store: store) }
                 .keyboardShortcut("s", modifiers: [.command, .option])
                 .disabled(window == nil || store.root == nil)
-            Button("New Tab") {
+            Button("New Tab", systemImage: "plus.rectangle.on.rectangle") {
                 let note = store.settings.newTab == .note && window?.showsPage != true ? window?.path : nil
                 window?.openTab(note, store: store)
             }
                 .keyboardShortcut("t")
                 .disabled(window == nil || store.root == nil)
-            Button("New Window") { openWindow(id: "main") }
+            Button("New Window", systemImage: "macwindow.badge.plus") { openWindow(id: "main") }
                 .keyboardShortcut("n", modifiers: [.command, .option])
             Divider()
-            Button("Rename…") { if let path = window?.path { window?.fileAction = .rename(path) } }
+            Button("Rename…", systemImage: "character.cursor.ibeam") { if let path = window?.path { window?.fileAction = .rename(path) } }
                 .keyboardShortcut("r")
                 .disabled(window?.path == nil || window?.showsPage == true || store.readOnly)
-            Button("Move to…") { if let path = window?.path { window?.fileAction = .move(path) } }
+            Button("Move to…", systemImage: "folder.badge.gearshape") { if let path = window?.path { window?.fileAction = .move(path) } }
                 .keyboardShortcut("m", modifiers: [.command, .option])
                 .disabled(window?.path == nil || window?.showsPage == true || store.readOnly)
-            Button("Extract Selection to New Note…") {
+            Button("Extract Selection to New Note…", systemImage: "rectangle.portrait.and.arrow.right") {
                 NSApp.sendAction(#selector(NoteTextView.extractSelection(_:)), to: nil, from: nil)
             }
             .keyboardShortcut("x", modifiers: [.command, .option])
             .disabled(window?.editing != true || window?.showsPage == true)
-            Button("Move to Trash…") { if let path = window?.path { window?.fileAction = .delete(path) } }
+            Button("Move to Trash…", systemImage: "trash") { if let path = window?.path { window?.fileAction = .delete(path) } }
                 .disabled(window?.path == nil || window?.showsPage == true || store.readOnly)
-            Button("Show History…") { window?.history = true }
+            Button("Show History…", systemImage: "clock.arrow.circlepath") { window?.history = true }
                 .keyboardShortcut("y", modifiers: [.command, .option])
                 .disabled(window?.showsText != true || !store.isRepository)
-            Button("New Task…") { window?.newTask(store: store) }
+            Button("New Task…", systemImage: "checklist") { window?.newTask(store: store) }
                 .keyboardShortcut("t", modifiers: [.command, .option])
                 .disabled(window == nil || store.root == nil || store.readOnly)
-            Button("Sort Tasks") { window?.sortTasks(store: store) }
+            Button("Sort Tasks", systemImage: "arrow.up.arrow.down") { window?.sortTasks(store: store) }
                 .disabled(window?.showsText != true || store.readOnly)
-            Button("Rename Heading…") { window?.renameHeading(store: store) }
+            Button("Rename Heading…", systemImage: "number.square") { window?.renameHeading(store: store) }
                 .disabled(window?.showsText != true || store.readOnly)
-            Button("Move Section Up") { window?.moveSection(up: true, store: store) }
+            Button("Move Section Up", systemImage: "arrow.up.to.line") { window?.moveSection(up: true, store: store) }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                 .disabled(window?.showsText != true || store.readOnly)
-            Button("Move Section Down") { window?.moveSection(up: false, store: store) }
+            Button("Move Section Down", systemImage: "arrow.down.to.line") { window?.moveSection(up: false, store: store) }
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 .disabled(window?.showsText != true || store.readOnly)
-            Button("Sort Headings Under This") { window?.sortHeadings(store: store) }
+            Button("Sort Headings Under This", systemImage: "textformat.abc") { window?.sortHeadings(store: store) }
                 .disabled(window?.showsText != true || store.readOnly)
+            Button("Set Icon…", systemImage: "face.smiling") { if let path = window?.path { window?.iconTarget = IconTarget(path: path, folder: false) } }
+                .disabled(window?.path == nil || window?.showsPage == true || store.readOnly)
             Divider()
-            Button("Export as PDF…") { window?.exportPDF(store: store) }
+            Button("Copy Link", systemImage: "link") { window?.copyLink() }
+                .disabled(window?.path == nil || window?.showsPage == true)
+            Button("Show in Finder", systemImage: "folder") { window?.showInFinder(store: store) }
+                .disabled(window?.path == nil || window?.showsPage == true)
+            Button("Open in Obsidian", systemImage: "arrow.up.forward.app") { if let path = window?.path { openInObsidian(path, store: store) } }
+                .disabled(window?.path == nil || window?.showsPage == true)
+            Button("Export as PDF…", systemImage: "doc.richtext") { window?.exportPDF(store: store) }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(window?.showsText != true)
             Divider()
-            Button(window?.path.map { store.bookmarks.contains($0) } == true ? "Remove Bookmark" : "Bookmark") {
+            Button(window?.path.map { store.bookmarks.contains($0) } == true ? "Remove Bookmark" : "Bookmark", systemImage: "star") {
                 if let path = window?.path { store.toggleBookmark(path) }
             }
             .keyboardShortcut("d")

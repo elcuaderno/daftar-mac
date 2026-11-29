@@ -590,6 +590,9 @@ import Testing
         #expect(!bar.isHidden)
         let buttons = try #require(bar.subviews.first as? NSStackView).arrangedSubviews.compactMap { $0 as? NSButton }
         #expect(buttons.count == FormatBar.items.count)
+        // Each button names its key, as the Format menu has it, to the pointer and to VoiceOver.
+        #expect(buttons.map(\.toolTip) == ["Bold (⌘B)", "Italic (⌘I)", "Highlight (⇧⌘H)", "Inline Code (⇧⌘C)", "Strikethrough (⇧⌘X)", "Link to Note (⌘K)"])
+        #expect(buttons.map { $0.accessibilityLabel() } == buttons.map(\.toolTip))
         buttons[0].performClick(nil)
         #expect(view.string.hasPrefix("Some **plain** words here."))
         // The word is still selected, inside its marks: the bar stays.

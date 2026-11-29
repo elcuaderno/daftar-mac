@@ -140,18 +140,18 @@ struct EditorModeCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .textEditing) {
             Divider()
-            Button("Select Next Occurrence") { NSApp.sendAction(#selector(NoteTextView.selectNextOccurrence(_:)), to: nil, from: nil) }
+            Button("Select Next Occurrence", systemImage: "plus.rectangle.on.rectangle") { NSApp.sendAction(#selector(NoteTextView.selectNextOccurrence(_:)), to: nil, from: nil) }
                 .keyboardShortcut("e", modifiers: [.command, .option])
                 .disabled(window?.editing != true || window?.showsPage == true)
-            Button("Select All Occurrences") { NSApp.sendAction(#selector(NoteTextView.selectAllOccurrences(_:)), to: nil, from: nil) }
+            Button("Select All Occurrences", systemImage: "square.stack.3d.up") { NSApp.sendAction(#selector(NoteTextView.selectAllOccurrences(_:)), to: nil, from: nil) }
                 .keyboardShortcut("g", modifiers: [.command, .control])
                 .disabled(window?.editing != true || window?.showsPage == true)
         }
         CommandGroup(after: .sidebar) {
             Divider()
-            Toggle("Typewriter Mode", isOn: Bindable(store.settings).typewriter)
-            Toggle("Focus Mode", isOn: Bindable(store.settings).focusMode)
-            Toggle("Check Spelling While Typing", isOn: Bindable(store.settings).spellCheck)
+            Toggle("Typewriter Mode", systemImage: "character.cursor.ibeam", isOn: Bindable(store.settings).typewriter)
+            Toggle("Focus Mode", systemImage: "text.aligncenter", isOn: Bindable(store.settings).focusMode)
+            Toggle("Check Spelling While Typing", systemImage: "textformat.abc.dottedunderline", isOn: Bindable(store.settings).spellCheck)
         }
     }
 }
@@ -180,6 +180,17 @@ extension PaletteCommands {
                     Self.inEditor(model) { NSApp.sendAction(#selector(NoteTextView.selectAllOccurrences(_:)), to: nil, from: nil) }
                 },
             ]
+        }
+        // The Format menu's commands, while the plain editor is open: Neovim has its own keys.
+        if model.editing, model.path != nil, !model.showsPage, !settings.vimMode, !store.readOnly {
+            out += FormatCommand.all.map { command in
+                PaletteCommand(
+                    id: "format-" + command.id, title: command.title.replacingOccurrences(of: "…", with: ""), group: "Format", symbol: command.symbol,
+                    color: Palette.pink, shortcut: command.keys
+                ) {
+                    Self.inEditor(model) { FormatCommand.send(command.id) }
+                }
+            }
         }
         return out
     }

@@ -1,7 +1,7 @@
 import DaftarCore
 import SwiftUI
 
-/// ⇧⌘H, "Replace in Vault…": every match of a text or a regular
+/// ⌥⌘F, "Replace in Vault…": every match of a text or a regular
 /// expression in the vault's notes, or a folder's, by note, each with its
 /// line before and after. Replace writes the checked ones; a note that
 /// changed after the preview is refused.
