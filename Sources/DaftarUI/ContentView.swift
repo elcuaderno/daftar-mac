@@ -80,7 +80,7 @@ struct ContentView: View {
         .sheet(item: $model.fileAction) { action in
             FileActionSheet(action: action, model: model)
         }
-        .overlay(alignment: .bottom) { NoticeBanner() }
+        .overlay(alignment: .bottom) { NoticeBanner(tabs: tabs) }
         // ⌘O opens the switcher too, as in the vault's Obsidian hotkeys.
         .background {
             Button("Quick Open") { model.openSwitcher() }
@@ -349,43 +349,6 @@ private struct WindowDetail: View {
         // An inset, so showing the panel leaves the note's view where it is.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.problems { ProblemsPanel(model: model).transition(.move(edge: .bottom)) }
-        }
-    }
-}
-
-/// What the store has to say, over the bottom of the window for five seconds.
-private struct NoticeBanner: View {
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        if let notice = store.notice {
-            let offer = store.noticeOffer
-            HStack(spacing: 10) {
-                Text(notice)
-                // A push the remote refused for a read-only key: one click
-                // makes the vault read-only, so Daftar stops committing.
-                if offer == .makeReadOnly {
-                    Button("Make This Vault Read-only") {
-                        store.notice = nil
-                        Task { await store.setReadOnly(true) }
-                    }
-                    .buttonStyle(.glassProminent).tint(Palette.accent).controlSize(.small)
-                }
-            }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .padding(.bottom, 16)
-                // A notice with something to choose stays long enough to read and click.
-                .task(id: notice) {
-                    try? await Task.sleep(for: .seconds(offer == nil ? 5 : 20))
-                    if !Task.isCancelled { store.notice = nil }
-                }
-                .onTapGesture { store.notice = nil }
-                // Said when it shows: VoiceOver does not see a banner come.
-                .onAppear { announce(notice) }
-                .onChange(of: notice) { _, text in announce(text) }
-                .accessibilityAddTraits(.isStaticText)
-                .accessibilityAction(named: "Dismiss") { store.notice = nil }
         }
     }
 }

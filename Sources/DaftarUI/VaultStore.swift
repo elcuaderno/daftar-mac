@@ -92,17 +92,52 @@ final class VaultStore {
     /// write: the notice and the sync menu offer to make the vault read-only.
     private(set) var pushRefused = false
 
-    /// A message the window shows once, then clears: an edit that failed.
+    /// A message the window shows once, then clears: an edit that failed,
+    /// or one that was made and can be taken back. Set as a plain text,
+    /// its kind is read from its words (`NoticeKind.read`) and it offers
+    /// nothing; `report` names both. The same text set again keeps the kind
+    /// and the offer it has.
     var notice: String? {
-        didSet { if notice == nil { noticeOffer = nil } }
+        didSet {
+            if notice != nil { noticeCount += 1 }
+            guard notice != oldValue else { return }
+            noticeKind = NoticeKind.read(notice)
+            noticeOffer = nil
+        }
     }
+    /// Whether the notice says something, something done, or something not done.
+    private(set) var noticeKind = NoticeKind.info
     /// What the notice offers to do, beside saying something.
     var noticeOffer: NoticeOffer?
+    /// Grows with each notice, so the same words said twice are shown for
+    /// their whole time again.
+    private(set) var noticeCount = 0
 
     enum NoticeOffer: Equatable {
         /// After a push the remote refused for a read-only key.
         case makeReadOnly
+        /// After an edit made outside an editor: `undoLastEdit`.
+        case undo
+
+        /// How long such a notice is given (`NoticeKind.seconds`).
+        var weight: NoticeKind.Offer { self == .undo ? .undo : .choice }
     }
+
+    /// Says [text] as a notice of [kind], with what it offers.
+    func report(_ text: String, _ kind: NoticeKind, offer: NoticeOffer? = nil) {
+        notice = text
+        noticeKind = kind
+        noticeOffer = offer
+    }
+
+    /// The edits made outside an editor that can still be taken back, the
+    /// last one last: `undoLastEdit` takes that one. Emptied when the vault
+    /// is left.
+    private(set) var undoable: [EditUndo] = []
+    /// When the last of them was made: the menu bar offers its Undo for a while.
+    private(set) var undoableSince: Date?
+    /// No more edits than this are kept to take back.
+    static let undoDepth = 30
 
     /// The open vault's full-text search, made anew for each vault opened:
     /// an index still being built for the one before fills its own, which
@@ -222,7 +257,7 @@ final class VaultStore {
             try refuseReadOnly()
             return true
         } catch {
-            notice = Self.readOnlyNotice
+            report(Self.readOnlyNotice, .failure)
             return false
         }
     }
@@ -280,7 +315,7 @@ final class VaultStore {
         if url.path == root?.path { return true }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            notice = "\(url.lastPathComponent) is not there: \((url.path as NSString).abbreviatingWithTildeInPath). The vault was not changed."
+            report("\(url.lastPathComponent) is not there: \((url.path as NSString).abbreviatingWithTildeInPath). The vault was not changed.", .failure)
             return false
         }
         guard !changing else { return false }
@@ -289,7 +324,7 @@ final class VaultStore {
         // 1. The editors save first: what could not be saved stays in its editor, and the vault stays.
         await flushEditors()
         if unsaved.values.contains(where: { $0() }) {
-            notice = "A note could not be saved, so the vault was not changed. Save it, or copy its text, first."
+            report("A note could not be saved, so the vault was not changed. Save it, or copy its text, first.", .failure)
             return false
         }
         // A note typed in is formatted as when it is left, while its vault is still open.
@@ -320,7 +355,7 @@ final class VaultStore {
         do {
             try settings.forgetVault(folder)
         } catch {
-            notice = error.localizedDescription
+            report(error.localizedDescription, .failure)
         }
     }
 
@@ -356,6 +391,8 @@ final class VaultStore {
         readOnly = false
         pushRefused = false
         noticeOffer = nil
+        undoable = []
+        undoableSince = nil
         rescanAgain = false
         checks.left()
         revision += 1
@@ -672,9 +709,67 @@ final class VaultStore {
 
     /// An edit of the app's own, read from the file and written back. The
     /// app's own change does not make the note "updated since you read".
-    private func ownEdit(_ path: String, in root: URL, _ change: (String) throws -> String) throws {
-        try VaultEdits.apply(path, in: root, change)
+    /// With [undo], what the person did, the edit is kept to be taken
+    /// back and the notice says it with Undo.
+    private func ownEdit(_ path: String, in root: URL, undo what: EditUndo.What? = nil, _ change: (String) throws -> String) throws {
+        var texts: (old: String, new: String)?
+        try VaultEdits.apply(path, in: root) { text in
+            let result = try change(text)
+            texts = (text, result)
+            return result
+        }
         places.markRead(path)
+        guard let what, let texts,
+            let receipt = EditUndo.receipt(path: path, old: texts.old, new: texts.new, what: what, statuses: index.statuses)
+        else { return }
+        undoable.append(receipt)
+        undoableSince = Date()
+        if undoable.count > Self.undoDepth { undoable.removeFirst(undoable.count - Self.undoDepth) }
+        report(receipt.said, .success, offer: .undo)
+    }
+
+    /// Takes back the last edit made outside an editor: a tick, a status,
+    /// a postpone, a board drop, the task form, a new task, Sort Tasks. It
+    /// is an edit as any other: the editors save first, a read-only vault
+    /// is refused, the note is read again, and the lines are put back only
+    /// when the lines the edit wrote are still there (`EditUndo.reverted`).
+    /// False when there is nothing to take back or nothing was written.
+    @discardableResult
+    func undoLastEdit() -> Bool {
+        guard let entry = undoable.last else { return false }
+        return afterEditors { self.undoNow(entry) }
+    }
+
+    private func undoNow(_ entry: EditUndo) -> Bool {
+        // The editors saved in between, and another undo may have taken it.
+        guard let at = undoable.lastIndex(of: entry) else { return false }
+        // The menu bar's line was this edit's: it must not go on to offer the one before it as just made.
+        undoableSince = nil
+        let title = Vault.title(of: entry.path)
+        guard let root, url(of: entry.path) != nil, index.files.contains(entry.path) else {
+            undoable.removeAll { $0.path == entry.path }
+            report("\(title) is not there any more; nothing was undone.", .failure)
+            return false
+        }
+        do {
+            try ownEdit(entry.path, in: root) { try EditUndo.reverted($0, entry) }
+            undoable.remove(at: at)
+            changed([entry.path])
+            requestSync()
+            report("Undid \(entry.action)", .info)
+            return true
+        } catch VaultEdits.Failure.textMoved {
+            // What was written before it in this note was written under it.
+            undoable.removeAll { $0.path == entry.path }
+            report("\(title) changed since; nothing was undone.", .failure)
+            changed([entry.path])
+        } catch VaultEdits.Failure.unreadable {
+            undoable.removeAll { $0.path == entry.path }
+            report("\(title) could not be read; nothing was undone.", .failure)
+        } catch {
+            report("The edit could not be undone: \(error.localizedDescription)", .failure)
+        }
+        return false
     }
 
     /// The notes read before that changed on disk since, by a pull or
@@ -707,17 +802,17 @@ final class VaultStore {
         guard let root, url(of: path) != nil, index.files.contains(path) else { return false }
         let statuses = index.statuses
         do {
-            try ownEdit(path, in: root) { text in
+            try ownEdit(path, in: root, undo: .tick) { text in
                 try VaultEdits.toggleTask(in: text, line: line, status: status, expected: expected, today: .today(), statuses: statuses)
             }
             changed([path])
             requestSync()
             return true
         } catch VaultEdits.Failure.taskMoved {
-            notice = "The note changed before the click. Nothing was written; the note is shown again."
+            report("The note changed before the click. Nothing was written; the note is shown again.", .failure)
             changed([path])
         } catch {
-            notice = "The task could not be written: \(error.localizedDescription)"
+            report("The task could not be written: \(error.localizedDescription)", .failure)
         }
         return false
     }
@@ -766,10 +861,10 @@ final class VaultStore {
             requestSync()
             return true
         } catch VaultEdits.Failure.textMoved {
-            notice = "The note changed before the click. Nothing was written; the list is made again."
+            report("The note changed before the click. Nothing was written; the list is made again.", .failure)
             changed([source])
         } catch {
-            notice = "The link could not be written: \(error.localizedDescription)"
+            report("The link could not be written: \(error.localizedDescription)", .failure)
         }
         return false
     }
@@ -793,7 +888,7 @@ final class VaultStore {
             revision += 1
             requestSync()
         } catch {
-            notice = "The icon could not be saved: Iconic's file could not be read."
+            report("The icon could not be saved: Iconic's file could not be read.", .failure)
         }
     }
 
@@ -817,7 +912,7 @@ final class VaultStore {
         do {
             try bookmarks.save(root)
         } catch {
-            notice = "The bookmarks could not be saved: \(error.localizedDescription)"
+            report("The bookmarks could not be saved: \(error.localizedDescription)", .failure)
         }
     }
 
@@ -963,7 +1058,7 @@ final class VaultStore {
             iconic = Iconic.parse(moved)
         }
         let count = moves.count
-        notice = count > 1 ? "Moved \(count) files; the links to them follow." : nil
+        if count > 1 { report("Moved \(count) files; the links to them follow.", .success) } else { notice = nil }
         return moves
     }
 
@@ -1007,14 +1102,14 @@ final class VaultStore {
         guard let root, url(of: task.path) != nil, index.files.contains(task.path) else { return false }
         let statuses = index.statuses
         do {
-            try ownEdit(task.path, in: root) { text in
+            try ownEdit(task.path, in: root, undo: .drop(drop)) { text in
                 try VaultEdits.moveTask(in: text, line: task.task.line, task: task.task, to: drop, today: .today(), statuses: statuses)
             }
             changed([task.path])
             requestSync()
             return true
         } catch {
-            notice = "\(TaskRow.plain(task.task.text)) changed in its note before the drop. Nothing was written."
+            report("\(TaskRow.plain(task.task.text)) changed in its note before the drop. Nothing was written.", .failure)
             changed([task.path])
             return false
         }
@@ -1037,9 +1132,9 @@ final class VaultStore {
             requestSync()
             return true
         } catch JobSearch.StageFailure.unwritable(let reason) {
-            notice = "\(application.company)'s properties are YAML the form cannot write back the same, so the stage was not changed. \(reason)"
+            report("\(application.company)'s properties are YAML the form cannot write back the same, so the stage was not changed. \(reason)", .failure)
         } catch {
-            notice = "\(application.company)'s stage changed in its note before the drop. Nothing was written."
+            report("\(application.company)'s stage changed in its note before the drop. Nothing was written.", .failure)
             changed([application.path])
         }
         return false
@@ -1056,7 +1151,7 @@ final class VaultStore {
         guard let root, url(of: task.path) != nil, index.files.contains(task.path) else { return false }
         let statuses = index.statuses
         do {
-            try ownEdit(task.path, in: root) { text in
+            try ownEdit(task.path, in: root, undo: .status) { text in
                 try VaultEdits.setTaskStatus(in: text, line: task.task.line, task: task.task, to: status, reason: reason,
                                              today: .today(), statuses: statuses)
             }
@@ -1064,7 +1159,7 @@ final class VaultStore {
             requestSync()
             return true
         } catch {
-            notice = "\(TaskRow.plain(task.task.text)) changed in its note before the change. Nothing was written."
+            report("\(TaskRow.plain(task.task.text)) changed in its note before the change. Nothing was written.", .failure)
             changed([task.path])
             return false
         }
@@ -1076,14 +1171,14 @@ final class VaultStore {
         afterEditors {
             self.editTaskNow(path: path, line: line, before: before, fields: fields)
         } otherwise: {
-            self.notice = "The note changed before the save. Nothing was written."
+            self.report("The note changed before the save. Nothing was written.", .failure)
         }
     }
 
     private func editTaskNow(path: String, line: Int, before: TaskFields, fields: TaskFields) -> Bool {
         guard let root, url(of: path) != nil, index.files.contains(path) else { return false }
         do {
-            try ownEdit(path, in: root) { text in
+            try ownEdit(path, in: root, undo: .form) { text in
                 try VaultEdits.editTask(in: text, line: line, before: before, fields: fields)
             }
             changed([path])
@@ -1104,14 +1199,14 @@ final class VaultStore {
         return afterEditors {
             self.addTaskNow(line, to: path, headingLine: headingLine)
         } otherwise: {
-            self.notice = "The task could not be added to \(Vault.title(of: path))."
+            self.report("The task could not be added to \(Vault.title(of: path)).", .failure)
         }
     }
 
     private func addTaskNow(_ line: String, to path: String, headingLine: Int?) -> Bool {
         guard let root, url(of: path) != nil, index.files.contains(path), isText(path) else { return false }
         do {
-            try ownEdit(path, in: root) { text in
+            try ownEdit(path, in: root, undo: .added(note: Vault.title(of: path))) { text in
                 QuickCapture.append(line, to: text, headingLine: headingLine)
             }
             changed([path])
@@ -1140,13 +1235,13 @@ final class VaultStore {
         guard let root, url(of: path) != nil, index.files.contains(path) else { return false }
         var sorted = false
         do {
-            try ownEdit(path, in: root) { text in
+            try ownEdit(path, in: root, undo: .sorted(note: Vault.title(of: path))) { text in
                 guard let result = TaskSorter.sort(text) else { return text }
                 sorted = true
                 return result
             }
         } catch {
-            notice = "The tasks could not be sorted: \(error.localizedDescription)"
+            report("The tasks could not be sorted: \(error.localizedDescription)", .failure)
             return false
         }
         if sorted {
@@ -1168,7 +1263,7 @@ final class VaultStore {
         do {
             try ownEdit(path, in: root) { try BlockRefs.addId(id, toBlockAt: line, expected: text, in: $0) }
         } catch {
-            notice = "\(Vault.title(of: path)) changed, so the block got no id. Nothing was written there."
+            report("\(Vault.title(of: path)) changed, so the block got no id. Nothing was written there.", .failure)
             changed([path])
             return false
         }
@@ -1207,7 +1302,7 @@ final class VaultStore {
                 places.markRead(path)
                 if changedNote { written.insert(path) }
             case .failure(let error):
-                notice = "\(Vault.title(of: path)) could not be written: \(error.localizedDescription)"
+                report("\(Vault.title(of: path)) could not be written: \(error.localizedDescription)", .failure)
             }
         }
         if !written.isEmpty {
@@ -1319,7 +1414,7 @@ final class VaultStore {
     private func pullOnly(_ root: URL, quiet: Bool) async {
         var brought: Bool?
         await run { brought = try await self.clone(root).pullOnly() }
-        if let brought, !quiet { notice = brought ? "Pulled" : "Up to date" }
+        if let brought, !quiet { report(brought ? "Pulled" : "Up to date", brought ? .success : .info) }
     }
 
     private func run(_ work: () async throws -> Void) async {
@@ -1341,13 +1436,12 @@ final class VaultStore {
             syncError = failure.description
             switch failure {
             case .readOnlyDiverged:
-                notice = failure.description
+                report(failure.description, .failure)
             case .pushRefusedReadOnly:
                 // The key cannot write: the commits stay, and the person
                 // may make the vault read-only, so Daftar stops committing.
                 pushRefused = true
-                notice = "This computer's key cannot write to the vault, so nothing was pushed. Your commits are kept."
-                noticeOffer = .makeReadOnly
+                report("This computer's key cannot write to the vault, so nothing was pushed. Your commits are kept.", .failure, offer: .makeReadOnly)
             }
         } catch {
             syncError = String(describing: error)
@@ -1355,7 +1449,7 @@ final class VaultStore {
             // it is said at once, by its name, with the hook's last words.
             if let failure = error as? Git.Failure, let hook = failure.hook {
                 let last = failure.output.split(separator: "\n").last.map(String.init) ?? ""
-                notice = "The \(hook) hook stopped the commit, so nothing was synced" + (last.isEmpty ? "." : ": " + last)
+                report("The \(hook) hook stopped the commit, so nothing was synced" + (last.isEmpty ? "." : ": " + last), .failure)
             }
         }
         // The vault's own settings may have come with the pull.
@@ -1392,7 +1486,7 @@ final class VaultStore {
         do {
             try await clone(root).setReadOnly(on)
         } catch {
-            notice = "The vault's git config could not be written: \(error)"
+            report("The vault's git config could not be written: \(error)", .failure)
         }
         refreshReadOnly()
         if readOnly { syncSoon?.cancel() }
@@ -1470,7 +1564,7 @@ final class VaultStore {
             }
         } catch {
             syncError = String(describing: error)
-            notice = "The sync could not go on: \(error)"
+            report("The sync could not go on: \(error)", .failure)
             await readStop(git)
         }
         await refreshStatus()
@@ -1492,7 +1586,7 @@ final class VaultStore {
             notice = "The sync was stopped. Your commits are as they were before the pull, and what you wrote since is kept."
                 + (copies.isEmpty ? "" : " A copy was made of \(copies.joined(separator: ", ")).")
         } catch {
-            notice = "The sync could not be stopped: \(error)"
+            report("The sync could not be stopped: \(error)", .failure)
         }
         await refreshConflicts()
     }
