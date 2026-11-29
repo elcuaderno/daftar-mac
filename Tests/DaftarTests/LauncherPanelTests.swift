@@ -58,7 +58,8 @@ private struct KeysProbe: NSViewRepresentable {
         }
         .overlay { LauncherLayer(tabs: tabs) }
         .environment(store))
-        tabs.window = window
+        // Not `tabs.window`: a window registered as Daftar's is one that another
+        // suite running beside this one merges (`mergeAll`) or moves to its vault.
         window.orderBack(nil)
         return window
     }
