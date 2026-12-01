@@ -841,12 +841,19 @@ public enum TaskIds {
         value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    /// The longest prefix a new ID takes: the ID, `-` and its characters
+    /// stay within the 32 a signifier's value is read up to by every app,
+    /// with room for the longer draws of a crowded prefix.
+    public static let prefixMax = 24
+
     /// The prefix of a new ID in a note with [properties]: its `prefix`, in
-    /// small letters, with only `a–z` and `0–9` kept; nil when nothing is left.
+    /// small letters, with only `a–z` and `0–9` kept, cut to `prefixMax`
+    /// characters; nil when nothing is left.
     public static func prefix(_ properties: [(key: String, values: [String])]) -> String? {
         guard let first = properties.first(where: { $0.key.trimmingCharacters(in: .whitespaces).lowercased() == "prefix" })?.values.first
         else { return nil }
-        let prefix = String(first.lowercased().unicodeScalars.filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) })
+        let kept = first.lowercased().unicodeScalars.filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) }
+        let prefix = String(String.UnicodeScalarView(kept.prefix(prefixMax)))
         return prefix.isEmpty ? nil : prefix
     }
 

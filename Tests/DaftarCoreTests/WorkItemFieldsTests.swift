@@ -166,16 +166,22 @@ import Testing
         #expect(TaskLine.parse("- [ ] T ⛔ \(many)", line: 0, section: "")?.dependsOn.count == 60)
     }
 
-    /// A new ID has no length limit (3.2): a long `prefix` gives one past
-    /// 32 characters, which must read back as the task's ID.
-    @Test func aLongIdIsReadBack() throws {
-        let id = TaskIds.draw(prefix: TaskIds.prefix([("prefix", ["hatchupplatformmigration2026"])]), taken: { _ in false })
-        #expect(id.count == 33)
-        let raw = try #require(TaskLine.withID("- [ ] Move the database ⏳ 2026-12-02", id))
+    /// A new ID's prefix is cut to 24 characters (3.2), so the ID stays
+    /// within the 32 characters every app reads a signifier's value up to.
+    /// An ID past 32 characters, written before the cut, still reads back.
+    @Test func aLongPrefixIsCutAndALongIdIsReadBack() throws {
+        let prefix = TaskIds.prefix([("prefix", ["Hatchup Platform Migration 2026"])])
+        #expect(prefix == "hatchupplatformmigration")
+        let id = TaskIds.draw(prefix: prefix, taken: { _ in false })
+        #expect(id.count == 29)
+        let raw = try #require(TaskLine.withID("- [ ] Pay ⏫ 🔁 every month ⏳ 2026-12-02", id))
         let task = try #require(TaskLine.parse(raw, line: 0, section: ""))
         #expect(task.id == id)
-        #expect(task.text == "Move the database")
-        #expect(TaskLine.parse("- [ ] B ⛔ \(id)", line: 0, section: "")?.dependsOn == [id])
+        #expect(task.text == "Pay")
+        #expect(task.priority == "⏫")
+        let long = "hatchupplatformmigration2026-abcd"
+        #expect(TaskLine.parse("- [ ] Move the database 🆔 \(long) ⏳ 2026-12-02", line: 0, section: "")?.id == long)
+        #expect(TaskLine.parse("- [ ] B ⛔ \(long)", line: 0, section: "")?.dependsOn == [long])
     }
 
     @Test func blockedAndBlocking() throws {
