@@ -301,8 +301,8 @@ final class WindowModel {
     var blockerPick: BlockerPick?
     /// Where New Task puts the task, while its form is open.
     var taskNew: NewTask?
-    /// This week's review, shown before it is written (`WeeklyReviewSheet`).
-    var weeklyReview: ReviewPreview?
+    /// The day the Weekly Review page's review is written on (`WeeklyReviewPage`).
+    var reviewWeek: Day?
     /// After an extract: puts the new note's link where the selection was.
     @ObservationIgnored var extractReplace: ((String) -> Void)?
     var inspector = true
@@ -931,6 +931,8 @@ enum Page: String, Hashable {
     case review
     /// The notes changed since they were last read (`UpdatesView`).
     case updates
+    /// A week's review, the note or its preview (`WeeklyReviewPage`).
+    case weeklyReview
 
     /// The page a place opens, when it is a page.
     init?(_ destination: Destination) {
@@ -984,6 +986,7 @@ enum Page: String, Hashable {
         case .inbox: "Inbox"
         case .review: "Review"
         case .updates: "Updates"
+        case .weeklyReview: "Weekly Review"
         }
     }
 
@@ -1001,6 +1004,7 @@ enum Page: String, Hashable {
         case .inbox: "tray"
         case .review: "rectangle.on.rectangle.angled"
         case .updates: "sparkles"
+        case .weeklyReview: "calendar.badge.checkmark"
         }
     }
 }

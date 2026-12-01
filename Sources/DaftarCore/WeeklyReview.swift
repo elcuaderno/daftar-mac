@@ -56,6 +56,35 @@ public enum WeeklyReview {
         return best?.path
     }
 
+    /// The Weekly Review page's summary (`redesign.md` 12.3) for the review
+    /// written on [day]: its seven days, the tasks done (a ✅ day in them)
+    /// and cancelled (a ❌ day in them) by their status's type, and the
+    /// tasks still open whose 📅 due day is on or before the last of them.
+    public static func facts(_ tasks: some Sequence<VaultTask>, writtenOn day: Day, statuses: TaskStatuses = .current) -> PageFacts {
+        let (from, to) = span(writtenOn: day)
+        var done = 0, cancelled = 0, overdue = 0
+        for task in tasks {
+            let type = statuses.type(task.task.status)
+            switch type {
+            case .done:
+                if let when = task.task.done.flatMap(Day.init), when >= from, when <= to { done += 1 }
+            case .cancelled:
+                if let when = task.task.cancelled.flatMap(Day.init), when >= from, when <= to { cancelled += 1 }
+            case .nonTask:
+                break
+            case .todo, .inProgress, .onHold:
+                if let due = task.task.due.flatMap(Day.init), due <= to { overdue += 1 }
+            }
+        }
+        return .weeklyReview(from: from, to: to, done: done, cancelled: cancelled, overdue: overdue)
+    }
+
+    /// The day of the review a week before (`by` -1) or after (+1) the one
+    /// written on [day], never after this week's for [today].
+    public static func step(_ day: Day, by weeks: Int, today: Day) -> Day {
+        min(day.adding(days: 7 * weeks), Self.day(for: today))
+    }
+
     /// `daftar-cli review`'s arguments for the review written on [day]:
     /// printed, or with [write] made in the folder (never over a note), its path printed.
     public static func arguments(vault: URL, day: Day, write: Bool = false) -> [String] {

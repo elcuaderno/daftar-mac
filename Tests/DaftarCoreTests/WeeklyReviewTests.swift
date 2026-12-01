@@ -55,4 +55,29 @@ import Testing
         #expect(WeeklyReview.writtenPath("Reviews/2026-10-31 to 2026-11-06.md", vault: vault) == "Reviews/2026-10-31 to 2026-11-06.md")
         #expect(WeeklyReview.writtenPath("\n", vault: vault) == nil)
     }
+
+    /// The Weekly Review page's header: the week, then what was done,
+    /// cancelled and left overdue in it.
+    @Test func theHeaderCountsTheWeeksTasks() {
+        let note = """
+            - [x] shipped ✅ 2026-11-02
+            - [x] last week ✅ 2026-10-30
+            - [-] dropped ❌ 2026-11-06
+            - [ ] late 📅 2026-11-05
+            - [/] still going 📅 2026-11-01
+            - [ ] later 📅 2026-11-09
+            - [x] closed late 📅 2026-11-01 ✅ 2026-11-08
+            """
+        let tasks = NoteParser.parse(note).tasks.map { VaultTask(path: "Tasks/Work.md", task: $0) }
+        let facts = WeeklyReview.facts(tasks, writtenOn: day("2026-11-07"))
+        #expect(PageHeader.summary(facts) == "31 Oct to 6 Nov · 1 done · 1 cancelled · 2 overdue")
+        #expect(PageHeader.summary(WeeklyReview.facts([], writtenOn: day("2026-11-07"))) == "31 Oct to 6 Nov")
+    }
+
+    @Test func theWeekSwitchStopsAtThisWeek() {
+        let today = day("2026-11-12")
+        #expect(WeeklyReview.step(day("2026-11-07"), by: -1, today: today) == day("2026-10-31"))
+        #expect(WeeklyReview.step(day("2026-10-31"), by: 1, today: today) == day("2026-11-07"))
+        #expect(WeeklyReview.step(day("2026-11-07"), by: 1, today: today) == day("2026-11-07"))
+    }
 }

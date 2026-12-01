@@ -1,77 +1,90 @@
 import DaftarCore
 import SwiftUI
 
-/// This week's review, before it is a note: the review written on [day],
-/// which `daftar-cli review` prints for the preview and `--write` makes.
-struct ReviewPreview: Identifiable, Equatable {
-    var day: Day
-    let id = UUID()
-
-    var path: String { WeeklyReview.path(writtenOn: day) }
-}
-
 extension WindowModel {
-    /// Go › Weekly Review (⌘4): this week's review note, the one written on
-    /// the last Saturday, when it is there; else a preview of it with a
-    /// button that writes it to `Reviews/`.
+    /// Go › Weekly Review: this week's review note, the one written on the
+    /// last Saturday, when it is there; else the Weekly Review page on that
+    /// week, with a preview of it and a button that writes it to `Reviews/`.
     func openWeeklyReview(store: VaultStore, today: Day = .today()) {
         if let path = WeeklyReview.thisWeek(today: today, in: store.index.files) {
             open(path, store: store)
         } else {
-            weeklyReview = ReviewPreview(day: WeeklyReview.day(for: today))
+            showWeeklyReview(writtenOn: WeeklyReview.day(for: today))
         }
+    }
+
+    /// The Weekly Review page on the review written on [day].
+    func showWeeklyReview(writtenOn day: Day) {
+        reviewWeek = day
+        page = .weeklyReview
     }
 }
 
-/// The preview: the review drawn by the reader, as it would read in the
-/// vault, with Save to Reviews/. Escape closes it and writes nothing.
-struct WeeklyReviewSheet: View {
-    var preview: ReviewPreview
+/// The Weekly Review page (`docs/specs/redesign.md` in notes-linux, section
+/// 12.2; `weekly-review.md`): the one page header, its summary the week and
+/// what was done, cancelled and left overdue in it, the week switch at its
+/// right. Under it the week's review as the reader draws it: the note when
+/// it is in the vault, with Open Note, else what `daftar-cli review` would
+/// write, with Save to Reviews/ (⌘S).
+struct WeeklyReviewPage: View {
     @Bindable var model: WindowModel
     @Environment(VaultStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @ViewState private var markdown: String?
+    /// The week's review as Markdown, the note's or the command's, for the week it was read for.
+    @ViewState private var shown: (day: Day, markdown: String)?
     @ViewState private var error: String?
     @ViewState private var saving = false
+    /// The header's counts, for the week and the vault's revision they were counted at.
+    @ViewState private var counted: (day: Day, revision: Int, facts: PageFacts)?
+
+    /// The day the page's review is written on: this week's until the switch moves it.
+    private var day: Day { model.reviewWeek ?? WeeklyReview.day(for: .today()) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(
-                symbol: "calendar.badge.checkmark", colors: [Palette.aqua, Palette.blue], title: "Weekly Review",
-                subtitle: "A preview of \(preview.path), not in the vault yet"
-            ) {
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction).buttonStyle(.glass)
-                Button(saving ? "Saving…" : "Save to \(WeeklyReview.folder)/") { save() }
-                    .keyboardShortcut("s")
-                    .buttonStyle(.glassProminent).tint(Palette.accent)
-                    .disabled(markdown == nil || saving || store.readOnly)
-                    .help("Makes \(preview.path) with daftar-cli review --write, as the weekly CI does")
+        let day = day
+        let today = Day.today()
+        let path = WeeklyReview.path(writtenOn: day)
+        let written = store.index.files.first { $0.lowercased() == path.lowercased() }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                PageHeaderView(
+                    title: "Weekly Review", summary: PageHeader.summary(counted?.day == day ? counted!.facts : WeeklyReview.facts([], writtenOn: day)),
+                    help: written.map { "The review in \($0)" } ?? "A preview of \(path), not in the vault yet"
+                ) {
+                    weekSwitch(day, today: today)
+                    if let written {
+                        Button("Open Note") { model.open(written, store: store) }
+                            .help("Open \(written)")
+                    } else {
+                        Button(saving ? "Saving…" : "Save to \(WeeklyReview.folder)/") { save(day) }
+                            .keyboardShortcut("s")
+                            .buttonStyle(.glassProminent).tint(Palette.accent)
+                            .disabled(shown?.day != day || saving || store.readOnly)
+                            .help("Makes \(path) with daftar-cli review --write, as the weekly CI does (⌘S)")
+                    }
+                }
+                if written == nil {
+                    Text("A preview of \(path), not in the vault yet.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout).foregroundStyle(Palette.red)
+                        .textSelection(.enabled)
+                        .onAppear { announce(error) }
+                }
             }
-            .padding(16)
-            if let error {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout).foregroundStyle(Palette.red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.bottom, 10)
-                    .textSelection(.enabled)
-                    .onAppear { announce(error) }
-            }
+            .padding(.horizontal, Metrics.pagePadding).padding(.top, Metrics.pagePadding).padding(.bottom, 16)
+            .frame(maxWidth: Metrics.pageWidth + 2 * Metrics.pagePadding, alignment: .leading)
+            .frame(maxWidth: .infinity)
             Divider()
             Group {
-                if let markdown {
+                if let shown, shown.day == day {
                     ReaderView(
-                        request: ReaderRequest(path: preview.path, text: markdown), store: store, revision: store.revision,
-                        onOpen: { path, anchor, _ in
-                            dismiss()
-                            model.open(path, heading: anchor, store: store)
-                        },
-                        onTag: { tag in
-                            dismiss()
-                            model.searchTag(tag)
-                        })
+                        request: ReaderRequest(path: path, text: shown.markdown), store: store, revision: store.revision,
+                        onOpen: { path, anchor, _ in model.open(path, heading: anchor, store: store) },
+                        onTag: { model.searchTag($0) })
                 } else if error == nil {
-                    ProgressView("Writing the review…")
+                    ProgressView(written == nil ? "Writing the review…" : "Reading the review…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     Color.clear
@@ -79,19 +92,59 @@ struct WeeklyReviewSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        // A sheet takes its smallest size: the page's measure, and most of a screen's height.
-        .frame(minWidth: 860, maxWidth: .infinity, minHeight: 680, maxHeight: .infinity)
-        .task { await load() }
+        // The reader's paper under the header too, so the page is one sheet.
+        .background(Palette.background)
+        .task(id: Load(day: day, written: written, revision: written == nil ? 0 : store.revision)) { await load(day, written: written) }
+        // Every task of the vault is looked at: once a change or a week, off the main thread.
+        .task(id: Load(day: day, written: nil, revision: store.revision)) {
+            let tasks = store.index.tasks, statuses = store.index.statuses, revision = store.revision
+            let facts = await Task.detached(priority: .userInitiated) { WeeklyReview.facts(tasks, writtenOn: day, statuses: statuses) }.value
+            guard !Task.isCancelled else { return }
+            counted = (day, revision, facts)
+        }
     }
 
-    /// `daftar-cli review --day`, off the main thread.
-    private func load() async {
+    /// What the review shown is read again for: another week, the note
+    /// written or gone, or a change of the note.
+    private struct Load: Equatable {
+        var day: Day
+        var written: String?
+        var revision: Int
+    }
+
+    /// The week switch: the week before, and the week after while it is
+    /// not past this week's.
+    private func weekSwitch(_ day: Day, today: Day) -> some View {
+        ControlGroup {
+            Button { model.reviewWeek = WeeklyReview.step(day, by: -1, today: today) } label: {
+                Label("Previous Week", systemImage: "chevron.left")
+            }
+            .help("The review of the week before")
+            Button { model.reviewWeek = WeeklyReview.step(day, by: 1, today: today) } label: {
+                Label("Next Week", systemImage: "chevron.right")
+            }
+            .help("The review of the week after")
+            .disabled(day >= WeeklyReview.day(for: today))
+        }
+        .labelStyle(.iconOnly)
+        .fixedSize()
+    }
+
+    /// The note's text, or `daftar-cli review --day`'s, off the main thread.
+    private func load(_ day: Day, written: String?) async {
+        error = nil
+        if let written, let file = store.url(of: written) {
+            let text = await Task.detached(priority: .userInitiated) { try? String(contentsOf: file, encoding: .utf8) }.value
+            guard !Task.isCancelled else { return }
+            if let text { shown = (day, text) } else { error = "\(written) could not be read." }
+            return
+        }
         guard let root = store.root else { return error = "No vault is open." }
         do {
-            let output = try await DaftarCLI.run(DaftarCLI.locate(), WeeklyReview.arguments(vault: root, day: preview.day), in: root)
-            guard !output.cancelled else { return }
+            let output = try await DaftarCLI.run(DaftarCLI.locate(), WeeklyReview.arguments(vault: root, day: day), in: root)
+            guard !output.cancelled, !Task.isCancelled else { return }
             if output.status == 0 {
-                markdown = String(decoding: output.stdout, as: UTF8.self)
+                shown = (day, String(decoding: output.stdout, as: UTF8.self))
             } else {
                 error = Self.failure(output.stderr)
             }
@@ -102,20 +155,19 @@ struct WeeklyReviewSheet: View {
     }
 
     /// `--write`, which never writes over a note, then the note.
-    private func save() {
+    private func save(_ day: Day) {
         guard let root = store.root, !saving, !store.readOnly else { return }
         saving = true
         error = nil
         Task {
             defer { saving = false }
             do {
-                let output = try await DaftarCLI.run(DaftarCLI.locate(), WeeklyReview.arguments(vault: root, day: preview.day, write: true), in: root)
+                let output = try await DaftarCLI.run(DaftarCLI.locate(), WeeklyReview.arguments(vault: root, day: day, write: true), in: root)
                 guard output.status == 0 else { return error = Self.failure(output.stderr) }
-                let path = WeeklyReview.writtenPath(String(decoding: output.stdout, as: UTF8.self), vault: root) ?? preview.path
+                let path = WeeklyReview.writtenPath(String(decoding: output.stdout, as: UTF8.self), vault: root) ?? WeeklyReview.path(writtenOn: day)
                 // The index takes the new file from the watcher; wait for it, a moment at most.
                 store.changed([path])
                 for _ in 0..<40 where !store.index.files.contains(path) { try? await Task.sleep(for: .milliseconds(50)) }
-                dismiss()
                 model.open(path, store: store)
             } catch {
                 self.error = DaftarCLI.describe(error)

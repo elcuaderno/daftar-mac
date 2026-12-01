@@ -56,7 +56,7 @@ import Testing
             // menu's its rows' (`FormatCommand.combo`), and a sheet's own buttons act only while it is up.
             for line in text.split(separator: "\n") where line.contains(".keyboardShortcut(") {
                 let allowed = line.contains(".cancelAction") || line.contains(".defaultAction") || line.contains("shortcut)")
-                    || (file == "WeeklyReviewSheet.swift" && line.contains(".keyboardShortcut(\"s\")"))
+                    || (file == "WeeklyReviewPage.swift" && line.contains(".keyboardShortcut(\"s\")"))
                     || (file == "TaskEditSheet.swift" && line.contains(".keyboardShortcut(.return, modifiers: .command)"))
                     || (file == "FormatCommands.swift" && line.contains("command.combo"))
                 #expect(allowed, "\(file): \(line.trimmingCharacters(in: .whitespaces))")
