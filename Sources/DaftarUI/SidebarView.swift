@@ -159,7 +159,7 @@ struct FilesList: View {
                             Toggle("Show All Files", isOn: Binding { !narrowed } set: { model.tabs?.showsAllFiles = $0 })
                                 .toggleStyle(.checkbox).font(.caption).foregroundStyle(.secondary)
                         }
-                        TreeRows(nodes: narrowed ? store.areas.narrowed(facts.tree, to: model.focus, jobs: store.jobNotes) : facts.tree,
+                        TreeRows(nodes: narrowed ? model.focus.map { facts.tree(within: $0, store: store) } ?? facts.tree : facts.tree,
                                  model: model, dropTarget: $dropTarget, drop: drop)
                     } header: {
                         Text(store.name)
@@ -198,6 +198,12 @@ struct FilesList: View {
                 }
             }
             .listStyle(.sidebar)
+            // The Delete key sends the note chosen in the list to the Trash (`docs/specs/redesign.md`,
+            // 13.6): a single note at once, with Undo; what keeps the question still asks.
+            .onDeleteCommand {
+                guard model.page == nil, let path = model.path, !store.readOnly else { return }
+                model.trash(path, store: store)
+            }
             // The sidebar's footer: Settings (section 4.1).
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 SettingsLink {

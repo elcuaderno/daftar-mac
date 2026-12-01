@@ -35,6 +35,20 @@ final class SidebarFacts {
         var narrowed: [AreaScope: PlaceCounts] = [:]
     }
 
+    /// The tree under a focus (section 6.2), kept for the tree, the focus,
+    /// the areas and the job search's notes it was made from: the list
+    /// asks at each drawing, and a large vault's tree is long to walk.
+    @ObservationIgnored private var narrowedMemo: (tree: [TreeNode], focus: AreaScope, areas: Areas, generation: Int, nodes: [TreeNode])?
+
+    /// The tree with only what [focus] holds, of [store]'s areas and job search.
+    func tree(within focus: AreaScope, store: VaultStore) -> [TreeNode] {
+        let areas = store.areas, generation = store.indexGeneration
+        if let memo = narrowedMemo, memo.focus == focus, memo.generation == generation, memo.areas == areas, memo.tree == tree { return memo.nodes }
+        let nodes = areas.narrowed(tree, to: focus, jobs: store.jobNotes)
+        narrowedMemo = (tree, focus, areas, generation, nodes)
+        return nodes
+    }
+
     /// The focuses the windows have, whose work counts are read too.
     @ObservationIgnored private(set) var focuses: Set<AreaScope> = []
 
