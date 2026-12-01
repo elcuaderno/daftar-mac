@@ -448,8 +448,8 @@ struct Chip: View {
             .font(.callout.weight(.medium))
             .foregroundStyle(color)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(color.opacity(0.14), in: Capsule())
-            .overlay(Capsule().strokeBorder(color.opacity(0.3)))
+            .background(color.opacity(0.14), in: Capsule(style: .circular))
+            .overlay(Capsule(style: .circular).strokeBorder(color.opacity(0.3)))
             .accessibilityElement(children: .combine)
     }
 }

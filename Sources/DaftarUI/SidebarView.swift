@@ -1046,8 +1046,8 @@ struct FlowTags: View {
                     .font(.callout.weight(.medium))
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .foregroundStyle(color)
-                    .background(color.opacity(0.15), in: Capsule())
-                    .overlay(Capsule().strokeBorder(color.opacity(0.3)))
+                    .background(color.opacity(0.15), in: Capsule(style: .circular))
+                    .overlay(Capsule(style: .circular).strokeBorder(color.opacity(0.3)))
             }
         }
     }

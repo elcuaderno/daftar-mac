@@ -140,8 +140,8 @@ struct TaskRow: View {
             if let edit = actions.edit { button("Edit Task…", "pencil", edit) }
         }
         .padding(.horizontal, 4).padding(.vertical, 2)
-        .background(Palette.background, in: Capsule())
-        .overlay(Capsule().strokeBorder(color.opacity(0.35)))
+        .background(Palette.background, in: Capsule(style: .circular))
+        .overlay(Capsule(style: .circular).strokeBorder(color.opacity(0.35)))
         .padding(3)
         // The row's own element says these as its actions.
         .accessibilityHidden(true)

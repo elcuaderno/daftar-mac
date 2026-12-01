@@ -118,4 +118,31 @@ import Testing
             #expect(!text.contains("CommandMenu(\"Format\")"), "\(name): Format is the .textFormatting group")
         }
     }
+
+    /// A chip's outline is round at its ends. A continuous capsule's
+    /// outline had a straight cut at each end, drawn as a tick that stood
+    /// out of the curve (`Capsule(style: .circular)` draws none).
+    @Test func aChipsOutlineIsRoundAtItsEnds() async throws {
+        let canvas = CGSize(width: 220, height: 50)
+        let chip = Chip(text: "1 in progress", symbol: "circle.lefthalf.filled", color: .black)
+        let bitmap = try await OffScreen.draw(chip.frame(maxWidth: .infinity, maxHeight: .infinity), size: canvas, wait: 250, named: "chip")
+        // A pixel of the outline: drawn, and dark (the window is clear).
+        func ink(_ x: Int, _ y: Int) -> Bool {
+            guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+            return color.alphaComponent > 0.3 && color.brightnessComponent < 0.9
+        }
+        // The leftmost column with ink, and how many rows have ink there.
+        var first: Int?
+        for x in 0..<bitmap.pixelsWide where first == nil {
+            for y in 0..<bitmap.pixelsHigh where ink(x, y) { first = x; break }
+        }
+        let x = try #require(first)
+        var top = Int.max, bottom = -1, inked = 0
+        for y in 0..<bitmap.pixelsHigh {
+            if ink(x + 6, y) { top = min(top, y); bottom = max(bottom, y) }
+            if ink(x, y) { inked += 1 }
+        }
+        // At its very end a round outline touches a few rows, not a third of the chip's height.
+        #expect(Double(inked) < Double(bottom - top) / 3, "\(inked) rows of \(bottom - top)")
+    }
 }

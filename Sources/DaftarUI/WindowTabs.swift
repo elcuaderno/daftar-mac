@@ -524,8 +524,8 @@ private struct TabButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .background(fill(selected: selected), in: Capsule())
-        .overlay { if targeted { Capsule().strokeBorder(Palette.accent, lineWidth: 2) } }
+        .background(fill(selected: selected), in: Capsule(style: .circular))
+        .overlay { if targeted { Capsule(style: .circular).strokeBorder(Palette.accent, lineWidth: 2) } }
         .overlay {
             HStack(spacing: 5) {
                 // The cross takes the icon's place under the pointer, so the name never moves.

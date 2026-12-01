@@ -135,8 +135,8 @@ struct BoardCard: View {
         }
         .padding(2)
         .background(Palette.background, in: Capsule())
-        .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+        .clipShape(Capsule(style: .circular))
+        .overlay(Capsule(style: .circular).strokeBorder(Color.primary.opacity(0.1)))
     }
 
     private func action(_ name: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
