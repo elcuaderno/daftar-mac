@@ -23,6 +23,15 @@ extension VaultStore {
         return Vault.isNote(path) ? String(path.dropLast(3)) : path
     }
 
+    /// The `[epic:: …]` value that names the epic at [path] from the note
+    /// [source]: `[[Name]]` when that finds it, else `[[Folder/Name|Name]]`,
+    /// so a note of the same name (a company's folder note) is never the
+    /// one a picked epic is written as, which would put the task in no epic.
+    func epicLink(to path: String, from source: String) -> String {
+        let name = linkName(of: path, from: source), title = Vault.title(of: path)
+        return name == title ? "[[\(title)]]" : "[[\(name)|\(title)]]"
+    }
+
     /// Copy Block Link from the file: for the reader, and for Neovim mode,
     /// where Neovim owns the buffer. The block at [line] gets an id when it
     /// has none, written as any edit of the app's own.

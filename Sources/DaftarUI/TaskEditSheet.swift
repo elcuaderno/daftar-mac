@@ -257,8 +257,8 @@ struct TaskEditSheet: View {
             TextField("[[Epic note]]", text: optional(\.epic))
                 .textFieldStyle(.roundedBorder)
                 .textInputSuggestions {
-                    ForEach(epicSuggestions, id: \.self) { name in
-                        Text(name).textInputCompletion("[[\(name)]]")
+                    ForEach(epicSuggestions, id: \.self) { path in
+                        Text(Vault.title(of: path)).textInputCompletion(store.epicLink(to: path, from: taskPath))
                     }
                 }
                 .accessibilityLabel("Epic")
@@ -389,14 +389,16 @@ struct TaskEditSheet: View {
         Binding { fields[keyPath: key] ?? "" } set: { fields[keyPath: key] = $0.isEmpty ? nil : $0 }
     }
 
-    /// The epics whose names hold what was typed in the Epic field.
+    /// The paths of the epics whose names hold what was typed in the Epic
+    /// field (its shown name, after a `|`, once a pick wrote a path).
     private var epicSuggestions: [String] {
-        let typed = Slugs.fold((fields.epic ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "[] ")))
+        let written = (fields.epic ?? "").split(separator: "|").last.map(String.init) ?? ""
+        let typed = Slugs.fold(written.trimmingCharacters(in: CharacterSet(charactersIn: "[] ")))
         guard !typed.isEmpty else { return [] }
         let excluded = store.excluded
         return store.index.notes.values
             .filter { !excluded.contains($0.path) && Epic.isEpic($0.parsed.properties) && Slugs.fold($0.title).contains(typed) }
-            .map(\.title).sorted().prefix(10).map { $0 }
+            .sorted { ($0.title, $0.path) < ($1.title, $1.path) }.prefix(10).map(\.path)
     }
 
     /// The note the task is in, for the prefix of a new ID.

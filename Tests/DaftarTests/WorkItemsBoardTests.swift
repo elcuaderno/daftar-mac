@@ -109,3 +109,38 @@ import Testing
         #expect(waiting?.color == Palette.yellow)
     }
 }
+
+/// The task form's Epic completion (`docs/specs/work-items.md` in
+/// notes-linux, 4.2): the link it writes finds the epic picked, even when
+/// another note has its name.
+@MainActor
+@Suite struct EpicCompletionTests {
+    @Test func aPickedEpicIsWrittenAsALinkThatFindsIt() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "daftar-epic-link-\(UUID().uuidString)").standardizedFileURL
+        defer { try? FileManager.default.removeItem(at: root) }
+        for folder in ["Tasks", "Epics/Clients", "Companies", "Plans"] {
+            try FileManager.default.createDirectory(at: root.appending(path: folder), withIntermediateDirectories: true)
+        }
+        let files = [
+            "Epics/Clients/Pathinnova.md": "---\ntype: epic\n---\n",
+            "Companies/Pathinnova.md": "# Pathinnova\n",
+            "Plans/Bayat.md": "---\ntype: epic\n---\n",
+            "Tasks/Work.md": "- [ ] T\n",
+        ]
+        for (path, text) in files { try text.write(to: root.appending(path: path), atomically: true, encoding: .utf8) }
+        let store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        store.openSynchronously(root)
+        // A name only the epic has stays bare.
+        #expect(store.epicLink(to: "Plans/Bayat.md", from: "Tasks/Work.md") == "[[Bayat]]")
+        // The bare name finds the company's note from here, so `[[Pathinnova]]` puts the task in no epic:
+        // the path is written, the name shown.
+        #expect(store.index.resolve("Pathinnova", from: "Tasks/Work.md") == "Companies/Pathinnova.md")
+        let link = store.epicLink(to: "Epics/Clients/Pathinnova.md", from: "Tasks/Work.md")
+        #expect(link == "[[Epics/Clients/Pathinnova|Pathinnova]]")
+        try "- [ ] T [epic:: \(link)]\n".write(to: root.appending(path: "Tasks/Work.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        let work = store.work
+        let task = try #require(work.tasks.firstIndex { $0.path == "Tasks/Work.md" })
+        #expect(work.epic(task)?.path == "Epics/Clients/Pathinnova.md")
+    }
+}
