@@ -24,8 +24,10 @@ test("waiting and epic leave the text and follow the reason as marks", () => {
   const waiting = html.indexOf('class="task-waiting"');
   const epic = html.indexOf('class="task-epic"');
   assert.ok(reason > 0 && waiting > reason && epic > waiting, html);
-  assert.match(html, /<span class="task-waiting-mark" aria-hidden="true">👤<\/span> <a [^>]*data-path="People\/Alireza.md"/);
-  assert.match(html, /<span class="task-epic" aria-label="Epic"><a [^>]*data-path="Epics\/Bayat.md"/);
+  // The field's name is read before its value, never in place of it.
+  assert.doesNotMatch(html, /aria-label="(Epic|Waiting for)"/);
+  assert.match(html, /<span class="task-epic"><span class="task-field-name sr-only">Epic <\/span><a [^>]*data-path="Epics\/Bayat.md"/);
+  assert.match(html, /<span class="task-waiting">[^]*<span class="task-field-name sr-only">Waiting for <\/span><a [^>]*data-path="People\/Alireza.md"/);
 });
 
 test("a field in the middle of the text leaves the words around it", () => {
@@ -50,7 +52,10 @@ test("a task the app says is blocked shows a lock that names its blocker", () =>
 
 test("a blocked mark is text, never markup", () => {
   assert.match(taskBlocked("<b>x</b>", { line: 3, path: "T.md" }), /data-blocked-path="T.md"[^>]*>.*&lt;b&gt;x&lt;\/b&gt;<\/button>/);
-  assert.equal(taskField("waiting", "Sara"), '<span class="task-waiting" aria-label="Waiting for"><span class="task-waiting-mark" aria-hidden="true">👤</span> Sara</span>');
+  assert.equal(
+    taskField("waiting", "Sara"),
+    '<span class="task-waiting"><span class="task-waiting-mark" aria-hidden="true">👤</span> <span class="task-field-name sr-only">Waiting for </span>Sara</span>',
+  );
 });
 
 test("the marks stay on the task's own line, so a closed task's strike does not reach its sub-tasks", () => {

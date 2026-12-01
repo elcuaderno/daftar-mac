@@ -959,10 +959,17 @@ const shared = createRenderer();
  * [html] is the value, rendered.
  */
 export function taskField(key, html) {
-  if (key === "epic") return ` <span class="task-epic" aria-label="Epic">${html}</span>`;
+  // The field's name is words VoiceOver reads before the value, not an
+  // aria-label: a span may not have one, and where it is honoured it hides the value.
+  if (key === "epic") return ` <span class="task-epic">${fieldName("Epic")}${html}</span>`;
   const mark = key === "waiting" ? "👤" : "💬";
-  const label = key === "waiting" ? ' aria-label="Waiting for"' : "";
-  return `<span class="task-${key}"${label}><span class="task-${key}-mark" aria-hidden="true">${mark}</span> ${html}</span>`;
+  const name = key === "waiting" ? fieldName("Waiting for") : "";
+  return `<span class="task-${key}"><span class="task-${key}-mark" aria-hidden="true">${mark}</span> ${name}${html}</span>`;
+}
+
+/** A field's name for VoiceOver, not drawn, and not found by find. */
+function fieldName(name) {
+  return `<span class="task-field-name sr-only">${name} </span>`;
 }
 
 /**

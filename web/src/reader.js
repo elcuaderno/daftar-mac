@@ -1662,7 +1662,7 @@ function mark(name, ranges) {
  */
 function hidden(node) {
   const parent = node.parentElement;
-  return !parent || Boolean(parent.closest(".katex-mathml, annotation, .code-head, .heading-link, .fold-toggle, .fold-hint, style, script"));
+  return !parent || Boolean(parent.closest(".katex-mathml, annotation, .code-head, .heading-link, .fold-toggle, .fold-hint, .task-field-name, style, script"));
 }
 
 /** [el]'s text as a reader sees it: what find leaves out (TeX source, a code block's header) is not in it. */
