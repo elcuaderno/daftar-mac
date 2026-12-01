@@ -163,6 +163,18 @@ import Testing
         #expect(TaskLine.parse("- [ ] T ⛔ \(many)", line: 0, section: "")?.dependsOn.count == 60)
     }
 
+    /// A new ID has no length limit (3.2): a long `prefix` gives one past
+    /// 32 characters, which must read back as the task's ID.
+    @Test func aLongIdIsReadBack() throws {
+        let id = TaskIds.draw(prefix: TaskIds.prefix([("prefix", ["hatchupplatformmigration2026"])]), taken: { _ in false })
+        #expect(id.count == 33)
+        let raw = try #require(TaskLine.withID("- [ ] Move the database ⏳ 2026-12-02", id))
+        let task = try #require(TaskLine.parse(raw, line: 0, section: ""))
+        #expect(task.id == id)
+        #expect(task.text == "Move the database")
+        #expect(TaskLine.parse("- [ ] B ⛔ \(id)", line: 0, section: "")?.dependsOn == [id])
+    }
+
     @Test func blockedAndBlocking() throws {
         let root = try Self.vault(["T.md": "- [ ] A 🆔 a1\n- [ ] B ⛔ a1, zz\n- [x] C 🆔 c1\n- [ ] D ⛔ c1\n"])
         defer { try? FileManager.default.removeItem(at: root) }

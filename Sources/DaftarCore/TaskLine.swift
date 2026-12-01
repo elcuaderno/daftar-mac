@@ -19,7 +19,7 @@ public enum TaskMetadata {
     /// 3.3): separated by commas, with spaces around them and empty
     /// entries, so a sentence after a `⛔` stays the task's text.
     nonisolated(unsafe) private static let blockedValue = /^[0-9A-Za-z_-]*(?:[ ]*,[ ]*[0-9A-Za-z_-]*)*$/
-    /// The longest `⛔` list.
+    /// The longest `⛔` list, and the longest `🆔` that is an ID.
     private static let longest = 512
     nonisolated(unsafe) private static let dateValue = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/
     nonisolated(unsafe) private static let trailingTags = /(.*?)((?:\s*#[\p{L}\p{N}_\/-]+)+)/
@@ -33,6 +33,9 @@ public enum TaskMetadata {
         if kind == "priority" { return false }
         if dated.contains(kind) { return value.wholeMatch(of: Self.dateValue) != nil }
         if kind == "blocked" { return value.utf8.count <= Self.longest && value.wholeMatch(of: Self.blockedValue) != nil }
+        // A drawn ID grows with a long `prefix` and after many draws: one
+        // past 32 characters must still read back as the task's ID.
+        if kind == "id", value.utf8.count <= Self.longest, TaskIds.isID(value) { return true }
         return value.wholeMatch(of: Self.value) != nil
     }
 
