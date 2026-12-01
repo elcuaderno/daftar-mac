@@ -502,7 +502,7 @@ function callouts(md) {
     const { callout, fold } = tokens[idx].meta;
     if (callout === "figure") {
       const id = tokens[idx].attrGet("id");
-      return `<figure class="figure" data-callout="figure" dir="auto"${id ? ` id="${escapeHtml(id)}"` : ""}>`;
+      return `<figure class="figure" data-callout="figure" dir="auto"${id ? ` id="${escapeHtml(id)}"` : ""}${lineAttribute(tokens[idx])}>`;
     }
     const tag = fold ? "details" : "div";
     const open = fold === "+" ? " open" : "";
@@ -524,7 +524,7 @@ function callouts(md) {
     const text = hasTitle ? self.renderInline(tokens[idx].children, options, env) : escapeHtml(title[0].toUpperCase() + title.slice(1));
     // The icon is the callout's kind, which a custom title does not say.
     const kind = (callout ?? title ?? "").replace(/^./, (c) => c.toUpperCase());
-    return `<${tag} class="callout-title"><span class="callout-icon" role="img" aria-label="${escapeHtml(kind)}"></span><span class="callout-title-inner">${text}</span></${tag}>\n`;
+    return `<${tag} class="callout-title"${lineAttribute(tokens[idx])}><span class="callout-icon" role="img" aria-label="${escapeHtml(kind)}"></span><span class="callout-title-inner">${text}</span></${tag}>\n`;
   };
   md.renderer.rules.callout_body_open = () => `<div class="callout-content">\n`;
   md.renderer.rules.callout_body_close = () => `</div>\n`;
@@ -804,17 +804,48 @@ function pictureAlone(env, inline) {
 
 /** Source lines on blocks, so the reader can scroll to a line. */
 function sourceLines(md) {
+  // Blocks with no children of their own that the reading cursor stops on.
+  const leaves = new Set(["fence", "code_block", "math_block"]);
+  const lists = new Set(["bullet_list_open", "ordered_list_open"]);
   md.core.ruler.push("source_lines", (state) => {
     const offset = state.env.lineOffset ?? 0;
-    for (const token of state.tokens) {
-      // Top-level blocks, and every list item: the reading cursor steps
-      // through a list one item at a time.
-      const block = token.level === 0 || token.type === "list_item_open";
-      if (token.map && token.nesting === 1 && block && !token.attrGet("data-line")) {
-        token.attrSet("data-line", String(token.map[0] + offset));
+    const mark = (token, line) => {
+      if (!token.attrGet("data-line")) token.attrSet("data-line", String(line + offset));
+    };
+    // The containers the walk is in: a callout, a quote or a figure, each
+    // with its level. Every block right inside a callout or a quote is a
+    // stop of the reading cursor, as a list item is: its title, each
+    // paragraph, code block or table. A figure is one stop as a whole.
+    const open = [];
+    state.tokens.forEach((token, i) => {
+      if (token.type === "callout_close" || token.type === "blockquote_close") {
+        open.pop();
+        return;
       }
-    }
+      const inside = open.at(-1);
+      const top = token.level === 0;
+      const child = inside && inside.kind !== "figure" && token.level === inside.level + 1 && !lists.has(token.type);
+      const opens = token.nesting === 1 || leaves.has(token.type);
+      if (token.map && opens && (top || child || token.type === "list_item_open") && !(inside?.kind === "figure")) {
+        mark(token, token.map[0]);
+      }
+      if (token.type === "callout_open") {
+        const figure = token.meta?.callout === "figure";
+        open.push({ kind: figure ? "figure" : "callout", level: token.level });
+        // The title is the callout's first line.
+        const title = state.tokens[i + 1];
+        if (!figure && token.map && title?.type === "callout_title") mark(title, token.map[0]);
+      } else if (token.type === "blockquote_open") {
+        open.push({ kind: "quote", level: token.level });
+      }
+    });
   });
+}
+
+/** ` data-line="…"` for a block drawn by hand, when it has a source line. */
+function lineAttribute(token) {
+  const line = token.attrGet("data-line");
+  return line == null ? "" : ` data-line="${escapeHtml(line)}"`;
 }
 
 function fences(md) {
@@ -835,20 +866,20 @@ function fences(md) {
     const token = tokens[idx];
     const lang = token.info.trim().split(/\s+/)[0].toLowerCase();
     const wide = token.meta?.wide ? " data-wide" : "";
-    if (lang === "mermaid") return `<pre class="mermaid"${wide}>${escapeHtml(token.content)}</pre>\n`;
+    if (lang === "mermaid") return `<pre class="mermaid"${wide}${lineAttribute(token)}>${escapeHtml(token.content)}</pre>\n`;
     // The app runs the query on its index; the page fills the result in.
     if (lang === "tasks") return `<div class="tasks-query" data-source="${escapeHtml(token.content)}"></div>\n`;
     if (lang === "base") return `<div class="base-query" data-source="${escapeHtml(token.content)}"></div>\n`;
     if (lang === "math" || lang === "latex") {
-      return `<div class="math math-block"${wide}>${tex(token.content, true)}</div>\n`;
+      return `<div class="math math-block"${wide}${lineAttribute(token)}>${tex(token.content, true)}</div>\n`;
     }
-    // A `^id` line under the block names it: the id goes on its outer tag.
+    // A `^id` line under the block names it, and the reading cursor finds
+    // it by its line: both go on its outer tag, not on the code inside.
     const id = token.attrGet("id");
-    if (id) {
-      token.attrs = token.attrs.filter(([name]) => name !== "id");
-      return base(tokens, idx, options, env, self).replace(/^<(\w+)/, `<$1 id="${escapeHtml(id)}"${wide}`);
-    }
-    return wide ? base(tokens, idx, options, env, self).replace(/^<pre/, "<pre data-wide") : base(tokens, idx, options, env, self);
+    const line = lineAttribute(token);
+    token.attrs = token.attrs?.filter(([name]) => name !== "id" && name !== "data-line") ?? null;
+    const outer = `${id ? ` id="${escapeHtml(id)}"` : ""}${wide}${line}`;
+    return outer ? base(tokens, idx, options, env, self).replace(/^<(\w+)/, `<$1${outer}`) : base(tokens, idx, options, env, self);
   };
 }
 

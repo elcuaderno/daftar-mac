@@ -2447,10 +2447,14 @@ const reading = {
   /** The band's strength, in percent of the accent (`appearance.reading_line`); 0 is no band. */
   strength: 18,
 
-  /** The blocks in order: the innermost with a source line, not an embed's. */
+  /** The blocks in order: the innermost with a source line, not an embed's nor a folded callout's body. */
   blocks() {
     return [...document.querySelectorAll("#note [data-line]")].filter(
-      (el) => el.tagName !== "INPUT" && !el.parentElement.closest(".embed-body, .preview") && !el.closest(".folded-away") && (el.tagName === "LI" || !el.querySelector("[data-line]:not(input)")),
+      (el) =>
+        el.tagName !== "INPUT" &&
+        !el.parentElement.closest(".embed-body, .preview") &&
+        !el.closest(".folded-away, details:not([open]) > .callout-content") &&
+        (el.tagName === "LI" || !el.querySelector("[data-line]:not(input)")),
     );
   },
 
