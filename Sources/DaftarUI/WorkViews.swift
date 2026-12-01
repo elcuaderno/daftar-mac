@@ -245,7 +245,7 @@ struct WorkListView: View {
         }
         let count = groups.reduce(0) { $0 + $1.tasks.count }
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
                 PageHeaderView(
                     title: kind == .ready ? "Ready" : "Waiting",
                     summary: PageHeader.summary(kind == .ready
@@ -276,9 +276,7 @@ struct WorkListView: View {
                     }
                 }
             }
-            .padding(32)
-            .frame(maxWidth: 760, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .pageColumn()
         }
     }
 

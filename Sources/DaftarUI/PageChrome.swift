@@ -61,6 +61,16 @@ struct PageHeaderView<Controls: View>: View {
     }
 }
 
+extension View {
+    /// A work page's column: the same room around it and the same measure
+    /// on every page, in the middle of a wide window.
+    func pageColumn() -> some View {
+        padding(Metrics.pagePadding)
+            .frame(maxWidth: Metrics.pageWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+    }
+}
+
 /// The one empty-state component (section 11.1): the place's icon, a title,
 /// one line and at most one button, from `EmptyStates`' words. [compact]
 /// leaves the icon out, for a state inside a card.

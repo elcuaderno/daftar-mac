@@ -247,28 +247,28 @@ struct DrillView: View {
             .background(Palette.panel.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             footer(card, again: turn.again)
         }
-        .padding(24)
+        .padding(Metrics.pagePadding)
         .frame(maxWidth: 900)
         .frame(maxWidth: .infinity)
     }
 
+    /// The page's one header (section 12), its summary the card on screen
+    /// of the session's, and the session's progress under it.
     private func progress(_ session: DrillSession, again: Bool) -> some View {
         let number = min(session.rated + 1, session.total)
         let said = again ? "Asked again, \(session.rated) of \(session.total) rated" : "Card \(number) of \(session.total)"
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Review Cards").font(.title2.bold())
-                Spacer()
-                Text(again ? "again · \(session.rated) of \(session.total)" : "\(number) of \(session.total)")
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+        let deck = store.drill
+        return VStack(alignment: .leading, spacing: 10) {
+            PageHeaderView(
+                title: "Review Cards",
+                summary: PageHeader.summary(.reviewCards(due: deck.counts.due, total: deck.cards.count, session: (again ? session.rated : number, session.total))),
+                help: "The cards of \(Drill.folder) that are due, one at a time")
             ProgressView(value: Double(session.rated), total: Double(max(session.total, 1)))
                 .tint(Palette.green)
                 .motionAnimation(.easeOut(duration: 0.25), value: session.rated)
+                .accessibilityLabel("Progress")
+                .accessibilityValue(said)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Review Cards, \(said)")
     }
 
     private func question(_ card: DrillCard, again: Bool) -> some View {
@@ -362,8 +362,10 @@ struct DrillView: View {
         let state = deck.cards.isEmpty
             ? EmptyStates.noCards(deck: Drill.folder, weeklyReview: true)
             : asked == 0 ? EmptyStates.noCardsDue(next: next, today: today, weeklyReview: true) : EmptyStates.cardsDone(session?.rated ?? asked, next: next, today: today)
-        return VStack(spacing: 14) {
-            PageHeaderView(title: "Review Cards", summary: PageHeader.summary(.reviewCards(due: deck.counts.due, total: deck.cards.count, session: nil)))
+        return VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
+            PageHeaderView(
+                title: "Review Cards", summary: PageHeader.summary(.reviewCards(due: deck.counts.due, total: deck.cards.count, session: nil)),
+                help: "The cards of \(Drill.folder) that are due, one at a time")
             EmptyStateView(state: state) { action in
                 if action == .close { model.showsDrill = false } else { model.run(action, store: store) }
             }
@@ -381,10 +383,11 @@ struct DrillView: View {
                 .tint(Palette.green)
                 .controlSize(.large)
                 .help("Another session: \(Spoken.count(deck.counts.fresh, "card")) never asked (Return)")
+                .frame(maxWidth: .infinity)
             }
         }
-        .padding(32)
-        .frame(maxWidth: 560)
+        .pageColumn()
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: Actions

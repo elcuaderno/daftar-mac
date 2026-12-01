@@ -11,6 +11,11 @@ enum Metrics {
     static let radiusLarge: CGFloat = 14
     /// The room between a sheet's edge and what it holds.
     static let sheetPadding: CGFloat = 20
+    /// The room around a work page's column, and between its parts.
+    static let pagePadding: CGFloat = 32
+    static let pageSpacing: CGFloat = 24
+    /// The measure of a work page's column: Today, Upcoming, Ready, the Inbox.
+    static let pageWidth: CGFloat = 760
 }
 
 /// A symbol in white on a rounded square of colour: what stands at the head

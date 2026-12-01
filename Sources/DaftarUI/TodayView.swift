@@ -25,9 +25,7 @@ struct TodayView: View {
                 TodayPage(model: model) { section in
                     withMotion(.snappy) { proxy.scrollTo(section, anchor: .top) }
                 }
-                .padding(32)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .pageColumn()
             }
             .scrollPosition($position)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
@@ -131,7 +129,7 @@ struct TodayPage: View {
     var body: some View {
         let facts = facts
         let sections = TodayLayout.sections(facts.counts, layout: facts.layout)
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
             VStack(alignment: .leading, spacing: 10) {
                 PageHeaderView(title: "Today", summary: PageHeader.summary(.today(
                     day: facts.today, persian: store.settings.persianCalendar ? Jalali.long(facts.today) : nil, meetings: facts.counts.meetings,

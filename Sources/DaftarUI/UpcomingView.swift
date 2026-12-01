@@ -12,9 +12,7 @@ struct UpcomingView: View {
     var body: some View {
         ScrollView {
             UpcomingPage(model: model)
-                .padding(32)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .pageColumn()
         }
     }
 }
@@ -32,7 +30,7 @@ struct UpcomingPage: View {
         let holidays = store.calendarEvents(from: today.adding(days: 1), to: today.adding(days: TodayLayout.holidayDays))
         let byDay = Dictionary(grouping: events) { $0.next?.day ?? today }
         let days = Set(upcoming.days.map(\.day)).union(byDay.keys.filter { $0 > today && $0 <= Upcoming.lastDay(today) }).sorted()
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
             PageHeaderView(
                 title: "Upcoming", summary: PageHeader.summary(.upcoming(tasks: upcoming.count)),
                 help: "The open tasks due or scheduled in the next 7 days", focus: model)

@@ -11,9 +11,7 @@ struct InboxView: View {
     var body: some View {
         ScrollView {
             InboxPage(model: model)
-                .padding(32)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .pageColumn()
         }
     }
 }
@@ -29,7 +27,7 @@ struct InboxPage: View {
         let groups = text.map(Inbox.grouped) ?? []
         let count = groups.reduce(0) { $0 + $1.items.count }
         let oldest = groups.compactMap { $0.heading.flatMap(Day.init) }.min()
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
             PageHeaderView(title: "Inbox", summary: PageHeader.summary(.inbox(items: count, oldest: oldest)), help: "The items of \(path), each waiting to move to its note") {
                 TableCommand(id: "file.open-scratchpad") { model.openScratchpad(store: store) }
                     .disabled(store.readOnly && text == nil)
@@ -79,7 +77,7 @@ struct ReviewView: View {
         let written = WeeklyReview.thisWeek(today: today, in: store.index.files)
         let due = store.drill.counts.due
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
                 PageHeaderView(title: "Review", summary: PageHeader.summary(.review(cards: due, done: store.taskGroups(today: today).doneThisWeek)))
                 Card(title: "This week's review", symbol: "calendar.badge.checkmark", color: Palette.blue) {
                     Text(TodayLayout.reviewLink(from: span.from, to: span.to)).font(.callout)
@@ -95,9 +93,7 @@ struct ReviewView: View {
                         .disabled(due == 0)
                 }
             }
-            .padding(32)
-            .frame(maxWidth: 760, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .pageColumn()
         }
     }
 }
@@ -112,7 +108,7 @@ struct UpdatesView: View {
     var body: some View {
         let updated = store.sidebar.updated
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
                 PageHeaderView(title: "Updates", summary: PageHeader.summary(.updates(notes: updated.count))) {
                     Button("Mark All as Read") { for entry in updated { store.places.markRead(entry.path) } }
                         .disabled(updated.isEmpty)
@@ -140,9 +136,7 @@ struct UpdatesView: View {
                     }
                 }
             }
-            .padding(32)
-            .frame(maxWidth: 760, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .pageColumn()
         }
     }
 }
