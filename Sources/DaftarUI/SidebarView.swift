@@ -161,6 +161,12 @@ struct FilesList: View {
                         }
                         TreeRows(nodes: narrowed ? model.focus.map { facts.tree(within: $0, store: store) } ?? facts.tree : facts.tree,
                                  model: model, dropTarget: $dropTarget, drop: drop)
+                        if facts.noNotes {
+                            EmptyStateView(state: EmptyStates.noNotes(store.name).writable(!store.readOnly), compact: true) {
+                                model.run($0, store: store)
+                            }
+                            .listRowBackground(Color.clear)
+                        }
                     } header: {
                         Text(store.name)
                     }

@@ -19,6 +19,8 @@ final class SidebarFacts {
     private(set) var updatedPaths: Set<String> = []
     private(set) var tagTree: [TagNode] = []
     private(set) var tagCount = 0
+    /// The vault is read and holds no note: the Files section says so (section 11.2).
+    private(set) var noNotes = false
     /// What the places' rows count (`docs/specs/redesign.md`, 3.2), for
     /// [Counts.day]; the Review Cards due are the drill deck's own.
     private(set) var counts = Counts(day: .today())
@@ -88,7 +90,7 @@ final class SidebarFacts {
         withObservationTracking {
             _ = (
                 store.index.files, store.excluded, store.places.reads, store.settings.scratchpadNote, store.settings.jobKeys,
-                store.settings.workSettings, store.settings.taskFolders, store.settings.areas
+                store.settings.workSettings, store.settings.taskFolders, store.settings.areas, store.loading
             )
         } onChange: { [weak self] in
             Task { @MainActor in self?.follow() }
@@ -109,6 +111,8 @@ final class SidebarFacts {
         }
         if index.tagTree != tagTree { tagTree = index.tagTree }
         if index.tags.count != tagCount { tagCount = index.tags.count }
+        let noNotes = store.root != nil && !store.loading && index.notes.isEmpty
+        if noNotes != self.noNotes { self.noNotes = noNotes }
         recount(store, day: .today(), updated: updated.count)
     }
 

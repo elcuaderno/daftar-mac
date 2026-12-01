@@ -47,7 +47,7 @@ import Testing
         // A new launch: another store, on the same vault and the same state folder.
         let again = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
         again.openSynchronously(root)
-        #expect(again.treeBook.expansion == TreeExpansion(open: ["Work", "Work/People"], tags: false, areas: false))
+        #expect(again.treeBook.expansion == TreeExpansion(open: ["Work", "Work/People"], tags: nil, areas: false))
     }
 
     @Test func aFolderThatWentAwayWhileTheAppWasShutIsForgotten() throws {
@@ -79,6 +79,27 @@ import Testing
         SidebarChoice.choose(.file("Top.md"), clicked: true, model: model, store: store)
         #expect(model.path == "Top.md")
         #expect(store.treeBook.expansion == TreeExpansion())
+    }
+
+    /// Section 11.2: a vault with no note says so in its Files section,
+    /// with New Note, and one with notes does not.
+    @Test func aVaultWithNoNotesSaysSo() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let empty = root.appending(path: "Empty Vault")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        let other = VaultStore(settings: AppSettings(url: root.appending(path: "config-empty/config.toml")), openVault: false)
+        other.openSynchronously(empty)
+        #expect(other.sidebar.noNotes && !store.sidebar.noNotes)
+        let views = try AccessibilityTests()
+        func said(_ store: VaultStore) async throws -> [String] {
+            let found = try await views.elements(NavigationSplitView { SidebarView(model: WindowModel()) } detail: { Text("Detail") }.environment(store),
+                                                 size: CGSize(width: 900, height: 700))
+            return found.map { $0.name.isEmpty ? $0.value : $0.name }
+        }
+        let words = try await said(other)
+        #expect(words.contains("This vault has no notes yet. Empty Vault holds no Markdown file."), "\(words)")
+        #expect(words.contains("New Note"))
+        #expect(try await !said(store).contains { $0.hasPrefix("This vault has no notes yet") })
     }
 
     /// The sidebar in a window off screen.
