@@ -75,7 +75,8 @@ extension VaultStore {
     var todayFoldIds: Set<String>? {
         guard root != nil, !loading else { return nil }
         let groups = taskGroups()
-        return TodayFolds.ids(TodayCards.all.map { card in (card.title, taskSections(card.tasks(groups))) })
+        return TodayFolds.ids((TodayCards.all + [TodayCards.doToday]).map { card in (card.title, taskSections(card.tasks(groups))) })
+            .union(TodayCards.slippedWaitingIds)
     }
 }
 
@@ -93,6 +94,16 @@ struct TodayCards: Sendable {
     static let slipped = TodayCards(title: "Slipped") { $0.slipped }
     static let waiting = TodayCards(title: "Waiting") { $0.waiting }
     static let upcoming = TodayCards(title: "Next 7 days") { $0.upcoming }
-    /// In the page's order (`TodayLayout.sections`).
+    /// In the page's order (`TodayLayout.sections`) of the full layout.
     static let all = [overdue, today, inProgress, slipped, waiting, upcoming]
+    /// The short layout's one list (`docs/specs/redesign.md`, 7.2), kept by the card id `doToday`.
+    static let doToday = TodayCards(title: "doToday") { $0.doTodayTasks(today: .today()) }
+    /// The short layout's card of what slipped and what waits: its two groups fold under the card id `slippedWaiting`.
+    static let slippedWaiting = "slippedWaiting"
+    static let slippedWaitingIds: Set<String> = [
+        TodayFolds.id(card: slippedWaiting, section: TaskLists.Section(path: "slipped", project: "", rows: []).id),
+        TodayFolds.id(card: slippedWaiting, section: TaskLists.Section(path: "waiting", project: "", rows: []).id),
+    ]
+    /// The cards of [layout], in the page's order.
+    static func cards(_ layout: TodayLayout.Layout) -> [TodayCards] { layout == .short ? [doToday] : all }
 }

@@ -68,7 +68,8 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         let groups = store.taskGroups()
         #expect(store.settings.taskFolders == ["Tasks"])
         #expect(groups.overdue.map(\.task.text) == ["Renew the passport"])
-        #expect(groups.today.count == 2 && groups.slipped.count == 21)
+        // A task under way is never slipped (`docs/specs/redesign.md`, 7.3): Paint the frame is in progress only.
+        #expect(groups.today.count == 2 && groups.slipped.count == 20)
         #expect(groups.waiting.map(\.task.text) == ["Wait for the glass"])
         // The box under way in a learning note is that note's checklist, not a task of the day.
         #expect(groups.inProgress.map(\.task.text) == ["Paint the frame", "Review the wiring diagram"])
@@ -120,7 +121,14 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         #expect(model.taskEdit?.path == "Tasks/Home.md")
     }
 
+    /// One more plan that slipped, in a note of its own: twenty-one, more than a group shows unfolded.
+    func oneMoreSlipped() throws {
+        try "- [ ] Mend the gate ⏳ \(Day.today().adding(days: -50))\n".write(to: root.appending(path: "Tasks/Yard.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+    }
+
     @Test func aFoldOutlivesItsViewAndIsWrittenToTheStateFolderOnly() throws {
+        try oneMoreSlipped()
         let slipped = store.taskGroups().slipped
         let sections = store.taskSections(slipped)
         let trip = try #require(sections.first { $0.project == "Trip" })
@@ -150,6 +158,8 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     }
 
     @Test func theKeysGoThroughThePageAndSpaceTicksTheSelectedRow() throws {
+        // The full layout's cards, each a list of its own.
+        store.settings.todayLayout = .full
         let model = WindowModel()
         let keys = TodayKeys(model: model, store: store)
         // The page's order: Overdue, Due today, In progress, then Slipped's three folded projects.
@@ -184,6 +194,9 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     }
 
     @Test func theArrowsOpenAndFoldAProjectFromTheKeys() throws {
+        // The full layout's cards, each a list of its own, with Slipped's projects folded.
+        store.settings.todayLayout = .full
+        try oneMoreSlipped()
         let model = WindowModel()
         let keys = TodayKeys(model: model, store: store)
         let heading = try #require(keys.cursor.places.first { $0.task == nil && $0.card == "Slipped" })

@@ -90,20 +90,23 @@ struct TodayPage: View {
         var today: Day
         var day: CalendarDay?
         var yesterday: CalendarDay?
+        /// The groups under the window's focus.
         var groups: VaultStore.TaskGroups
         var coming: [CalendarEvents.Happening]
         /// "Tomorrow starts at 09:30: Standup", when tomorrow has a timed meeting.
         var tomorrow: String?
         var counts: TodayLayout.Counts
+        var layout: TodayLayout.Layout
     }
 
     private var facts: Facts {
         let today = Day.today()
+        let focus = model.focus
         // The day before too: a meeting late in it can run past midnight.
         let days = store.calendarDays(from: today.adding(days: -1), count: 3)
         let day = days.first { $0.day == today }
-        let groups = store.taskGroups(today: today)
-        let coming = store.calendarEvents(from: today, to: today.adding(days: Self.holidayDays))
+        let groups = store.taskGroups(today: today, focus: focus)
+        let coming = store.calendarEvents(from: today, to: today.adding(days: TodayLayout.holidayDays))
         let now = Date()
         var counts = TodayLayout.Counts(groups)
         counts.timeline = day != nil || groups.today.contains { TaskTime.parse($0.task.text) != nil }
@@ -116,22 +119,26 @@ struct TodayPage: View {
         counts.cards = store.drill.counts.due
         var folder: ObjCBool = false
         counts.calendar = store.url(of: CalendarWeek.folder).map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &folder) && folder.boolValue } ?? false
+        // The job search's part: with applications, and a focus that shows it.
+        counts.jobs = !store.jobNotes.isEmpty && TodayLayout.showsJobs(focus: focus, jobsArea: store.areas.jobsArea?.id)
         let first = days.first { $0.day == today.adding(days: 1) }?.meetings.first { !$0.allDay }
         return Facts(
             today: today, day: day, yesterday: days.first { $0.day == today.adding(days: -1) }, groups: groups, coming: coming,
-            tomorrow: first.map { "Tomorrow starts at \($0.start!.formatted(date: .omitted, time: .shortened)): \($0.title)" }, counts: counts)
+            tomorrow: first.map { "Tomorrow starts at \($0.start!.formatted(date: .omitted, time: .shortened)): \($0.title)" }, counts: counts,
+            layout: store.settings.todayLayout)
     }
 
     var body: some View {
         let facts = facts
-        let sections = TodayLayout.sections(facts.counts)
+        let sections = TodayLayout.sections(facts.counts, layout: facts.layout)
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 10) {
                 PageHeaderView(title: "Today", summary: PageHeader.summary(.today(
                     day: facts.today, persian: store.settings.persianCalendar ? Jalali.long(facts.today) : nil, meetings: facts.counts.meetings,
-                    overdue: facts.groups.overdue.count, due: facts.groups.today.count, free: facts.counts.free.flatMap { $0.isEmpty ? nil : $0 })))
+                    overdue: facts.groups.overdue.count, due: facts.groups.today.count, free: facts.counts.free.flatMap { $0.isEmpty ? nil : $0 })),
+                    focus: model)
                 FlowLayout(spacing: 8, lineSpacing: 8) {
-                    ForEach(TodayLayout.chips(facts.counts)) { chip($0) }
+                    ForEach(chips(facts)) { chip($0) }
                     ForEach(facts.coming.filter { $0.day == facts.today }) { happening in
                         eventChip(happening.event)
                     }
@@ -139,7 +146,7 @@ struct TodayPage: View {
             }
             // Quick add stands over the first list of tasks, or the calm card in their place.
             // It is one view whatever the sections are: the first task added on a clear day turns
-            // the calm card into Due today, and the field keeps its keys and its "Added to" line.
+            // the calm card into Do today, and the field keeps its keys and its "Added to" line.
             let addsBefore = sections.firstIndex { $0 == .calm || TodayLayout.taskSections.contains($0) } ?? sections.count
             ForEach(sections[..<addsBefore], id: \.self) { section in
                 part(section, facts, meetingsListed: sections.contains(.meetings))
@@ -159,8 +166,14 @@ struct TodayPage: View {
         }
     }
 
-    /// The days of `calendar.place` the card lists, from today on.
-    static let holidayDays = 45
+    /// The chips under the summary: the short layout's (in progress,
+    /// slipped, waiting, cards due), or the full layout's.
+    private func chips(_ facts: Facts) -> [TodayLayout.Chip] {
+        guard facts.layout == .short else { return TodayLayout.chips(facts.counts) }
+        return TodayLayout.chips(
+            inProgress: facts.groups.inProgressOnly.count, slipped: facts.groups.slipped.count, waiting: facts.groups.waiting.count,
+            cards: facts.counts.cards)
+    }
 
     @ViewBuilder
     private func part(_ section: TodayLayout.Section, _ facts: Facts, meetingsListed: Bool) -> some View {
@@ -169,13 +182,23 @@ struct TodayPage: View {
         case .timeline:
             TimelineCard(
                 model: model, day: facts.today, meetings: (facts.yesterday?.meetings ?? []) + (facts.day?.meetings ?? []),
-                tasks: groups.today, footnote: meetingsListed ? nil : facts.tomorrow)
+                tasks: groups.today, footnote: meetingsListed ? nil : facts.tomorrow,
+                joinable: facts.layout == .short ? (facts.day?.meetings ?? []).filter { meeting in
+                    meeting.join.map(Vault.leavesTheApp) == true && (meeting.end ?? .distantFuture) > Date()
+                } : [])
         case .calm:
-            EmptyStateView(state: store.nothingDue(today: facts.today), compact: true) {
-                model.run($0, store: store)
-            }
-            .padding(16)
-            .background(Palette.panel, in: RoundedRectangle(cornerRadius: Metrics.radiusLarge, style: .continuous))
+            calm(facts)
+                .padding(16)
+                .background(Palette.panel, in: RoundedRectangle(cornerRadius: Metrics.radiusLarge, style: .continuous))
+        case .doToday:
+            let listed = groups.doToday(today: facts.today)
+            TaskListCard(
+                title: "Do today", symbol: "sun.max.fill", tasks: listed.map(\.task), color: Palette.accent, model: model,
+                marks: Dictionary(listed.map { ($0.task.id, $0.part) }) { first, _ in first }, card: TodayCards.doToday.title)
+        case .slippedWaiting:
+            SlippedWaitingCard(model: model, groups: groups)
+        case .links:
+            TodayLinks(model: model, today: facts.today, coming: facts.coming)
         case .overdue:
             TaskListCard(title: TodayCards.overdue.title, symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: TodayCards.overdue.folds)
         case .today:
@@ -210,15 +233,28 @@ struct TodayPage: View {
         case .waiting:
             TaskListCard(
                 title: TodayCards.waiting.title, symbol: "pause.circle.fill", tasks: groups.waiting, color: Palette.muted, model: model,
-                note: "Open, with a reason, and no day ahead.")
+                note: "On hold, waiting on someone, or with a reason, and no day ahead.")
         case .upcoming:
             TaskListCard(title: TodayCards.upcoming.title, symbol: "calendar.badge.clock", tasks: groups.upcoming, color: Palette.aqua, model: model)
         case .jobs:
-            NextJobEventCard(model: model)
+            NextJobEventCard(model: model, saysNothingBooked: facts.layout == .short)
         case .review:
             ReviewCard(model: model)
         case .holidays:
             HolidaysCard(model: model, coming: facts.coming, today: facts.today)
+        }
+    }
+
+    /// Nothing due today, with the next dated task; under a focus that hides
+    /// what is due elsewhere, the narrowed list's state.
+    @ViewBuilder
+    private func calm(_ facts: Facts) -> some View {
+        if let focus = model.focus, !store.taskGroups(today: facts.today).doToday(today: facts.today).isEmpty {
+            EmptyStateView(state: EmptyStates.narrowed(store.name(of: focus), icon: "today"), compact: true) { _ in model.setFocus(nil, store: store) }
+        } else {
+            EmptyStateView(state: store.nothingDue(today: facts.today, focus: model.focus), compact: true) {
+                model.run($0, store: store)
+            }
         }
     }
 
@@ -231,6 +267,7 @@ struct TodayPage: View {
         case .nothingDue: ("checkmark.circle.fill", Palette.green)
         case .overdue: ("exclamationmark.circle.fill", Palette.red)
         case .slipped: ("hourglass", Palette.yellow)
+        case .waiting: ("pause.circle.fill", Palette.muted)
         case .inProgress: ("circle.lefthalf.filled", Palette.purple)
         case .done: ("checkmark.circle.fill", Palette.green)
         case .cards: ("rectangle.on.rectangle.angled", Palette.green)
@@ -241,6 +278,9 @@ struct TodayPage: View {
         switch section {
         case .timeline: "Timeline"
         case .calm: "Nothing due today"
+        case .doToday: "Do today"
+        case .slippedWaiting: "Slipped and waiting"
+        case .links: "Links"
         case .overdue: "Overdue"
         case .today: "Due today"
         case .inProgress: "In progress"
@@ -315,7 +355,7 @@ struct HolidaysCard: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(whole ? "Shows the next three only" : "Shows every holiday of the next \(TodayPage.holidayDays) days")
+                .accessibilityHint(whole ? "Shows the next three only" : "Shows every holiday of the next \(TodayLayout.holidayDays) days")
             }
         }
     }
@@ -426,6 +466,8 @@ struct TimelineCard: View {
     var tasks: [VaultTask]
     /// A line under the axis: when tomorrow starts, on a page with no list of meetings to say it.
     var footnote: String?
+    /// The short Today's meetings that can still be joined, listed under the axis with Join and Prep.
+    var joinable: [Meeting] = []
     @Environment(VaultStore.self) private var store
 
     /// The height of one line of a box's text: the shortest box.
@@ -450,6 +492,10 @@ struct TimelineCard: View {
                 }
                 axis(timeline)
                     .padding(.vertical, 8)
+                if !joinable.isEmpty {
+                    Divider()
+                    ForEach(joinable) { MeetingRow(meeting: $0) }
+                }
                 if let footnote {
                     Text(footnote).font(.callout).foregroundStyle(.secondary)
                 }
@@ -781,5 +827,148 @@ extension VaultStore {
     /// `[[Title]]` link from the vault's top finds it. The app never makes it.
     func note(of event: CalendarEvents.Event) -> String? {
         index.resolve(event.title, from: "").flatMap { Vault.isNote($0) ? $0 : nil }
+    }
+}
+
+/// Slipped and waiting (`docs/specs/redesign.md`, 7.3): what slipped, in
+/// the board's order, then what waits, by who it waits on. Each group
+/// shows its first five rows and `Show all N`; the two heads fold, kept
+/// under the card id `slippedWaiting`.
+struct SlippedWaitingCard: View {
+    var model: WindowModel
+    var groups: TaskLists.Groups
+    @Environment(VaultStore.self) private var store
+
+    /// The two groups as the keys' places see them (`TodayKeys`): the rows
+    /// shown, a folded group's none.
+    @MainActor
+    static func sections(_ groups: TaskLists.Groups, model: WindowModel, folds: TodayFolds) -> [TaskLists.Section] {
+        let waiting = groups.waitingByWho.flatMap(\.tasks)
+        return [("slipped", groups.slipped), ("waiting", waiting)].compactMap { name, tasks in
+            guard !tasks.isEmpty else { return nil }
+            let section = TaskLists.Section(path: name, project: "", rows: [])
+            guard !folds.flipped.contains(TodayFolds.id(card: TodayCards.slippedWaiting, section: section.id)) else { return section }
+            let shown = TodayLayout.firstRows(tasks, whole: model.todayWhole.contains(name)).shown
+            return TaskLists.Section(path: name, project: "", rows: shown.map { TaskLists.Row(task: $0) })
+        }
+    }
+
+    var body: some View {
+        let waiting = groups.waitingByWho
+        Card(title: "Slipped and waiting", symbol: "hourglass", color: Palette.yellow, count: groups.slipped.count + groups.waiting.count) {
+            if !groups.slipped.isEmpty {
+                group("slipped", title: "Slipped", tasks: groups.slipped, color: Palette.yellow, note: "Scheduled for a day that has passed, with no due date.") { shown in
+                    ForEach(shown) { row($0, color: Palette.yellow) }
+                }
+            }
+            if !waiting.isEmpty {
+                group("waiting", title: "Waiting", tasks: waiting.flatMap(\.tasks), color: Palette.muted, note: "On hold, waiting on someone, or with a reason, and no day ahead.") { shown in
+                    let ids = Set(shown.map(\.id))
+                    ForEach(waiting) { who in
+                        let rows = who.tasks.filter { ids.contains($0.id) }
+                        if !rows.isEmpty {
+                            Text(who.who).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                                .accessibilityAddTraits(.isHeader)
+                            ForEach(rows) { row($0, color: Palette.muted) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func group<Rows: View>(_ name: String, title: String, tasks: [VaultTask], color: Color, note: String,
+                                   @ViewBuilder rows: @escaping ([VaultTask]) -> Rows) -> some View {
+        let fold = TodayFolds.id(card: TodayCards.slippedWaiting, section: TaskLists.Section(path: name, project: "", rows: []).id)
+        let open = !store.todayFolds.folds.flipped.contains(fold)
+        let cut = TodayLayout.firstRows(tasks, whole: model.todayWhole.contains(name))
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { withMotion(.snappy) { store.todayFolds.flip(fold) } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right")
+                        .font(.caption2.weight(.bold)).foregroundStyle(.secondary).frame(width: 12)
+                    Text(title).foregroundStyle(color)
+                    Text("\(tasks.count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(color.opacity(0.14), in: Capsule())
+                    Spacer(minLength: 0)
+                }
+                .font(.callout.weight(.medium))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, TaskRow.wash).padding(.vertical, 3)
+            .background(color.opacity(model.todaySelected == fold ? 0.2 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .padding(.horizontal, -TaskRow.wash).padding(.vertical, -3)
+            .id(fold)
+            .help(note)
+            .accessibilityLabel("\(title), \(Spoken.count(tasks.count, "task"))")
+            .accessibilityValue(open ? "open" : "folded")
+            .accessibilityAddTraits(.isHeader)
+            if open {
+                rows(cut.shown)
+                if cut.hidden > 0 {
+                    Button("Show all \(tasks.count)") { withMotion(.snappy) { _ = model.todayWhole.insert(name) } }
+                        .buttonStyle(.link).font(.callout)
+                }
+            }
+        }
+    }
+
+    private func row(_ task: VaultTask, color: Color) -> some View {
+        let place = TaskLists.Cursor.id(card: TodayCards.slippedWaiting, task: task.id)
+        return TaskRow(
+            task: task, color: color, openNote: { model.openLinked($0, from: task.path, store: store) },
+            actions: TaskRow.Actions(task, model: model, store: store), selected: model.todaySelected == place,
+            openTask: { model.open($0.path, line: $0.task.line, store: store) }
+        ) {
+            model.open(task.path, line: task.task.line, store: store)
+        }
+        .id(place)
+        .contextMenu {
+            if !store.readOnly, task.task.day.flatMap(Day.init) != .today() {
+                Button("Move to Today") { store.setDay(of: task, to: .today()) }
+            }
+            TaskRowMenu(task: task, model: model)
+        }
+    }
+}
+
+/// Today's links at the bottom (section 7.5): the newest weekly review,
+/// and the next holiday of the next 45 days, which opens Upcoming.
+struct TodayLinks: View {
+    var model: WindowModel
+    var today: Day
+    var coming: [CalendarEvents.Happening]
+    @Environment(VaultStore.self) private var store
+    @ViewState private var newest: String?
+
+    var body: some View {
+        let ahead = coming.filter { $0.day > today }.map { (day: $0.day, title: $0.event.title) }
+        // A VStack, not a Group: a `.task` on an empty Group never runs.
+        VStack(alignment: .leading, spacing: 0) {
+            FlowLayout(spacing: 8, lineSpacing: 8) {
+                if let newest, let span = WeeklyReview.span(ofPath: newest) {
+                    Button { model.open(newest, store: store) } label: {
+                        Chip(text: TodayLayout.reviewLink(from: span.from, to: span.to), symbol: "calendar.badge.checkmark", color: Palette.aqua)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open \(newest)")
+                }
+                if let link = TodayLayout.holidayLink(ahead) {
+                    Button { model.open(.upcoming, store: store) } label: {
+                        Chip(text: link, symbol: "flag.fill", color: Palette.red)
+                    }
+                    .buttonStyle(.plain)
+                    .help("The holidays ahead, on Upcoming")
+                }
+            }
+        }
+        .task(id: store.revision) {
+            let files = store.index.files, excluded = store.excluded
+            newest = await Task.detached(priority: .utility) {
+                WeeklyReview.newest(in: files.lazy.filter { !excluded.contains($0) })
+            }.value
+        }
     }
 }

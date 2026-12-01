@@ -51,9 +51,15 @@ struct TodayKeys {
 
     /// The places of the page as it is drawn now.
     var cursor: TaskLists.Cursor {
-        let groups = store.taskGroups()
-        let cards = TodayCards.all.map { card in
+        let groups = store.taskGroups(focus: model.focus)
+        let layout = store.settings.todayLayout
+        var cards = TodayCards.cards(layout).map { card in
             TaskLists.Cursor.Card(title: card.title, sections: store.taskSections(card.tasks(groups)), folds: card.folds)
+        }
+        if layout == .short {
+            // Slipped and waiting's two groups, the rows they show; never folded by count, only by their heads.
+            let sections = SlippedWaitingCard.sections(groups, model: model, folds: store.todayFolds.folds)
+            cards.append(TaskLists.Cursor.Card(title: TodayCards.slippedWaiting, sections: sections, folds: false))
         }
         return TaskLists.Cursor(cards: cards, folds: store.todayFolds.folds)
     }

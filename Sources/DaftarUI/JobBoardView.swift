@@ -368,27 +368,38 @@ struct JobEventTile: View {
 /// The next booked event of the job search, on the Today page.
 struct NextJobEventCard: View {
     var model: WindowModel
+    /// The short Today's part (`docs/specs/redesign.md`, 7.1): with
+    /// applications and none booked, one muted line and a Job Search link.
+    var saysNothingBooked = false
     @Environment(VaultStore.self) private var store
-    @ViewState private var next: JobApplication?
-    @ViewState private var later = 0
+    @ViewState private var part: TodayLayout.JobPart?
 
     var body: some View {
         // A VStack, not a Group: a `.task` on an empty Group never runs.
         VStack(alignment: .leading, spacing: 0) {
-            if let next {
+            switch part {
+            case .next(let next, let more)?:
                 Card(title: "Next in the job search", symbol: "briefcase.fill", color: Palette.green) {
                     JobEventTile(application: next, model: model, now: LocalTime(date: Date()))
-                    if later > 0 {
-                        Button("\(later) more booked · Job Search") { model.page = .jobs }
+                    if more > 0 {
+                        Button("\(more) more booked · Job Search") { model.page = .jobs }
                             .buttonStyle(.link).font(.callout)
                     }
                 }
+            case .nothingBooked? where saysNothingBooked:
+                Card(title: "Next in the job search", symbol: "briefcase.fill", color: Palette.green) {
+                    HStack {
+                        Text("Nothing booked").foregroundStyle(.secondary)
+                        Button("Job Search") { model.page = .jobs }.buttonStyle(.link)
+                    }
+                    .font(.callout)
+                }
+            default:
+                EmptyView()
             }
         }
         .task(id: store.revision) {
-            let events = await store.jobSearch(quiet: false).upcoming(now: LocalTime(date: Date()))
-            next = events.first
-            later = max(events.count - 1, 0)
+            part = TodayLayout.jobPart(await store.jobSearch(quiet: false), now: LocalTime(date: Date()))
         }
     }
 }

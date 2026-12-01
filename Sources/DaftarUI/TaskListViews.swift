@@ -24,6 +24,8 @@ struct TaskRow: View {
     var showsEpic = true
     /// Opens another task's note at its line: what the blocked mark opens.
     var openTask: ((VaultTask) -> Void)?
+    /// The mark before its text on Today's Do today: `3d late` in red, or the purple half circle.
+    var mark: TaskLists.DoToday?
     var open: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.colorSchemeContrast) private var contrast
@@ -82,6 +84,13 @@ struct TaskRow: View {
                 Button(action: open) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            if let late = mark?.mark {
+                                Text(late).font(.caption.weight(.semibold)).foregroundStyle(Palette.red)
+                                    .accessibilityLabel(late.replacingOccurrences(of: "d late", with: " days late"))
+                            } else if mark == .inProgress {
+                                Image(systemName: "circle.lefthalf.filled").font(.caption).foregroundStyle(Palette.purple)
+                                    .accessibilityLabel("In progress")
+                            }
                             Text(Self.styled(text))
                                 .lineLimit(whole ? nil : 2)
                                 .multilineTextAlignment(rtl ? .trailing : .leading)
@@ -307,6 +316,11 @@ struct TaskListCard: View {
     var shownActions: String?
     /// The project whose New Task button shows with no pointer on it: a picture's way to see it.
     var shownAdd: String?
+    /// The mark of each task by its id: Do today's `3d late` and half circle.
+    var marks: [String: TaskLists.DoToday] = [:]
+    /// The id its folds and the keys' places are kept by, when not its title (`doToday`).
+    var card: String?
+    private var cardID: String { card ?? title }
     @Environment(VaultStore.self) private var store
     /// The project heading under the pointer, which shows its New Task button.
     @ViewState private var hoveredSection: String?
@@ -323,7 +337,7 @@ struct TaskListCard: View {
                 // tasks made the page 135 MB the first time it showed.
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(sections) { section in
-                        let open = kept.isOpen(card: title, section: section.id, count: tasks.count, sections: sections.count, folds: folds)
+                        let open = kept.isOpen(card: cardID, section: section.id, count: tasks.count, sections: sections.count, folds: folds)
                         if headed { heading(section, open: open) }
                         if open {
                             ForEach(section.rows) { row in
@@ -342,7 +356,7 @@ struct TaskListCard: View {
     }
 
     private func heading(_ section: TaskLists.Section, open: Bool) -> some View {
-        let fold = TodayFolds.id(card: title, section: section.id)
+        let fold = TodayFolds.id(card: cardID, section: section.id)
         // The heading the page's keys stand on.
         let chosen = model.todaySelected == fold
         return Button { flip(fold) } label: {
@@ -414,9 +428,9 @@ struct TaskListCard: View {
     private func rows(_ row: TaskLists.Row, showsPlace: Bool) -> some View {
         one(row.task, row: row, showsPlace: showsPlace)
         if !row.children.isEmpty {
-            let id = TodayFolds.id(card: title, row: row.id)
+            let id = TodayFolds.id(card: cardID, row: row.id)
             // A few sub-tasks are shown; many are one line until asked for.
-            let open = store.todayFolds.folds.showsSubTasks(card: title, row: row.id, children: row.children.count)
+            let open = store.todayFolds.folds.showsSubTasks(card: cardID, row: row.id, children: row.children.count)
             Button { flip(id) } label: {
                 Label(Spoken.count(row.children.count, "sub-task"), systemImage: open ? "chevron.down" : "chevron.right")
                     .font(.caption).foregroundStyle(.secondary)
@@ -434,11 +448,11 @@ struct TaskListCard: View {
     }
 
     private func one(_ task: VaultTask, row: TaskLists.Row?, showsPlace: Bool) -> some View {
-        let place = TaskLists.Cursor.id(card: title, task: task.id)
+        let place = TaskLists.Cursor.id(card: cardID, task: task.id)
         return TaskRow(
             task: task, color: color, row: row, showsPlace: showsPlace, openNote: { model.openLinked($0, from: task.path, store: store) },
             actions: TaskRow.Actions(task, model: model, store: store), showsActions: shownActions == task.id,
-            selected: model.todaySelected == place, openTask: { model.open($0.path, line: $0.task.line, store: store) }
+            selected: model.todaySelected == place, openTask: { model.open($0.path, line: $0.task.line, store: store) }, mark: marks[task.id]
         ) {
             model.open(task.path, line: task.task.line, store: store)
         }
