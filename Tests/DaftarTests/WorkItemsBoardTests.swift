@@ -75,6 +75,34 @@ import Testing
         #expect(EpicsBoardView.logo(of: "Companies/Acme/Epics/Ship.md", folder: store.logo(of:)) == "Companies/Acme/Logo.SVG")
     }
 
+    /// A move is said only once it is written: an editor that saves a
+    /// changed status first makes the move refused, and nothing is said.
+    @Test func anEpicsMoveIsSaidOnlyWhenWritten() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "daftar-epic-move-\(UUID().uuidString)").standardizedFileURL
+        try FileManager.default.createDirectory(at: root.appending(path: "Epics"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appending(path: "Epics/Bayat.md")
+        try "---\ntype: epic\nstatus: active\n---\n".write(to: file, atomically: true, encoding: .utf8)
+        let store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        store.openSynchronously(root)
+        let epic = try #require(store.work.epics["Epics/Bayat.md"])
+        // No editor: written at once, and said.
+        var said = 0
+        #expect(store.setEpicStatus(epic, to: "done") { said += 1 })
+        #expect(said == 1)
+        // An editor holds the note with its status changed: the move is refused after it saves.
+        try "---\ntype: epic\nstatus: active\n---\n".write(to: file, atomically: true, encoding: .utf8)
+        final class Editor {}
+        let editor = Editor()
+        store.flushers[ObjectIdentifier(editor)] = { try? "---\ntype: epic\nstatus: planned\n---\n".write(to: file, atomically: true, encoding: .utf8) }
+        defer { store.flushers[ObjectIdentifier(editor)] = nil }
+        #expect(store.setEpicStatus(epic, to: "done") { said += 1 })
+        for _ in 0..<100 where store.notice?.contains("Nothing was written") != true { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(store.notice?.contains("Nothing was written") == true)
+        #expect(said == 1)
+        #expect(EpicsBoardView.moved(epic, to: "done") == "Bayat moved to Done")
+    }
+
     @Test func theWaitingColumnHasItsOwnColour() {
         let columns = TaskBoard.columns([task("- [w] Release")], by: .status, today: Day(year: 2026, month: 12, day: 1), statuses: statuses)
         let waiting = columns.first { $0.id == "waiting" }

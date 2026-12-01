@@ -1296,10 +1296,16 @@ final class VaultStore {
     /// Sets the `status` of [epic]'s note to [status], a card dropped on the
     /// Epics board: only that property's line is written, with the
     /// properties form's writer (`docs/specs/work-items.md`, 5.4). False when
-    /// the note's status is no longer the one the card showed.
+    /// the note's status is no longer the one the card showed. [written]
+    /// is called once the status is on disk, after the editors save, so
+    /// what says the move (VoiceOver) never says one that was refused.
     @discardableResult
-    func setEpicStatus(_ epic: Epic, to status: String) -> Bool {
-        afterEditors { self.setEpicStatusNow(epic, to: status) }
+    func setEpicStatus(_ epic: Epic, to status: String, written: (() -> Void)? = nil) -> Bool {
+        afterEditors {
+            guard self.setEpicStatusNow(epic, to: status) else { return false }
+            written?()
+            return true
+        }
     }
 
     private func setEpicStatusNow(_ epic: Epic, to status: String) -> Bool {

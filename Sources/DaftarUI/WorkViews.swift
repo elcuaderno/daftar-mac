@@ -464,11 +464,13 @@ struct EpicsBoardView: View {
         return moved
     }
 
-    /// Writes the status; the board reads the vault again when the file watcher sees the write.
+    /// Writes the status; the board reads the vault again when the file
+    /// watcher sees the write. The move is said once it is written.
     private func move(_ epic: Epic, to status: String) {
-        guard store.setEpicStatus(epic, to: status) else { return }
-        announce("\(epic.name) moved to \(status.capitalized)")
+        store.setEpicStatus(epic, to: status) { announce(Self.moved(epic, to: status)) }
     }
+
+    static func moved(_ epic: Epic, to status: String) -> String { "\(epic.name) moved to \(status.capitalized)" }
 
     /// The logo of the epic's folder or the nearest folder above it with one,
     /// as the Job Board draws a company's. [folder] gives a folder's logo:
