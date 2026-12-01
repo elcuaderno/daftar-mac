@@ -213,16 +213,16 @@ struct HomeView: View {
     private var starter: some View {
         VStack(alignment: .leading, spacing: 2) {
             EmptyHint("Nothing here yet. Start with one of these.", symbol: "sparkles")
-            HomeActionRow(title: "New Note", symbol: "square.and.pencil", keys: "⌘N", spoken: "Command N") {
+            HomeActionRow(title: "New Note", symbol: "square.and.pencil", command: "file.new-note") {
                 model.focus(pane)
                 model.fileAction = .newNote(folder: "")
             }
             .disabled(store.readOnly)
-            HomeActionRow(title: "Scratchpad", symbol: "tray.and.arrow.down", keys: "⌥⌘S", spoken: "Option Command S") {
+            HomeActionRow(title: "Inbox", symbol: "tray", command: "go.inbox") {
                 model.focus(pane)
                 model.openScratchpad(store: store)
             }
-            HomeActionRow(title: "Quick Open", symbol: "magnifyingglass", keys: "⌘P", spoken: "Command P") {
+            HomeActionRow(title: "Quick Open", symbol: "magnifyingglass", command: "go.quick-open") {
                 model.focus(pane)
                 model.openSwitcher()
             }
@@ -300,10 +300,13 @@ private struct HomeNoteRow: View {
 private struct HomeActionRow: View {
     var title: String
     var symbol: String
-    var keys: String
-    /// The key as VoiceOver says it.
-    var spoken: String
+    /// The command of the table whose key the row shows.
+    var command: String
     var action: () -> Void
+
+    private var keys: String { CommandTable.mac(command).key }
+    /// The key as VoiceOver says it.
+    private var spoken: String { KeyCombo.parse(keys)?.spoken ?? keys }
 
     var body: some View {
         Button(action: action) {

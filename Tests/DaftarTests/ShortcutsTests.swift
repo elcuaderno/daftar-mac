@@ -70,61 +70,63 @@ private final class KeyCounter: NSView {
     // MARK: One list of keys
 
     @Test func everyShortcutIsReadAsOneAndNoTwoCommandsShareOne() throws {
-        for editing in [false, true] {
-            let rows = ShortcutList.rows(palette: palette(editing: editing))
-            var seen: [KeyCombo: String] = [:]
-            for row in rows {
-                let combo = try #require(KeyCombo.parse(row.keys), "\(row.id) has the shortcut \(row.keys)")
-                #expect(combo.text == row.keys, "\(row.id) writes \(row.keys), a menu writes \(combo.text)")
+        var seen: [KeyCombo: String] = [:]
+        for row in ShortcutList.rows() {
+            for keys in row.keys {
+                let combo = try #require(KeyCombo.parse(keys), "\(row.id) has the shortcut \(keys)")
+                #expect(combo.text == keys, "\(row.id) writes \(keys), a menu writes \(combo.text)")
                 // The fault this caught: ⇧⌘H was Highlight and Replace in Vault.
-                #expect(seen[combo] == nil, "\(row.keys) is \(seen[combo] ?? "") and \(row.id)")
+                #expect(seen[combo] == nil, "\(keys) is \(seen[combo] ?? "") and \(row.id)")
                 seen[combo] = row.id
             }
         }
         // The Format menu's own keys are all there, and each makes a menu shortcut.
         for command in FormatCommand.all { #expect(command.combo?.shortcut != nil, "\(command.id)") }
+        // Every key of the table the Mac shows makes a menu shortcut.
+        for command in CommandTable.shipped.commands where command.isWired(.mac) {
+            for keys in command.keys(.mac) { #expect(KeyCombo.parse(keys)?.shortcut != nil, "\(command.id): \(keys)") }
+        }
     }
 
     @Test func theFormatCommandsAreInThePaletteOnlyWhileEditing() {
         #expect(!palette(editing: false).contains { $0.group == "Format" })
         let editing = palette(editing: true).filter { $0.group == "Format" }
-        #expect(editing.map(\.id) == FormatCommand.all.map { "format-" + $0.id })
-        #expect(editing.first { $0.id == "format-highlight" }?.shortcut == "⇧⌘H")
+        #expect(editing.map(\.id) == FormatCommand.all.map { "format." + $0.id })
+        #expect(editing.first { $0.id == "format.highlight" }?.shortcut == "⇧⌘H")
         // Neovim has its own keys for all of it.
         store.settings.vimMode = true
         #expect(!palette(editing: true).contains { $0.group == "Format" })
         store.settings.vimMode = false
         // The list of shortcuts has them whether or not the editor is open.
-        let listed = ShortcutList.sections(ShortcutList.rows(palette: palette(editing: false)))
-        #expect(listed.first { $0.group == "Format" }?.rows.count == FormatCommand.all.count + 1)
-        #expect(listed.map(\.group).prefix(4) == ["Go", "File", "Edit", "Format"])
+        let listed = ShortcutList.sections(ShortcutList.rows())
+        #expect(listed.first { $0.group == "Format" }?.rows.count == FormatCommand.all.count)
+        #expect(listed.map(\.group).prefix(5) == ["Go", "File", "Note", "Edit", "Format"])
     }
 
-    /// The list is the same wherever ⌘/ is pressed: a note's keys are there on Today too,
-    /// Format Note (a `format-` command that is not the Format menu's) among them, and no key twice.
-    @Test func theListHasANotesKeysWithNoNoteOpen() throws {
-        let model = WindowModel()
-        let environment = EnvironmentValues()
-        let none = ShortcutList.rows(palette: PaletteCommands.all(model: model, store: store, openWindow: environment.openWindow, openSettings: environment.openSettings))
-        var seen: [KeyCombo: String] = [:]
-        for row in none {
-            let combo = try #require(KeyCombo.parse(row.keys), "\(row.id) has the shortcut \(row.keys)")
-            #expect(seen[combo] == nil, "\(row.keys) is \(seen[combo] ?? "") and \(row.id)")
-            seen[combo] = row.id
-        }
-        let keys = Set(none.map(\.keys))
-        for key in ["⌘E", "⌘F", "⌘D", "⌘R", "⌥⌘M", "⌘T", "⌥⌘Y", "⌥⌘X", "⌥⌘B", "⌥⌘↑", "⌥⌘↓", "⌥⌘E", "⌃⌘G", "⌘\\", "⌘9", "⌘+", "⌘−", "⌥⇧⌘F"] {
-            #expect(keys.contains(key), "\(key) is not listed with no note open")
-        }
-        for editing in [false, true] {
-            #expect(Set(ShortcutList.rows(palette: palette(editing: editing)).map(\.keys)) == keys, "editing: \(editing)")
-        }
+    /// The spec's test 33: the sheet's rows are the table's rows with a key on
+    /// the Mac, not for later, in the order of the groups then the table, with
+    /// the Mac's titles; the same with a note open and with none.
+    @Test func theShortcutsSheetListsEveryKeyedCommand() {
+        let table = CommandTable.shipped
+        let rows = ShortcutList.rows()
+        let keyed = table.commands.filter { !$0.keys(.mac).isEmpty && !$0.isLater(.mac) }
+        #expect(rows.count == keyed.count)
+        let order = table.groups.flatMap { group in keyed.filter { $0.group == group }.map(\.id) }
+        #expect(rows.map(\.id) == order)
+        #expect(rows.allSatisfy { row in row.title == table.command(row.id)?.title(on: .mac) })
+        // The built-in keys are listed; the commands for later and those with no key are not.
+        let ids = Set(rows.map(\.id))
+        #expect(ids.isSuperset(of: ["window.next-tab", "go.upcoming", "app.quit", "edit.paste-plain"]))
+        #expect(ids.isDisjoint(with: ["go.focus", "go.ready", "file.capture"]))
+        #expect(rows.first { $0.id == "go.quick-open" }?.keys == ["⌘P", "⌘O"])
+        // Nothing of the window changes it.
+        #expect(ShortcutList.sections(rows).flatMap(\.rows) == rows)
     }
 
     @Test func theListIsNarrowedByNameGroupOrKeys() {
-        let rows = ShortcutList.rows(palette: palette(editing: false))
+        let rows = ShortcutList.rows()
         #expect(ShortcutList.sections(rows, query: "bold").flatMap(\.rows).map(\.title) == ["Bold"])
-        #expect(ShortcutList.sections(rows, query: "⇧⌘H").flatMap(\.rows).map(\.id) == ["format-highlight"])
+        #expect(ShortcutList.sections(rows, query: "⇧⌘H").flatMap(\.rows).map(\.id) == ["format.highlight"])
         #expect(ShortcutList.sections(rows, query: "format").map(\.group).contains("Format"))
         #expect(ShortcutList.sections(rows, query: "no such thing").isEmpty)
     }
@@ -152,13 +154,14 @@ private final class KeyCounter: NSView {
         #expect(run("line-up", on: "one\ntwo\nthree", select: caret) == "two\none\nthree")
         #expect(run("line-down", on: "one\ntwo\nthree", select: caret) == "one\nthree\ntwo")
         #expect(run("duplicate-line", on: "one\ntwo\nthree", select: caret) == "one\ntwo\ntwo\nthree")
+        #expect(run("duplicate-line-up", on: "one\ntwo\nthree", select: caret) == "one\ntwo\ntwo\nthree")
         #expect(run("delete-line", on: "one\ntwo\nthree", select: caret) == "one\nthree")
         // A name that is no command, and a sender that is no name, change nothing.
         #expect(run("no-such", on: "one", select: NSRange(location: 0, length: 3)) == "one")
         view.runFormat(nil)
         #expect(view.string == "one")
         // Every command of the menu was run above.
-        #expect(Set(FormatCommand.all.map(\.id)) == ["bold", "italic", "highlight", "strikethrough", "code", "link", "heading-1", "heading-2", "heading-3", "heading-4", "heading-5", "heading-6", "body", "toggle-task", "line-up", "line-down", "duplicate-line", "delete-line"])
+        #expect(Set(FormatCommand.all.map(\.id)) == ["bold", "italic", "highlight", "strikethrough", "code", "link", "heading-1", "heading-2", "heading-3", "heading-4", "heading-5", "heading-6", "body", "toggle-task", "line-up", "line-down", "duplicate-line", "duplicate-line-up", "delete-line"])
     }
 
     /// A menu item with a key takes the key from every view, dimmed or not:
@@ -203,8 +206,8 @@ private final class KeyCounter: NSView {
 
     /// A symbol name that is not there draws nothing, and nothing says so.
     @Test func everySymbolOfTheMenusIsThere() throws {
-        var names = Set(FormatCommand.all.map(\.symbol) + ShortcutList.extra.map(\.symbol))
-        for file in ["DaftarApp.swift", "EditorModes.swift", "ProblemsView.swift", "FormatCommands.swift"] {
+        var names = Set(FormatCommand.all.map(\.symbol) + CommandSymbols.byID.values)
+        for file in ["MenuCommands.swift", "FormatCommands.swift", "WindowModel.swift"] {
             for match in try Self.source(file).matches(of: /systemImage: "([^"]+)"/) { names.insert(String(match.1)) }
         }
         #expect(names.count > 60)
@@ -213,13 +216,14 @@ private final class KeyCounter: NSView {
 
     @Test func everyToolbarControlSaysWhatItDoes() throws {
         let source = try Self.source("ContentView.swift")
-        for (name, key) in [("HistoryButton", "⌘["), ("HomeButton", "⇧⌘D"), ("ModePicker", "⌘E"), ("ShareButton", ""), ("TerminalToggle", "⌃`"), ("InspectorButton", "⌥⌘I")] {
+        // Each names its key by the command table's row, never by a key typed by hand.
+        for (name, key) in [("HistoryButton", "go.back"), ("HomeButton", "go.home"), ("ModePicker", "note.edit"), ("ShareButton", ""), ("TerminalToggle", "view.terminal"), ("InspectorButton", "view.inspector")] {
             // HistoryButton is not private: its tooltip is tested by itself.
             let start = try #require(source.range(of: "private struct \(name): View") ?? source.range(of: "\nstruct \(name): View"), "\(name)")
             let rest = source[start.upperBound...]
             let body = rest[..<(rest.range(of: "\nprivate struct ")?.lowerBound ?? rest.endIndex)]
             #expect(body.contains(".help("), "\(name) has no tooltip")
-            if !key.isEmpty { #expect(body.contains(key), "\(name) does not name \(key)") }
+            if !key.isEmpty { #expect(body.contains("CommandTable.mac(\"\(key)\")") || body.contains("\"\(key)\""), "\(name) does not name \(key)") }
         }
         #expect(HistoryButton.help(forward: true, to: nil).contains("⌘]") && HistoryButton.help(forward: false, to: nil).contains("⌘["))
     }
@@ -227,7 +231,7 @@ private final class KeyCounter: NSView {
     // MARK: The picture
 
     @Test(.enabled(if: shortcutsPicture != nil)) func picture() async throws {
-        let rows = ShortcutList.rows(palette: palette(editing: false))
+        let rows = ShortcutList.rows()
         let sections = ShortcutList.sections(rows).filter { ["Edit", "Format", "Window", "Help"].contains($0.group) }
         for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
             let size = CGSize(width: 520, height: 1100)

@@ -147,11 +147,15 @@ struct LauncherView: View {
                             if asked.mode == .commands {
                                 ForEach(Array(commands.enumerated()), id: \.offset) { index, result in
                                     let command = result.command
+                                    // A toggle says whether it is on; its title stays.
+                                    let state = command.on.map { $0 ? "On" : "Off" }
                                     LauncherRow(
                                         symbol: command.symbol, title: command.title, marks: Set(result.positions),
-                                        detail: command.group, shortcut: command.shortcut, chosen: index == selected)
+                                        detail: [command.group, state].compactMap { $0 }.joined(separator: " · "), shortcut: command.shortcut,
+                                        chosen: index == selected)
                                         .onTapGesture { selected = index; submit(.here, commands: commands) }
-                                        .accessibilityRow(command.shortcut.isEmpty ? command.title : "\(command.title), \(command.shortcut)", selected: index == selected) {
+                                        .accessibilityRow([command.title, state, command.shortcut.isEmpty ? nil : command.shortcut].compactMap { $0 }.joined(separator: ", "),
+                                                          selected: index == selected) {
                                             selected = index
                                             submit(.here, commands: commands)
                                         }

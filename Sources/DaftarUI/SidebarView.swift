@@ -305,6 +305,8 @@ struct FilesList: View {
             else { store.treeBook.reveal(path) }
         case .file(let path) where clicked && store.folder(path) != nil:
             store.treeBook.toggle(path)
+            // New Note goes in the folder chosen last.
+            model.selectedFolder = path
         default: break
         }
     }

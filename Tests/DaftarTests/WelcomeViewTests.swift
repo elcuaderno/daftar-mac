@@ -164,7 +164,7 @@ import Testing
         var found = try await views.elements(HomeView(model: model, pane: model.focused).environment(store))
         views.expectNamedButtons(found)
         var buttons = found.filter { $0.role == NSAccessibility.Role.button.rawValue }.map(\.name)
-        #expect(buttons.contains("New Note") && buttons.contains("Scratchpad") && buttons.contains("Quick Open"), "\(buttons)")
+        #expect(buttons.contains("New Note") && buttons.contains("Inbox") && buttons.contains("Quick Open"), "\(buttons)")
         #expect(found.contains { ($0.name + $0.value).contains("Nothing here yet.") })
         // A note read is a list, and the offer goes.
         model.open("One.md", store: store)

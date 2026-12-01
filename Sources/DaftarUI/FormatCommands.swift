@@ -2,43 +2,55 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// One command of the Format menu: what it is called, its picture, its
-/// shortcut and what it does in the editor. The menu, the palette, the
-/// format bar's tooltips and the list of shortcuts are all written from
-/// `FormatCommand.all`, so a key is named in one place.
+/// One command of the Format menu: its picture, its part of the menu and
+/// what it does in the editor; its title and key are the command table's
+/// row `format.<id>`. The menu, the palette, the format bar's tooltips and
+/// the list of shortcuts are all written from them, so a key is named in one place.
 struct FormatCommand: Identifiable {
     var id: String
-    var title: String
     var symbol: String
-    /// The shortcut as a menu shows it.
-    var keys: String
     /// The part of the menu it is in; a divider stands between two parts.
     var part: Int
     var run: @MainActor (NoteTextView) -> Void
+    /// The table's row of the command, read once: every key typed asks `combo`.
+    let row: CommandTable.Command
+    let combo: KeyCombo?
 
-    var combo: KeyCombo? { KeyCombo.parse(keys) }
+    init(id: String, symbol: String, part: Int, run: @escaping @MainActor (NoteTextView) -> Void) {
+        self.id = id
+        self.symbol = symbol
+        self.part = part
+        self.run = run
+        row = CommandTable.mac("format." + id)
+        combo = KeyCombo.parse(row.key)
+    }
+
+    var title: String { row.title }
+    /// The shortcut as a menu shows it.
+    var keys: String { row.key }
     /// What a button of this command says under the pointer, and to VoiceOver.
-    var help: String { "\(title.replacingOccurrences(of: "…", with: "")) (\(keys))" }
+    var help: String { row.help }
 
     static let all: [FormatCommand] =
         [
-            FormatCommand(id: "bold", title: "Bold", symbol: "bold", keys: "⌘B", part: 0) { $0.wrap("**") },
-            FormatCommand(id: "italic", title: "Italic", symbol: "italic", keys: "⌘I", part: 0) { $0.wrap("*") },
-            FormatCommand(id: "highlight", title: "Highlight", symbol: "highlighter", keys: "⇧⌘H", part: 0) { $0.wrap("==") },
-            FormatCommand(id: "strikethrough", title: "Strikethrough", symbol: "strikethrough", keys: "⇧⌘X", part: 0) { $0.wrap("~~") },
-            FormatCommand(id: "code", title: "Inline Code", symbol: "chevron.left.forwardslash.chevron.right", keys: "⇧⌘C", part: 0) { $0.wrap("`") },
-            FormatCommand(id: "link", title: "Link to Note…", symbol: "link", keys: "⌘K", part: 0) { $0.insertLink() },
+            FormatCommand(id: "bold", symbol: "bold", part: 0) { $0.wrap("**") },
+            FormatCommand(id: "italic", symbol: "italic", part: 0) { $0.wrap("*") },
+            FormatCommand(id: "highlight", symbol: "highlighter", part: 0) { $0.wrap("==") },
+            FormatCommand(id: "strikethrough", symbol: "strikethrough", part: 0) { $0.wrap("~~") },
+            FormatCommand(id: "code", symbol: "chevron.left.forwardslash.chevron.right", part: 0) { $0.wrap("`") },
+            FormatCommand(id: "link", symbol: "link", part: 0) { $0.insertLink() },
         ]
         + (1...6).map { level in
-            FormatCommand(id: "heading-\(level)", title: "Heading \(level)", symbol: "\(level).square", keys: "⌥⌘\(level)", part: 1) { $0.setHeading(level: level) }
+            FormatCommand(id: "heading-\(level)", symbol: "\(level).square", part: 1) { $0.setHeading(level: level) }
         }
         + [
-            FormatCommand(id: "body", title: "Body", symbol: "text.alignleft", keys: "⌥⌘0", part: 1) { $0.setHeading(level: 0) },
-            FormatCommand(id: "toggle-task", title: "Toggle Task", symbol: "checkmark.square", keys: "⌘↩", part: 2) { $0.toggleTask() },
-            FormatCommand(id: "line-up", title: "Move Line Up", symbol: "arrow.up", keys: "⌥↑", part: 2) { $0.moveLines(up: true) },
-            FormatCommand(id: "line-down", title: "Move Line Down", symbol: "arrow.down", keys: "⌥↓", part: 2) { $0.moveLines(up: false) },
-            FormatCommand(id: "duplicate-line", title: "Duplicate Line", symbol: "plus.square.on.square", keys: "⌥⇧↓", part: 2) { $0.duplicateLines(up: false) },
-            FormatCommand(id: "delete-line", title: "Delete Line", symbol: "delete.left", keys: "⇧⌘K", part: 2) { $0.deleteLines() },
+            FormatCommand(id: "body", symbol: "text.alignleft", part: 1) { $0.setHeading(level: 0) },
+            FormatCommand(id: "toggle-task", symbol: "checkmark.square", part: 2) { $0.toggleTask() },
+            FormatCommand(id: "line-up", symbol: "arrow.up", part: 2) { $0.moveLines(up: true) },
+            FormatCommand(id: "line-down", symbol: "arrow.down", part: 2) { $0.moveLines(up: false) },
+            FormatCommand(id: "duplicate-line", symbol: "plus.square.on.square", part: 2) { $0.duplicateLines(up: false) },
+            FormatCommand(id: "duplicate-line-up", symbol: "plus.square.on.square.fill", part: 2) { $0.duplicateLines(up: true) },
+            FormatCommand(id: "delete-line", symbol: "delete.left", part: 2) { $0.deleteLines() },
         ]
 
     static func named(_ id: String) -> FormatCommand? { all.first { $0.id == id } }
@@ -97,9 +109,10 @@ extension NoteTextView {
 }
 
 /// The Format menu: every formatting key of the editor, where a Mac app
-/// shows them. It is the visible record of the keys, and the mouse's way to
-/// them: the keys themselves are the editor's own (`performKeyEquivalent`,
-/// `keyDown`), and `FormatKeys` keeps the menu from ever taking one.
+/// shows them, then Structure, the edits of a note's sections. The Format
+/// keys are the visible record of the editor's own (`performKeyEquivalent`,
+/// `keyDown`), and `FormatKeys` keeps the menu from ever taking one;
+/// Structure's are menu keys.
 struct FormatCommands: Commands {
     var window: WindowModel?
     var store: VaultStore
@@ -107,31 +120,24 @@ struct FormatCommands: Commands {
     var body: some Commands {
         // The plain editor of a note: Neovim mode has its own keys.
         let off = window?.editing != true || window?.showsPage == true || store.settings.vimMode || store.readOnly
+        let structure = window?.showsText != true || store.readOnly
         CommandMenu("Format") {
             ForEach(0..<3, id: \.self) { part in
                 if part > 0 { Divider() }
                 ForEach(FormatCommand.all.filter { $0.part == part }) { command in
-                    Button { FormatCommand.send(command.id) } label: { Label(command.title, systemImage: command.symbol) }
-                        .keyboardShortcut(command.combo?.shortcut)
+                    TableCommand(id: "format." + command.id) { FormatCommand.send(command.id) }
                         .disabled(off)
                 }
             }
-        }
-    }
-}
-
-/// Help › Keyboard Shortcuts (⌘/), and the project's page.
-struct HelpCommands: Commands {
-    var window: WindowModel?
-
-    static let page = URL(string: "https://github.com/parham-alvani/notes-mac#readme")!
-
-    var body: some Commands {
-        CommandGroup(replacing: .help) {
-            Button { window?.shortcuts = true } label: { Label("Keyboard Shortcuts", systemImage: "keyboard") }
-                .keyboardShortcut("/", modifiers: .command)
-                .disabled(window == nil)
-            Button { NSWorkspace.shared.open(Self.page) } label: { Label("Daftar on GitHub", systemImage: "book") }
+            Divider()
+            Menu("Structure") {
+                TableCommand(id: "structure.rename-heading") { window?.renameHeading(store: store) }
+                TableCommand(id: "structure.section-up") { window?.moveSection(up: true, store: store) }
+                TableCommand(id: "structure.section-down") { window?.moveSection(up: false, store: store) }
+                TableCommand(id: "structure.sort-headings") { window?.sortHeadings(store: store) }
+                TableCommand(id: "structure.sort-tasks") { window?.sortTasks(store: store) }
+            }
+            .disabled(structure)
         }
     }
 }

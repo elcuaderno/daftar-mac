@@ -278,7 +278,7 @@ struct CaptureSettings: View {
                 TextField("Scratchpad note", text: $settings.scratchpadNote, prompt: Text("Scratchpad.md"))
                     .fromVault("scratchpad.note", settings)
             } footer: {
-                Text("⌥⌘S opens the scratchpad, one inbox note, in the editor, and makes it empty when it is not there yet. To capture into it, name it as the note above.")
+                Text("Go to Inbox (\(CommandTable.mac("go.inbox").key)) opens the scratchpad, one inbox note, in the editor, and makes it empty when it is not there yet. To capture into it, name it as the note above.")
             }
         }
         .formStyle(.grouped)

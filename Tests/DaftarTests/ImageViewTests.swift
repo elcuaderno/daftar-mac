@@ -109,9 +109,14 @@ import WebKit
     }
 
     @Test func thePaletteOffersZoomNotTheNotesCommands() {
-        let ids = PaletteCommands.image(model: WindowModel(), store: store).map(\.id)
-        #expect(ids == ["image-in", "image-out", "image-fit", "image-actual", "image-external"])
-        #expect(PaletteCommands.textOnly.isSuperset(of: ["edit", "find", "pdf", "read-aloud", "history"]))
+        let model = WindowModel()
+        model.open("uploads/shape.svg", store: store)
+        let environment = EnvironmentValues()
+        let ids = Set(PaletteCommands.all(model: model, store: store, openWindow: environment.openWindow, openSettings: environment.openSettings).map(\.id))
+        // The View menu's zoom, under its own titles, acts on the picture; Zoom to Fit is only for a picture.
+        #expect(ids.isSuperset(of: ["view.zoom-in", "view.zoom-out", "view.zoom-fit", "view.actual-size"]))
+        #expect(ids.isDisjoint(with: PaletteCommands.textOnly))
+        #expect(PaletteCommands.textOnly.isSuperset(of: ["note.edit", "edit.find", "note.export-pdf", "edit.read-aloud", "note.history"]))
     }
 
     @Test func anAnimatedGIFMovesInTheEditorAndAStillOneDoesNot() throws {

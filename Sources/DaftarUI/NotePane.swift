@@ -460,7 +460,7 @@ struct PaneCloseButton: View {
         Button(action: action) { Image(systemName: "xmark").font(.caption.weight(.semibold)) }
             .buttonStyle(.borderless)
             .foregroundStyle(.secondary)
-            .help("Close this pane (⌘\\)")
+            .help("Close this pane (\(CommandTable.mac("view.split").key))")
             .accessibilityLabel("Close Pane")
     }
 }

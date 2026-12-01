@@ -258,7 +258,7 @@ struct TodayPage: View {
         if chip.kind == .cards {
             Button { model.showsDrill = true } label: { drawn }
                 .buttonStyle(.plain)
-                .help("Review the cards due (⇧⌘R)")
+                .help("Review the cards due")
                 .accessibilityHint("Opens Review Cards")
         } else if let target = chip.target {
             Button { jump(target) } label: { drawn }

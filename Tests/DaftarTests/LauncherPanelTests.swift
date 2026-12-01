@@ -233,15 +233,15 @@ private struct KeysProbe: NSViewRepresentable {
         try await wait { model.showsBoard }
         #expect(model.showsBoard)
         // Every tab of the window has the commands used last.
-        #expect(model.usedCommands == ["board"])
+        #expect(model.usedCommands == ["go.board"])
         let second = tabs.add()
-        #expect(second.usedCommands == ["board"])
-        second.used("today")
-        #expect(model.usedCommands == ["today", "board"])
+        #expect(second.usedCommands == ["go.board"])
+        second.used("go.today")
+        #expect(model.usedCommands == ["go.today", "go.board"])
         // A tab with no window keeps its own.
         let alone = WindowModel()
-        alone.used("home")
-        #expect(alone.usedCommands == ["home"] && model.usedCommands.first == "today")
+        alone.used("go.home")
+        #expect(alone.usedCommands == ["go.home"] && model.usedCommands.first == "go.today")
     }
 
     /// ⌘W with the panel open closes the panel and no tab, and the tab keys wait for it.

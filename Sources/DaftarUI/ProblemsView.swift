@@ -2,48 +2,6 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// View › Problems (⇧⌘M) and Edit › Format Note (⌥⇧⌘F).
-struct ProblemsCommands: Commands {
-    var window: WindowModel?
-    var store: VaultStore
-
-    var body: some Commands {
-        CommandGroup(after: .textEditing) {
-            Button("Format Note", systemImage: "wand.and.stars") { window?.formatNote(store: store) }
-                .keyboardShortcut("f", modifiers: [.command, .option, .shift])
-                .disabled(window?.canFormat != true || store.readOnly)
-        }
-        CommandGroup(after: .sidebar) {
-            Button(window?.problems == true ? "Hide Problems" : "Show Problems", systemImage: "exclamationmark.triangle") { window?.toggleProblems(store: store) }
-                .keyboardShortcut("m", modifiers: [.command, .shift])
-                .disabled(window == nil || store.root == nil)
-        }
-    }
-}
-
-extension PaletteCommands {
-    /// The Problems panel, Fix All and Format Note, for the palette.
-    static func problems(model: WindowModel, store: VaultStore) -> [PaletteCommand] {
-        var out = [
-            PaletteCommand(
-                id: "problems", title: model.problems ? "Hide Problems" : "Show Problems", group: "View",
-                symbol: "exclamationmark.triangle.fill", color: Palette.red, shortcut: "⇧⌘M"
-            ) {
-                model.toggleProblems(store: store)
-            },
-            PaletteCommand(id: "fix-vault", title: "Fix All Problems in the Vault", group: "Edit", symbol: "wand.and.stars", color: Palette.green) {
-                store.checks.fixAll()
-            },
-        ]
-        if model.canFormat {
-            out.append(PaletteCommand(id: "format-note", title: "Format Note", group: "Edit", symbol: "text.alignleft", color: Palette.aqua, shortcut: "⌥⇧⌘F") {
-                model.formatNote(store: store)
-            })
-        }
-        return out
-    }
-}
-
 extension WindowModel {
     /// A Markdown note is on screen: Format Note acts on it.
     var canFormat: Bool { showsText && path.map(Vault.isNote) == true }
@@ -88,7 +46,7 @@ struct ProblemsButton: View {
                 .foregroundStyle(counts.errors > 0 ? Palette.red : counts.warnings > 0 ? Palette.yellow : .secondary)
         }
         .badge(counts.errors > 0 ? counts.errors : counts.warnings)
-        .help("Problems: \(counts.spoken) (⇧⌘M)")
+        .help("Problems: \(counts.spoken) (\(CommandTable.mac("view.problems").key))")
         .accessibilityLabel("Problems")
         .accessibilityValue(counts.spoken)
     }
@@ -160,7 +118,7 @@ struct ProblemsPanel: View {
             Button(action: close) { Image(systemName: "xmark").font(.caption.weight(.semibold)) }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
-                .help("Hide the panel (Escape, ⇧⌘M)")
+                .help("Hide the panel (Escape, \(CommandTable.mac("view.problems").key))")
                 .accessibilityLabel("Hide Problems")
         }
         .padding(.horizontal, 12)

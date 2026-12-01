@@ -6,8 +6,11 @@ import Testing
 
 @MainActor
 @Suite struct PaletteTests {
-    let commands = ["New Note", "New Folder", "Open Random Note", "Rename", "Sync Now", "Show the Graph"].map { title in
-        PaletteCommand(id: title, title: title, group: "Test", symbol: "star", color: .orange) {}
+    let commands = [
+        ("file.new-note", "New Note"), ("file.new-folder", "New Folder"), ("go.random-note", "Open Random Note"), ("note.rename", "Rename"),
+        ("file.sync", "Sync Now"), ("note.graph", "Show the Graph"),
+    ].map { id, title in
+        PaletteCommand(id: id, title: title, group: "Test", symbol: "star", color: .orange) {}
     }
 
     @Test func ranksByTheMatch() {
@@ -18,9 +21,9 @@ import Testing
     }
 
     @Test func recentCommandsComeFirst() {
-        #expect(PaletteCommands.filter(commands, "", recent: ["Sync Now"]).first?.command.title == "Sync Now")
+        #expect(PaletteCommands.filter(commands, "", recent: ["file.sync"]).first?.command.title == "Sync Now")
         // A recent command wins a near tie.
-        #expect(PaletteCommands.filter(commands, "new", recent: ["New Folder"]).first?.command.title == "New Folder")
+        #expect(PaletteCommands.filter(commands, "new", recent: ["file.new-folder"]).first?.command.title == "New Folder")
     }
 
     @Test func theMatchedLettersAreMarked() {

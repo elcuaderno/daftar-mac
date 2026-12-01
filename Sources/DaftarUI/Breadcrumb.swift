@@ -86,7 +86,7 @@ struct Breadcrumb: View {
             Button { if let earlier { model.open(earlier, store: store) } } label: { Image(systemName: "chevron.left") }
                 .disabled(earlier == nil)
                 .accessibilityLabel(earlier.map { "Previous \(periodic.period.noun): \(Vault.title(of: $0))" } ?? "No earlier note")
-                .help(earlier.map { "Previous: \(Vault.title(of: $0)) (⌥⌘←)" } ?? "No earlier note")
+                .help(earlier.map { "Previous: \(Vault.title(of: $0)) (\(CommandTable.mac("go.previous-period").key))" } ?? "No earlier note")
             Menu {
                 Button(periodic.period.current) { model.openPeriodicNote(store: store) }
                 if !years.isEmpty {
@@ -107,7 +107,7 @@ struct Breadcrumb: View {
             Button { if let later { model.open(later, store: store) } } label: { Image(systemName: "chevron.right") }
                 .disabled(later == nil)
                 .accessibilityLabel(later.map { "Next \(periodic.period.noun): \(Vault.title(of: $0))" } ?? "No later note")
-                .help(later.map { "Next: \(Vault.title(of: $0)) (⌥⌘→)" } ?? "No later note")
+                .help(later.map { "Next: \(Vault.title(of: $0)) (\(CommandTable.mac("go.next-period").key))" } ?? "No later note")
         }
         .buttonStyle(.borderless)
         .foregroundStyle(Palette.aqua)

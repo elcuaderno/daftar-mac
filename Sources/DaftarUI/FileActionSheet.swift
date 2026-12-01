@@ -93,7 +93,7 @@ struct FileActionSheet: View {
 
     private var subtitle: String {
         switch action {
-        case .newNote(let folder), .newFolder(let folder), .extract(let folder, _): "In " + where_(folder)
+        case .newNote(let folder, _, _), .newFolder(let folder), .extract(let folder, _): "In " + where_(folder)
         case .rename(let path), .move(let path), .delete(let path): path
         }
     }
@@ -263,10 +263,11 @@ struct FileActionSheet: View {
 
     private func prepare() {
         switch action {
-        case .newNote(let folder):
-            name = shortName(VaultMoves.freeName("Untitled", in: folder, files: store.index.files))
-            // The folder's own template (`[folders."<folder>"] template`), when it is a note of the vault.
-            template = store.folderTemplate(in: folder)
+        case .newNote(let folder, let named, let text):
+            name = named.isEmpty ? shortName(VaultMoves.freeName("Untitled", in: folder, files: store.index.files)) : named
+            // The folder's own template (`[folders."<folder>"] template`), when it is a note of the vault;
+            // a note given its starting text (an epic, an application) starts with that.
+            template = text.isEmpty ? store.folderTemplate(in: folder) : nil
         case .newFolder(let parent):
             name = shortName(VaultMoves.freeName("New Folder", ext: "", in: parent, files: store.index.files.union(store.index.emptyFolders)))
         case .rename(let path):
@@ -287,8 +288,8 @@ struct FileActionSheet: View {
         defer { working = false }
         do {
             switch action {
-            case .newNote(let folder):
-                let text = template.map { store.filled(template: $0, name: name.trimmingCharacters(in: .whitespaces)) } ?? ""
+            case .newNote(let folder, _, let start):
+                let text = template.map { store.filled(template: $0, name: name.trimmingCharacters(in: .whitespaces)) } ?? start
                 let path = try store.createNote(named: name, in: folder, text: text)
                 model.open(path, store: store)
                 model.editing = true

@@ -51,7 +51,7 @@ struct ContentView: View {
         // Quick Open and the command palette: a panel over the window, not a sheet.
         .overlay { LauncherLayer(tabs: tabs) }
         .sheet(isPresented: $model.shortcuts) {
-            ShortcutsSheet(model: model)
+            ShortcutsSheet()
         }
         .sheet(isPresented: $model.graph) {
             GraphView(model: model)
@@ -82,10 +82,9 @@ struct ContentView: View {
             FileActionSheet(action: action, model: model)
         }
         .overlay(alignment: .bottom) { NoticeBanner(tabs: tabs) }
-        // ⌘O opens the switcher too, as in the vault's Obsidian hotkeys.
+        // ⌘O, Open Quickly's second key in the table, opens the switcher too, as in the vault's Obsidian hotkeys.
         .background {
-            Button("Quick Open") { model.openSwitcher() }
-                .keyboardShortcut("o")
+            TableCommand(id: "go.quick-open", key: 1) { model.openSwitcher() }
                 .opacity(0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -207,7 +206,7 @@ struct HistoryButton: View {
 
     /// The button's tooltip: where a click leads.
     static func help(forward: Bool, to stop: Stop?) -> String {
-        let key = forward ? "⌘]" : "⌘["
+        let key = CommandTable.mac(forward ? "go.forward" : "go.back").key
         guard let stop else { return forward ? "Nothing to go forward to (\(key))" : "Nothing to go back to (\(key))" }
         return "\(forward ? "Forward" : "Back") to \(stop.title) (\(key)); hold for more"
     }
@@ -221,7 +220,7 @@ private struct HomeButton: View {
         let model = tabs.chrome
         Button { model.goHome() } label: { Label("Home", systemImage: "house") }
             .disabled(model.showsHome)
-            .help("Show the home page (⇧⌘D)")
+            .help("Show the home page (\(CommandTable.mac("go.home").key))")
     }
 }
 
@@ -268,7 +267,7 @@ private struct TerminalToggle: View {
     var body: some View {
         @Bindable var model = tabs.chrome
         Toggle(isOn: $model.terminal) { Label("Terminal", systemImage: "apple.terminal") }
-            .help("Show or hide a terminal in the vault's folder (⌃`)")
+            .help("Show or hide a terminal in the vault's folder (\(CommandTable.mac("view.terminal").key))")
     }
 }
 
@@ -278,7 +277,7 @@ private struct InspectorButton: View {
 
     var body: some View {
         Button { tabs.chrome.inspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
-            .help("Show or hide the outline and backlinks (⌥⌘I)")
+            .help("Show or hide the outline and backlinks (\(CommandTable.mac("view.inspector").key))")
     }
 }
 
@@ -413,7 +412,7 @@ private struct ModePicker: View {
         }
         .pickerStyle(.segmented)
         .disabled(!model.showsText || store.readOnly)
-        .help(store.readOnly ? ReadOnlyBadge.explanation : "Read or edit the note (⌘E)")
+        .help(store.readOnly ? ReadOnlyBadge.explanation : "Read or edit the note (\(CommandTable.mac("note.edit").key))")
     }
 }
 

@@ -228,21 +228,20 @@ func askToForget(_ vault: VaultStore.ListedVault, store: VaultStore) {
 }
 
 extension PaletteCommands {
-    /// Switch Vault and Forget Vault: a command for each vault of the list
-    /// that is not in use, a missing one left out of Switch, then Open Vault….
+    /// The commands made from the vaults (`docs/specs/redesign.md`, 8.1):
+    /// Switch to Vault for each vault of the list that is not in use, a
+    /// missing one left out, and Forget Vault for each not in use. Open
+    /// Vault… and Forget Vault… are the table's.
     static func vaults(store: VaultStore) -> [PaletteCommand] {
         var out: [PaletteCommand] = []
         let listed = store.listedVaults
         for vault in listed where !vault.inUse && !vault.missing {
-            out.append(PaletteCommand(id: "switch-vault-" + vault.path, title: "Switch Vault: \(vault.name)", group: "Vault", symbol: "books.vertical.fill", color: Palette.blue) {
+            out.append(PaletteCommand(id: "vault:" + vault.path, title: "Switch to Vault: \(vault.name)", group: "File", symbol: "books.vertical", color: Palette.blue, aliases: ["switch vault"]) {
                 store.open(URL(filePath: vault.path))
             })
         }
-        out.append(PaletteCommand(id: "open-vault", title: "Switch Vault: Open Vault…", group: "Vault", symbol: "folder.badge.plus", color: Palette.yellow, shortcut: "⇧⌘O") {
-            chooseVault(store)
-        })
         for vault in listed where !vault.inUse {
-            out.append(PaletteCommand(id: "forget-vault-" + vault.path, title: "Forget Vault: \(vault.name)", group: "Vault", symbol: "minus.circle.fill", color: Palette.red) {
+            out.append(PaletteCommand(id: "forget-vault:" + vault.path, title: "Forget Vault: \(vault.name)", group: "File", symbol: "minus.circle", color: Palette.red) {
                 askToForget(vault, store: store)
             })
         }

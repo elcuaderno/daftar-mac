@@ -11,7 +11,10 @@ final class WindowModel {
     /// the note in [request]. A page shown, or put away, is a stop of the
     /// focused pane's history, unless Back or Forward brought it.
     var page: Page? {
-        didSet { if page != oldValue, !travelling { focused.visited(page: page) } }
+        didSet {
+            if let view = page?.taskView { taskView = view }
+            if page != oldValue, !travelling { focused.visited(page: page) }
+        }
     }
     /// Back or Forward is showing a stop: it is not a new one.
     @ObservationIgnored private var travelling = false
@@ -50,6 +53,12 @@ final class WindowModel {
     var showsWaiting: Bool {
         get { page == .waiting }
         set { page = newValue ? .waiting : (page == .waiting ? nil : page) }
+    }
+    /// The Tasks view shown last in the window, for Go to Tasks (⌘4): Ready the first time.
+    @ObservationIgnored var taskView: TaskView = .ready
+    var showsUpcoming: Bool {
+        get { page == .upcoming }
+        set { page = newValue ? .upcoming : (page == .upcoming ? nil : page) }
     }
     var showsEpics: Bool {
         get { page == .epics }
@@ -351,6 +360,7 @@ final class WindowModel {
         }
         (pane ?? focused).open(path, heading: heading, line: line)
         page = nil
+        selectedFolder = nil
         recent.removeAll { $0 == path }
         recent.insert(path, at: 0)
         if recent.count > 30 { recent.removeLast() }
@@ -563,9 +573,10 @@ final class WindowModel {
     }
 
     /// `daftar://open?path=Folder/Note.md[&line=12][&mode=edit]`, which the
-    /// notifications use, `daftar://open?path=today` (or `board`, `drill`, `jobs`),
-    /// `daftar://terminal`, and `daftar://new-task?text=…` (New Daftar Task
-    /// from another app), which only fills the form.
+    /// notifications use, `daftar://open?path=<place>` (`docs/specs/redesign.md`,
+    /// 3.7: `today`, `upcoming`, `tasks`, `board`, `review-cards`, the old
+    /// `jobs` and `drill` too), `daftar://terminal`, and
+    /// `daftar://new-task?text=…` (New Daftar Task from another app), which only fills the form.
     func handle(_ url: URL, store: VaultStore) {
         guard url.scheme == "daftar" else { return }
         if url.host == "terminal" {
@@ -578,13 +589,40 @@ final class WindowModel {
         }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard url.host == "open", let path = items.first(where: { $0.name == "path" })?.value else { return }
-        if let named = Page(named: path) {
-            page = named
+        if let place = Destination(id: path) {
+            open(place, store: store)
+            return
+        }
+        // A word with no `.` or `/` that is no file of the vault names a place no app has.
+        if !path.contains("."), !path.contains("/"), !store.index.files.contains(path) {
+            store.notice = Destination.unknown(path)
             return
         }
         // `&line=12`, zero-based as the index counts: the task a row of the menu bar was.
         open(path, line: items.first { $0.name == "line" }?.value.flatMap(Int.init), store: store)
         editing = items.contains { $0.name == "mode" && $0.value == "edit" }
+    }
+
+    /// A place, as its key, its sidebar row and its link open it. A place the
+    /// Mac has not built yet opens Today and says so.
+    func open(_ place: Destination, store: VaultStore) {
+        guard place.isBuilt(on: .mac, CommandTable.shipped) else {
+            page = .today
+            store.notice = place.notBuilt(app: "macOS")
+            return
+        }
+        switch place {
+        case .inbox: openScratchpad(store: store)
+        case .tasks: page = Page(taskView)
+        case .review: openReview(store: store)
+        case .weeklyReview: openWeeklyReview(store: store)
+        default: if let page = Page(place) { self.page = page }
+        }
+    }
+
+    /// Go to Review (⌘6), until its page: Review Cards when cards are due, else this week's review.
+    func openReview(store: VaultStore) {
+        if store.drill.counts.due > 0 { page = .drill } else { openWeeklyReview(store: store) }
     }
 
     func searchTag(_ tag: String) {
@@ -612,9 +650,12 @@ final class WindowModel {
         }
     }
 
-    /// The folder a new note goes in: the open note's, as Obsidian's
-    /// "new file location: current" does.
+    /// The folder chosen last in the sidebar's tree, until a note is opened.
+    var selectedFolder: String?
+    /// The folder a new note goes in (`docs/specs/redesign.md`, 10.1): the
+    /// folder chosen in the tree, else the open note's, else the vault's root.
     var currentFolder: String {
+        if let selectedFolder { return selectedFolder }
         guard let path, !showsPage else { return "" }
         return path.split(separator: "/").dropLast().joined(separator: "/")
     }
@@ -663,7 +704,8 @@ struct ReplaceTarget: Identifiable, Equatable {
 
 /// A file command, and the file or folder it acts on.
 enum FileAction: Identifiable, Equatable {
-    case newNote(folder: String)
+    /// A new note in [folder], named [name] and starting with [text] when they are not empty.
+    case newNote(folder: String, name: String = "", text: String = "")
     case newFolder(parent: String)
     case rename(String)
     case move(String)
@@ -673,7 +715,7 @@ enum FileAction: Identifiable, Equatable {
 
     var id: String {
         switch self {
-        case .newNote(let folder): "note:" + folder
+        case .newNote(let folder, let name, let text): "note:\(folder):\(name):\(text.hashValue)"
         case .newFolder(let parent): "folder:" + parent
         case .rename(let path): "rename:" + path
         case .move(let path): "move:" + path
@@ -839,9 +881,12 @@ enum NSPalette {
     }
 }
 
-/// A page the detail column shows in place of a note.
+/// A page the detail column shows in place of a note. Its raw value is kept
+/// in `tabs-<hash>.json`, so `drill` and `jobs` stay as they were written.
 enum Page: String, Hashable {
     case today, board
+    /// The next seven days (`UpcomingView`).
+    case upcoming
     /// Review Cards: the drill cards due (`DrillView`).
     case drill
     /// The job search's board (`JobBoardView`).
@@ -851,15 +896,47 @@ enum Page: String, Hashable {
     /// The epics on a board (`EpicsBoardView`).
     case epics
 
-    /// The page a `daftar://open?path=` names: `today`, `board`, `drill`,
-    /// `jobs`, `ready`, `waiting`, `epics`.
-    init?(named: String) { self.init(rawValue: named) }
+    /// The page a place opens, when it is a page.
+    init?(_ destination: Destination) {
+        switch destination {
+        case .today: self = .today
+        case .upcoming: self = .upcoming
+        case .ready: self = .ready
+        case .waiting: self = .waiting
+        case .board: self = .board
+        case .epics: self = .epics
+        case .jobSearch: self = .jobs
+        case .reviewCards: self = .drill
+        default: return nil
+        }
+    }
 
-    /// The page's name, as its tab and the menus have it.
+    /// The Tasks view the page is, when it is one.
+    var taskView: TaskView? {
+        switch self {
+        case .ready: .ready
+        case .waiting: .waiting
+        case .board: .board
+        case .epics: .epics
+        default: nil
+        }
+    }
+
+    init(_ view: TaskView) {
+        switch view {
+        case .ready: self = .ready
+        case .waiting: self = .waiting
+        case .board: self = .board
+        case .epics: self = .epics
+        }
+    }
+
+    /// The page's name, as its tab, its header and the sidebar have it.
     var title: String {
         switch self {
         case .today: "Today"
         case .board: "Board"
+        case .upcoming: "Upcoming"
         case .drill: "Review Cards"
         case .jobs: "Job Search"
         case .ready: "Ready"
@@ -868,16 +945,17 @@ enum Page: String, Hashable {
         }
     }
 
-    /// The page's SF Symbol, as the command palette has it.
+    /// The page's SF Symbol, the icon table's (`docs/specs/redesign.md`, 11.3).
     var symbol: String {
         switch self {
-        case .today: "sun.max"
-        case .board: "rectangle.split.3x1"
+        case .today: "checkmark.circle"
+        case .board: "checklist"
+        case .upcoming: "calendar"
         case .drill: "rectangle.on.rectangle.angled"
         case .jobs: "briefcase"
-        case .ready: "checkmark.circle"
+        case .ready: "checkmark.seal"
         case .waiting: "person.crop.circle.badge.clock"
-        case .epics: "flag"
+        case .epics: "flag.2.crossed"
         }
     }
 }

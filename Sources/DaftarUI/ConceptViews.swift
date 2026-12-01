@@ -174,14 +174,3 @@ extension VaultStore {
     }
 }
 
-extension PaletteCommands {
-    /// Mark as Verified, on a concept only.
-    static func concept(model: WindowModel, store: VaultStore) -> [PaletteCommand] {
-        guard !model.showsPage, let path = model.path, store.index.concept(of: path) != nil, !store.readOnly else { return [] }
-        return [
-            PaletteCommand(id: "mark-verified", title: "Mark as Verified", group: "Note", symbol: "checkmark.seal.fill", color: Palette.green) {
-                Task { await store.markVerified(path) }
-            }
-        ]
-    }
-}

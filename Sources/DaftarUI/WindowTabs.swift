@@ -431,7 +431,7 @@ struct TabStrip: View {
                 }
                 .buttonStyle(.plain)
                 .background(Color(nsColor: .quaternarySystemFill), in: Circle())
-                .help("New Tab (⌘T)")
+                .help(CommandTable.mac("file.new-tab").help)
                 .accessibilityLabel("New Tab")
             }
             .padding(.horizontal, 10)
@@ -528,7 +528,7 @@ private struct TabButton: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
-                        .help("Close Tab (⌘W); with ⌥, the other tabs")
+                        .help("\(CommandTable.mac("file.close-tab").help); with ⌥, the other tabs")
                         .accessibilityLabel("Close \(spoken)")
                     }
                 }
