@@ -54,7 +54,9 @@ struct TodayKeys {
         let groups = store.taskGroups(focus: model.focus)
         let layout = store.settings.todayLayout
         var cards = TodayCards.cards(layout).map { card in
-            TaskLists.Cursor.Card(title: card.title, sections: store.taskSections(card.tasks(groups)), folds: card.folds)
+            // Do today's rows kept back by Show all are not places: a step past its last shown row goes on to Slipped and waiting.
+            let tasks = card.title == TodayCards.doToday.title ? TodayCards.doTodayRows(card.tasks(groups), model: model).shown : card.tasks(groups)
+            return TaskLists.Cursor.Card(title: card.title, sections: store.taskSections(tasks), folds: card.folds)
         }
         if layout == .short {
             // Slipped and waiting's two groups, the rows they show; never folded by count, only by their heads.

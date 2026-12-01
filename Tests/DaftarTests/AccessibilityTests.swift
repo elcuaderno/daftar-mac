@@ -120,6 +120,18 @@ import WebKit
         #expect(Set(now.actions) == ["Do Tomorrow", "Edit Task"])
     }
 
+    /// Do today past its first 50 rows ends with `Show all N`, which VoiceOver names
+    /// with the count (a link-style button is a link to it, as Slipped and waiting's is).
+    @Test func doTodaysShowAllIsNamed() async throws {
+        try (0..<60).map { "- [ ] Late \($0) 📅 2020-01-02\n" }.joined().write(to: root.appending(path: "Work/Late.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        // Tall enough for the 50 rows and the button under them.
+        let found = try await elements(TodayView(model: WindowModel()), size: CGSize(width: 900, height: 4000))
+        expectNamedButtons(found)
+        #expect(found.contains { $0.role == NSAccessibility.Role.link.rawValue && $0.name == "Show all 63" })
+        #expect(!found.contains { $0.name.hasPrefix("Late 50,") })
+    }
+
     @Test func boardCardsAreElementsWithTheirTask() async throws {
         let found = try await elements(BoardView(model: WindowModel()), size: CGSize(width: 1400, height: 800))
         expectNamedButtons(found)

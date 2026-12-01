@@ -63,9 +63,9 @@ import Testing
             }
             #expect(redrawn < again * Self.slack, "\(name): \(redrawn) ms again")
         }
-        // Today draws every row of Do today (2,100 overdue and 1,300 in progress here), so drawn whole
-        // again it is a first time; a key that moves the selection draws only what changed (30 ms).
-        show("Today", first: 1500, again: nil) { TodayView(model: $0) }  // 160 ms
+        // Today draws the first 50 of Do today's 3,400 rows (2,100 overdue and 1,300 in progress here) until
+        // Show all: drawing every row took 740 ms again. A key that moves the selection draws only what changed (12 ms).
+        show("Today", first: 1500) { TodayView(model: $0) }  // 340 ms, 35 again
         for _ in 0..<3 {
             let moved = Self.milliseconds {
                 _ = TodayKeys(model: model, store: store).perform(.move(1))

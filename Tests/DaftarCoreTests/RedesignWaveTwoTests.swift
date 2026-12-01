@@ -262,6 +262,15 @@ import Testing
         #expect(TodayLayout.chips(inProgress: 0, slipped: 0, waiting: 0, cards: 1).map(\.text) == ["1 card due"])
     }
 
+    /// Slipped and waiting's groups show five rows before `Show all N`, Do today fifty, as Linux's `SHOWN`.
+    @Test func aListShowsItsFirstRowsUntilShowAll() {
+        let rows = Array(0..<60)
+        #expect(TodayLayout.firstRows(rows, whole: false) == (Array(0..<5), 55))
+        #expect(TodayLayout.firstRows(rows, whole: false, shown: TodayLayout.doTodayShown) == (Array(0..<50), 10))
+        #expect(TodayLayout.firstRows(rows, whole: true, shown: TodayLayout.doTodayShown) == (rows, 0))
+        #expect(TodayLayout.firstRows(Array(0..<50), whole: false, shown: TodayLayout.doTodayShown) == (Array(0..<50), 0))
+    }
+
     @Test func theFocusNarrowsToday() throws {
         let (root, index) = try vault([
             "Tasks/Personal.md": Self.seventeen.joined(separator: "\n") + "\n", "Tasks/HatchUp.md": "- [ ] K 📅 2026-12-01\n",

@@ -194,12 +194,15 @@ public enum TodayLayout {
 
     /// What Slipped and waiting shows of a group before `Show all N`.
     public static let slippedShown = 5
+    /// What Do today shows before `Show all N`, as Linux's `SHOWN`: a page of
+    /// thousands of late tasks costs what it shows, not what it holds.
+    public static let doTodayShown = 50
 
-    /// The first of [all] a group of Slipped and waiting shows, and how many
-    /// it keeps back: none when [whole].
-    public static func firstRows<Item>(_ all: [Item], whole: Bool) -> (shown: [Item], hidden: Int) {
-        if whole || all.count <= slippedShown { return (all, 0) }
-        return (Array(all.prefix(slippedShown)), all.count - slippedShown)
+    /// The first [shown] of [all] (a group of Slipped and waiting, or Do
+    /// today with `doTodayShown`), and how many it keeps back: none when [whole].
+    public static func firstRows<Item>(_ all: [Item], whole: Bool, shown: Int = slippedShown) -> (shown: [Item], hidden: Int) {
+        if whole || all.count <= shown { return (all, 0) }
+        return (Array(all.prefix(shown)), all.count - shown)
     }
 
     /// The weekly review's link: `Weekly review · 21 to 27 Nov`, `28 Nov to 4 Dec` across months.

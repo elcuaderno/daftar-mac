@@ -104,6 +104,12 @@ struct TodayCards: Sendable {
         TodayFolds.id(card: slippedWaiting, section: TaskLists.Section(path: "slipped", project: "", rows: []).id),
         TodayFolds.id(card: slippedWaiting, section: TaskLists.Section(path: "waiting", project: "", rows: []).id),
     ]
+    /// Do today's rows as the page draws them and the keys go through them:
+    /// the first `TodayLayout.doTodayShown` until `Show all N`, and how many are kept back.
+    @MainActor
+    static func doTodayRows<Item>(_ all: [Item], model: WindowModel) -> (shown: [Item], hidden: Int) {
+        TodayLayout.firstRows(all, whole: model.todayWhole.contains(doToday.title), shown: TodayLayout.doTodayShown)
+    }
     /// The cards of [layout], in the page's order.
     static func cards(_ layout: TodayLayout.Layout) -> [TodayCards] { layout == .short ? [doToday] : all }
 }

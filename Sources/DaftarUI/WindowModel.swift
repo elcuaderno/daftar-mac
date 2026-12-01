@@ -46,7 +46,7 @@ final class WindowModel {
     var todayKeysBack = 0
     /// Quick add's field has the keys: the page's key handler, which hears its keys first, leaves them to it.
     @ObservationIgnored var todayTyping = false
-    /// The groups of Slipped and waiting shown whole, `Show all N` (`slipped`, `waiting`): kept while the app runs.
+    /// The lists of Today shown whole, `Show all N`: Do today (`doToday`) and the groups of Slipped and waiting (`slipped`, `waiting`). Kept while the app runs.
     var todayWhole: Set<String> = []
     var showsReady: Bool {
         get { page == .ready }

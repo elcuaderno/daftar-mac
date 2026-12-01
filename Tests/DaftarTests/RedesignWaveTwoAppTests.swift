@@ -168,6 +168,33 @@ import Testing
         #expect(TodayKeys(model: model, store: store).cursor.places.compactMap { $0.task?.task.text } == ["h", "p", "w"])
     }
 
+    /// Do today shows its first 50 rows and `Show all N`, as Linux does: the keys go
+    /// through the rows shown, and a step past the last goes on to Slipped and waiting.
+    @Test func doTodayShowsItsFirstRowsUntilShowAll() throws {
+        try (0..<60).map { "- [ ] m\($0) 📅 2020-01-02\n" }.joined().write(to: root.appending(path: "Tasks/Many.md"), atomically: true, encoding: .utf8)
+        try "- [ ] s ⏳ 2020-01-01\n".write(to: root.appending(path: "Tasks/Teaching.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        let model = WindowModel()
+        // h and p are a day later than the sixty, so the cut keeps them and m0 to m47.
+        let cut = TodayCards.doTodayRows(store.taskGroups(today: .today()).doTodayTasks(today: .today()), model: model)
+        #expect(cut.shown.count == TodayLayout.doTodayShown && cut.hidden == 12)
+        #expect(cut.shown.map(\.task.text).suffix(2) == ["m46", "m47"])
+        // Over 20 rows, the projects start folded: open them, and the rows shown are the places.
+        let keys = TodayKeys(model: model, store: store)
+        for heading in keys.cursor.places where heading.task == nil && heading.card == TodayCards.doToday.title {
+            store.todayFolds.flip(heading.section)
+        }
+        func rows() -> [String] { keys.cursor.places.filter { $0.card == TodayCards.doToday.title }.compactMap { $0.task?.task.text } }
+        #expect(rows().count == 50 && rows().contains("m47") && !rows().contains("m48"))
+        // A step down from the last row shown goes on to Slipped and waiting, not to a row kept back.
+        model.todaySelected = try #require(keys.cursor.places.last { $0.card == TodayCards.doToday.title }).id
+        #expect(keys.perform(.move(1)))
+        #expect(keys.cursor.place(model.todaySelected)?.task?.task.text == "s")
+        // Show all: every row is a place, the folds kept.
+        model.todayWhole.insert(TodayCards.doToday.title)
+        #expect(rows().count == 62 && rows().contains("m59"))
+    }
+
     @Test func aTickShowsAnUndoToast() throws {
         store.toggleTask(path: "Tasks/HatchUp.md", line: 0, status: " ")
         #expect(store.notice == "Completed: h" && store.noticeOffer == .undo)

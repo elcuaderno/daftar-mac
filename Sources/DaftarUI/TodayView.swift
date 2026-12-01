@@ -189,10 +189,12 @@ struct TodayPage: View {
                 .padding(16)
                 .background(Palette.panel, in: RoundedRectangle(cornerRadius: Metrics.radiusLarge, style: .continuous))
         case .doToday:
-            let listed = groups.doToday(today: facts.today)
+            // The first rows until Show all: 3,400 late tasks cost the page what it shows.
+            let cut = TodayCards.doTodayRows(groups.doToday(today: facts.today), model: model)
             TaskListCard(
-                title: "Do today", symbol: "sun.max.fill", tasks: listed.map(\.task), color: Palette.accent, model: model,
-                marks: Dictionary(listed.map { ($0.task.id, $0.part) }) { first, _ in first }, card: TodayCards.doToday.title)
+                title: "Do today", symbol: "sun.max.fill", tasks: cut.shown.map(\.task), color: Palette.accent, model: model,
+                marks: Dictionary(cut.shown.map { ($0.task.id, $0.part) }) { first, _ in first }, card: TodayCards.doToday.title,
+                hidden: cut.hidden, showAll: { _ = model.todayWhole.insert(TodayCards.doToday.title) })
         case .slippedWaiting:
             SlippedWaitingCard(model: model, groups: groups)
         case .links:
