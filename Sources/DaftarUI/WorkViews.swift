@@ -425,7 +425,7 @@ struct EpicsBoardView: View {
     }
 
     private func card(_ card: EpicCard, color: Color, statuses: [String]) -> some View {
-        EpicCardView(card: card, color: color, logo: Self.logo(of: card.epic.path, files: store.index.files))
+        EpicCardView(card: card, color: color, logo: Self.logo(of: card.epic.path, folder: store.logo(of:)))
             .onTapGesture { model.open(card.epic.path, store: store) }
             .focusable(interactions: .activate)
             .onKeyPress(.return) {
@@ -471,14 +471,13 @@ struct EpicsBoardView: View {
     }
 
     /// The logo of the epic's folder or the nearest folder above it with one,
-    /// as the Job Board draws a company's.
-    static func logo(of path: String, files: Set<String>) -> String? {
+    /// as the Job Board draws a company's. [folder] gives a folder's logo:
+    /// the store's, kept until the files change, so a redraw (each hover
+    /// of a drag) does not read every file's name for each card again.
+    static func logo(of path: String, folder logo: (String) -> String?) -> String? {
         var parts = path.split(separator: "/").dropLast()
         while !parts.isEmpty {
-            let folder = parts.joined(separator: "/")
-            for name in Vault.logoNames {
-                if let found = files.first(where: { $0.lowercased() == (folder + "/" + name).lowercased() }) { return found }
-            }
+            if let found = logo(parts.joined(separator: "/")) { return found }
             parts = parts.dropLast()
         }
         return nil

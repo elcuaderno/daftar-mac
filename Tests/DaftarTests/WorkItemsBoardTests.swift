@@ -50,6 +50,31 @@ import Testing
         #expect(TaskWaiting(task: task("- [ ] T"), status: "b").written(two) == "b")
     }
 
+    /// An epic's card takes the logo of its folder or the nearest one
+    /// above, asking each folder once, from the store's kept answers.
+    @Test func anEpicsLogoIsItsNearestFolders() throws {
+        let logos = ["Companies/Acme": "Companies/Acme/Logo.SVG"]
+        var asked: [String] = []
+        let found = EpicsBoardView.logo(of: "Companies/Acme/Epics/Ship.md") { folder in
+            asked.append(folder)
+            return logos[folder]
+        }
+        #expect(found == "Companies/Acme/Logo.SVG")
+        #expect(asked == ["Companies/Acme/Epics", "Companies/Acme"])
+        #expect(EpicsBoardView.logo(of: "Ship.md") { _ in Issue.record("a note at the root has no folder"); return nil } == nil)
+    }
+
+    @Test func theStoresFolderLogoIsTheOneTheBoardShows() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "daftar-epic-logo-\(UUID().uuidString)").standardizedFileURL
+        try FileManager.default.createDirectory(at: root.appending(path: "Companies/Acme/Epics"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".write(to: root.appending(path: "Companies/Acme/Logo.SVG"), atomically: true, encoding: .utf8)
+        try "---\ntype: epic\n---\n".write(to: root.appending(path: "Companies/Acme/Epics/Ship.md"), atomically: true, encoding: .utf8)
+        let store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        store.openSynchronously(root)
+        #expect(EpicsBoardView.logo(of: "Companies/Acme/Epics/Ship.md", folder: store.logo(of:)) == "Companies/Acme/Logo.SVG")
+    }
+
     @Test func theWaitingColumnHasItsOwnColour() {
         let columns = TaskBoard.columns([task("- [w] Release")], by: .status, today: Day(year: 2026, month: 12, day: 1), statuses: statuses)
         let waiting = columns.first { $0.id == "waiting" }
