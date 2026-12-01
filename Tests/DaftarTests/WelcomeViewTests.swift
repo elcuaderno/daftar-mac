@@ -149,7 +149,7 @@ import Testing
         let views = try AccessibilityTests()
         let found = try await views.elements(WelcomeView().environment(store), size: CGSize(width: 800, height: 700))
         let words = found.flatMap { [$0.name, $0.value] }
-        #expect(words.contains { $0.contains("Open the folder of your notes.") })
+        #expect(words.contains { $0.contains("A vault is a folder of Markdown notes, usually a Git repository.") })
         #expect(!words.contains("Recent vaults"))
         #expect(!words.contains { $0.contains("is not at") })
         _ = try await OffScreen.draw(WelcomeView().environment(store).background(Palette.background), size: CGSize(width: 800, height: 700), dark: true, named: "welcome-first")

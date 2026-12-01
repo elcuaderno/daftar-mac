@@ -1,13 +1,16 @@
 import DaftarCore
 import SwiftUI
 
-/// The bar over the board: how many tasks are open, the grouping, the note
-/// filter, what else is shown, and the words to filter by. It stands in
-/// the widest of three shapes that fits the window, so a narrow window
-/// folds its controls into menus and never cuts one off.
+/// The board's page header (`docs/specs/redesign.md`, section 12): the
+/// title, the line of counts, and at the right the grouping, the note
+/// filter, what else is shown, and the words to filter by. It stands in the
+/// widest of its shapes that fits the window, so a narrow window folds its
+/// controls into menus, then puts them under the counts, and never cuts one off.
 struct BoardHeader: View {
     /// The open tasks the filters let through.
     var count: Int
+    /// The closed tasks the board shows: of the last 14 days, or every one with All closed.
+    var closed = 0
     /// The notes that hold tasks, for the filter.
     var files: BoardView.FileMenu
     @Binding var grouping: TaskBoard.Grouping
@@ -27,8 +30,8 @@ struct BoardHeader: View {
         case full
         /// The grouping as a menu and the switches as icons.
         case compact
-        /// The grouping, the filter, and one menu of everything else.
-        case menu
+        /// Under the title and the counts: the grouping, the filter, and one menu of everything else.
+        case stacked
     }
 
     var body: some View {
@@ -41,11 +44,30 @@ struct BoardHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func row(_ shape: Fit) -> some View {
-        HStack(spacing: 10) {
-            Text(Self.counted(count)).font(.callout.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
-                .fixedSize(horizontal: shape != .menu, vertical: false)
-            Spacer(minLength: 0)
+    /// The title and the line of counts.
+    private var heading: some View {
+        PageHeaderView(
+            title: "Board", summary: PageHeader.summary(.board(open: count, closed: closed, allClosed: allClosed, note: file.map(Vault.title(of:)))),
+            help: "Every task of the vault, in columns")
+    }
+
+    @ViewBuilder private func row(_ shape: Fit) -> some View {
+        if shape == .stacked {
+            VStack(alignment: .leading, spacing: 8) {
+                heading
+                HStack(spacing: 10) { controls(.stacked) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 10) {
+                heading.fixedSize()
+                Spacer(minLength: 12)
+                controls(shape)
+            }
+        }
+    }
+
+    @ViewBuilder private func controls(_ shape: Fit) -> some View {
             switch shape {
             case .full:
                 groupPicker.pickerStyle(.segmented).fixedSize().labelsHidden()
@@ -59,15 +81,12 @@ struct BoardHeader: View {
                 if offersChecklists { checklistsToggle.labelStyle(.iconOnly) }
                 if offersAllClosed { allClosedToggle.labelStyle(.iconOnly) }
                 filter
-            case .menu:
+            case .stacked:
                 groupMenu
                 filter
                 options
             }
-        }
     }
-
-    static func counted(_ count: Int) -> String { "\(count) open \(count == 1 ? "task" : "tasks")" }
 
     // MARK: Grouping
 

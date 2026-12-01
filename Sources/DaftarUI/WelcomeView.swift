@@ -46,7 +46,7 @@ struct WelcomeView: View {
         let vaults = store.listedVaults
         VStack(spacing: 16) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112).accessibilityHidden(true)
-            Text("Daftar").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            Text(EmptyStates.firstRun().title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             if let gone = Self.gone(store.settings.vaultPath) {
                 Label("Your vault \(gone.name) is not at \(gone.folder) now. Connect its disk or choose another.", systemImage: "externaldrive.badge.questionmark")
                     .font(.callout)
@@ -54,10 +54,10 @@ struct WelcomeView: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: 420)
             } else {
-                Text("Open the folder of your notes. The app reads it where it is, and changes only what you change.")
+                Text(EmptyStates.firstRun().line)
                     .multilineTextAlignment(.center).frame(maxWidth: 380).foregroundStyle(.secondary)
             }
-            Button("Open Vault…") { chooseVault(store) }
+            Button(EmptyAction.openVault.label) { chooseVault(store) }
                 .keyboardShortcut(.defaultAction)
                 .controlSize(.large)
             if !vaults.isEmpty {

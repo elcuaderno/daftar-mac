@@ -127,12 +127,9 @@ struct TodayPage: View {
         let sections = TodayLayout.sections(facts.counts)
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(LinearGradient(colors: [Palette.accent, Palette.pink, Palette.purple], startPoint: .leading, endPoint: .trailing))
-                if store.settings.persianCalendar {
-                    Text(Jalali.long(facts.today)).font(.title3).foregroundStyle(.secondary)
-                }
+                PageHeaderView(title: "Today", summary: PageHeader.summary(.today(
+                    day: facts.today, persian: store.settings.persianCalendar ? Jalali.long(facts.today) : nil, meetings: facts.counts.meetings,
+                    overdue: facts.groups.overdue.count, due: facts.groups.today.count, free: facts.counts.free.flatMap { $0.isEmpty ? nil : $0 })))
                 FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(TodayLayout.chips(facts.counts)) { chip($0) }
                     ForEach(facts.coming.filter { $0.day == facts.today }) { happening in
@@ -174,9 +171,11 @@ struct TodayPage: View {
                 model: model, day: facts.today, meetings: (facts.yesterday?.meetings ?? []) + (facts.day?.meetings ?? []),
                 tasks: groups.today, footnote: meetingsListed ? nil : facts.tomorrow)
         case .calm:
-            Card(title: "Nothing due today", symbol: "checkmark", color: Palette.green) {
-                Text(TodayLayout.next(groups, today: facts.today)).foregroundStyle(.secondary)
+            EmptyStateView(state: EmptyStates.doToday(store.index.tasks, today: facts.today, statuses: store.index.statuses), compact: true) {
+                model.run($0, store: store)
             }
+            .padding(16)
+            .background(Palette.panel, in: RoundedRectangle(cornerRadius: Metrics.radiusLarge, style: .continuous))
         case .overdue:
             TaskListCard(title: TodayCards.overdue.title, symbol: "exclamationmark.circle.fill", tasks: groups.overdue, color: Palette.red, model: model, folds: TodayCards.overdue.folds)
         case .today:
@@ -186,13 +185,18 @@ struct TodayPage: View {
         case .meetings:
             Card(title: "Meetings", symbol: "calendar", color: Palette.blue) {
                 if let day = facts.day {
+                    // A week note the phone wrote before today: the meetings may have changed since.
+                    if let modified = store.index.notes[CalendarWeek.path(for: facts.today)]?.modified,
+                        let written = EmptyStates.written(Day(date: modified, in: .current), today: facts.today)
+                    {
+                        Text(written).font(.caption).foregroundStyle(.secondary)
+                    }
                     if day.meetings.isEmpty {
                         Text("No meetings today.").foregroundStyle(.secondary)
                     }
                     ForEach(day.meetings) { MeetingRow(meeting: $0) }
                 } else {
-                    Text("There is no week note for today in \(CalendarWeek.folder)/. Daftar on the phone writes it.")
-                        .foregroundStyle(.secondary)
+                    EmptyStateView(state: EmptyStates.calendarNotSynced(folder: CalendarWeek.folder), compact: true) { model.run($0, store: store) }
                 }
                 if let tomorrow = facts.tomorrow {
                     Divider()

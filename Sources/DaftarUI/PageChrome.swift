@@ -1,0 +1,135 @@
+import AppKit
+import DaftarCore
+import SwiftUI
+
+/// The one header of a work page (`docs/specs/redesign.md` in notes-linux,
+/// section 12): the place's name, one line of counts under it
+/// (`PageHeader.summary`), and the page's controls at the right, the view
+/// switch first and the filters after it. When the controls do not fit
+/// beside the title they go under the summary. No icon: the sidebar's row has it.
+struct PageHeaderView<Controls: View>: View {
+    var title: String
+    var summary: String
+    /// What the page lists, in words: the title's tooltip.
+    var help: String?
+    @ViewBuilder var controls: () -> Controls
+
+    init(title: String, summary: String, help: String? = nil, @ViewBuilder controls: @escaping () -> Controls = { EmptyView() }) {
+        self.title = title
+        self.summary = summary
+        self.help = help
+        self.controls = controls
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                words.layoutPriority(1)
+                Spacer(minLength: 12)
+                HStack(spacing: 8) { controls() }.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                words
+                HStack(spacing: 8) { controls() }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.title2.bold())
+                .foregroundStyle(.primary)
+                .help(help ?? title)
+                .accessibilityAddTraits(.isHeader)
+            Text(summary)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(summary)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+/// The one empty-state component (section 11.1): the place's icon, a title,
+/// one line and at most one button, from `EmptyStates`' words. [compact]
+/// leaves the icon out, for a state inside a card.
+struct EmptyStateView: View {
+    var state: EmptyState
+    var compact = false
+    /// Runs the action; a page passes its own for the actions that are its
+    /// state (Show All Notes, Clear Filter, Close…).
+    var run: (EmptyAction) -> Void
+
+    /// The SF Symbol of an icon key of the table (11.3).
+    static func symbol(_ key: String) -> String {
+        switch key {
+        case "inbox": "tray"
+        case "today": "checkmark.circle"
+        case "upcoming": "calendar"
+        case "calendar": "calendar.badge.exclamationmark"
+        case "ready": "checkmark.seal"
+        case "waiting": "person.crop.circle.badge.clock"
+        case "board": "checklist"
+        case "epics": "flag.2.crossed"
+        case "jobs": "briefcase"
+        case "cards": "rectangle.on.rectangle.angled"
+        case "updates": "sparkles"
+        case "search": "magnifyingglass"
+        default: "books.vertical"
+        }
+    }
+
+    var body: some View {
+        Group {
+            if compact {
+                VStack(spacing: 6) {
+                    Text(state.title).font(.headline)
+                    Text(LocalizedStringKey(state.line)).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    button.controlSize(.small)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            } else {
+                ContentUnavailableView {
+                    Label(state.title, systemImage: Self.symbol(state.icon))
+                } description: {
+                    Text(LocalizedStringKey(state.line))
+                } actions: {
+                    button
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var button: some View {
+        if let action = state.action {
+            Button(action.label) { run(action) }
+        }
+    }
+}
+
+extension WindowModel {
+    /// What an empty state's button does, where it is the app's command
+    /// (section 11.4); the page's own actions are the page's.
+    func run(_ action: EmptyAction, store: VaultStore) {
+        switch action {
+        case .capture: QuickCaptureController.shared.show()
+        case .newTask: newTask(store: store)
+        case .newNote(let folder, let name, let text): fileAction = .newNote(folder: folder, name: name, text: text)
+        case .newEpicNote(let folder, let text): fileAction = .newNote(folder: folder, text: text)
+        case .showUpcoming: open(.upcoming, store: store)
+        case .syncNow: Task { await store.sync() }
+        case .openVault, .addVault: chooseVault(store)
+        case .openWeeklyReview: openWeeklyReview(store: store)
+        case .openDaftarToml:
+            if store.index.files.contains(".daftar.toml") { open(".daftar.toml", store: store) }
+        case .clearFocus, .chooseCalendars, .showAllNotes, .showChecklists, .showClosed, .clearFilter, .searchByMeaning, .close:
+            break
+        }
+    }
+}

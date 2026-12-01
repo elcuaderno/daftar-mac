@@ -93,8 +93,6 @@ import Testing
             try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
         }
         window.orderOut(nil)
-        #expect(DrillView.when(Day.today().adding(days: 1)) == "tomorrow")
-        #expect(DrillView.when(Day.today().adding(days: 3)).hasSuffix("in 3 days"))
         #expect(String(DrillView.inline("Q1. What is **`go`**?").characters) == "Q1. What is go?")
     }
 }

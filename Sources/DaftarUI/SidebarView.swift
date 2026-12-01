@@ -4,10 +4,10 @@ import SwiftUI
 
 /// What a sidebar row stands for.
 enum SidebarItem: Hashable {
-    case today
-    case board
-    /// Review Cards, while cards are due.
-    case drill
+    /// A place of Now or Work (`docs/specs/redesign.md`, section 3).
+    case place(Place)
+    /// A view of Tasks, a child row under it.
+    case view(TaskView)
     case file(String)
     /// A bookmark: the same file as its row in the tree, a row of its own.
     case bookmark(String)
@@ -91,41 +91,10 @@ struct FilesList: View {
         // a search takes this list away, and the tree comes back as it was left.
         let book = store.treeBook
         let today = Day.today()
-        // Past midnight the counts are of yesterday until the vault changes: counted for today here.
-        let counts = facts.counts.day == today ? facts.counts : SidebarFacts.counts(store, day: today)
+        let counts = facts.counts.places
         ScrollViewReader { proxy in
             List(selection: selection) {
-                Section {
-                    Label {
-                        Text("Today")
-                    } icon: {
-                        Image(systemName: "sun.max.fill").resizable().scaledToFit().foregroundStyle(Palette.yellow)
-                            .frame(width: IconicImage.slot, height: IconicImage.slot)
-                    }
-                    .badge(counts.due + counts.overdue)
-                    .accessibilityValue(Spoken.count(counts.due, "task") + " due, \(counts.overdue) overdue")
-                    .tag(SidebarItem.today)
-                    Label {
-                        Text("Board")
-                    } icon: {
-                        Image(systemName: "rectangle.split.3x1.fill").resizable().scaledToFit().foregroundStyle(Palette.purple)
-                            .frame(width: IconicImage.slot, height: IconicImage.slot)
-                    }
-                    .badge(counts.inProgress)
-                    .accessibilityValue(Spoken.count(counts.inProgress, "task") + " in progress")
-                    .tag(SidebarItem.board)
-                    if store.drill.counts.due > 0 {
-                        Label {
-                            Text("Review Cards")
-                        } icon: {
-                            Image(systemName: "rectangle.on.rectangle.angled").resizable().scaledToFit().foregroundStyle(Palette.green)
-                                .frame(width: IconicImage.slot, height: IconicImage.slot)
-                        }
-                        .badge(store.drill.counts.due)
-                        .accessibilityValue(Spoken.count(store.drill.counts.due, "card") + " due")
-                        .tag(SidebarItem.drill)
-                    }
-                }
+                SidebarPlaces(model: model, counts: counts)
                 let bookmarks = store.bookmarks.entries.filter { $0.folder || facts.files.contains($0.path) }
                 if !bookmarks.isEmpty {
                     Section("Bookmarks") {
@@ -227,6 +196,8 @@ struct FilesList: View {
                 }
             }
             .listStyle(.sidebar)
+            // Past midnight the counts are of yesterday: read again for today when the list is drawn on a new day.
+            .task(id: today) { if facts.counts.day != today { facts.recount(store, day: today) } }
             // Apart from the list, so a note opened draws this small view and not the list.
             .background(TreeReveal(model: model, proxy: proxy, picked: picked))
         }
@@ -261,11 +232,7 @@ struct FilesList: View {
     /// Selecting a row opens it; the selection follows the note on screen.
     private var selection: Binding<SidebarItem?> {
         Binding {
-            if model.showsToday { return .today }
-            if model.showsBoard { return .board }
-            if model.showsDrill { return .drill }
-            // Job Search has no row: no note is picked under it either.
-            if model.showsPage { return nil }
+            if let page = model.page { return SidebarPlaces.item(of: page) }
             return model.path.map { .file($0) }
         } set: { item in
             // The arrow keys pick a row too: only a click opens or shuts a folder, or the
@@ -294,9 +261,8 @@ struct FilesList: View {
     /// shuts when it was [clicked].
     static func choose(_ item: SidebarItem?, clicked: Bool, model: WindowModel, store: VaultStore) {
         switch item {
-        case .today: model.showsToday = true
-        case .board: model.showsBoard = true
-        case .drill: model.showsDrill = true
+        case .place(let place): SidebarPlaces.open(place, model: model, store: store)
+        case .view(let view): model.page = Page(view)
         case .tag(let tag): model.searchTag(tag)
         case .file(let path) where store.index.files.contains(path),
             .bookmark(let path) where store.index.files.contains(path):
@@ -641,7 +607,10 @@ struct SearchResults: View {
         }
         .listStyle(.sidebar)
         .overlay {
-            if searched && hits.isEmpty && names.isEmpty && !showsMeaning { ContentUnavailableView.search(text: model.query) }
+            // With search by meaning on, its rows are under the words' already.
+            if searched && hits.isEmpty && names.isEmpty && !showsMeaning {
+                EmptyStateView(state: EmptyStates.search(model.query, meaning: false).writable(!store.readOnly)) { model.run($0, store: store) }
+            }
         }
         .onAppear {
             findNames()

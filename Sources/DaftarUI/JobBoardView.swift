@@ -2,7 +2,7 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// ⇧⌘J: the job search on a board. Every note with a `job_stage` property
+/// Go to Job Search (⌘5): the job search on a board. Every note with a `job_stage` property
 /// is a card in its stage's column, the going stages in a search's order
 /// and the closed ones folded into one column at the end. A card dragged to
 /// another column writes its note's `job_stage`, and nothing else. Above
@@ -25,10 +25,8 @@ struct JobBoardView: View {
                 let events = search.upcoming(now: now, until: LocalTime(day: now.day.adding(days: Self.eventDays + 1)))
                 header(search, booked: events.count)
                 if search.applications.isEmpty {
-                    ContentUnavailableView {
-                        Label("No applications", systemImage: "briefcase")
-                    } description: {
-                        Text("An application is a note with a `job_stage` property, such as `Companies/Acme/Acme.md`.")
+                    EmptyStateView(state: EmptyStates.jobSearch(folder: model.currentFolder, today: .today()).writable(!store.readOnly)) {
+                        model.run($0, store: store)
                     }
                 } else {
                     eventStrip(events, now: now)
@@ -60,14 +58,7 @@ struct JobBoardView: View {
         let closed = search.applications.filter(\.closed).count
         let going = search.applications.count - closed
         return GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                IconTile(symbol: "briefcase.fill", colors: [Palette.green, Palette.blue])
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Job Search").font(.headline)
-                    Text("\(going) going · \(closed) closed · \(booked) booked in \(Self.eventDays) days")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
+            PageHeaderView(title: "Job Search", summary: PageHeader.summary(.jobSearch(going: going, closed: closed, booked: booked))) {
                 Button { showsChannels.toggle() } label: { Label("Channels", systemImage: "point.3.connected.trianglepath.dotted") }
                     .help("How each channel did: its applications and how many got past applied")
                     .popover(isPresented: $showsChannels, arrowEdge: .bottom) { ChannelsTable(channels: search.channels()) }
@@ -89,7 +80,7 @@ struct JobBoardView: View {
             Text("Booked in the next \(Self.eventDays) days").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green)
                 .accessibilityAddTraits(.isHeader)
             if events.isEmpty {
-                Text("Nothing is booked. A company's `job_next` property is its next event.").font(.callout).foregroundStyle(.secondary)
+                Text("Nothing is booked in the next \(Self.eventDays) days.").font(.callout).foregroundStyle(.secondary)
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 10) {

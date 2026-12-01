@@ -357,61 +357,34 @@ struct DrillView: View {
         let deck = store.drill
         let asked = session?.total ?? 0
         let more = deck.session()
+        let today = Day.today()
+        let next = deck.counts.next ?? today.adding(days: 1)
+        let state = deck.cards.isEmpty
+            ? EmptyStates.noCards(deck: Drill.folder, weeklyReview: true)
+            : asked == 0 ? EmptyStates.noCardsDue(next: next, today: today, weeklyReview: true) : EmptyStates.cardsDone(session?.rated ?? asked, next: next, today: today)
         return VStack(spacing: 14) {
-            Image(systemName: asked == 0 ? "checkmark.circle" : "checkmark.seal.fill")
-                .font(.system(size: 48))
-                .foregroundStyle(Palette.green)
-                .accessibilityHidden(true)
-            Text(asked == 0 ? "No cards are due" : "Done for now").font(.title.bold())
-            if let session, asked > 0 {
-                Text("\(Spoken.count(session.rated, "card")) rated, \(session.forgotten) forgotten.")
-                    .foregroundStyle(.secondary)
+            PageHeaderView(title: "Review Cards", summary: PageHeader.summary(.reviewCards(due: deck.counts.due, total: deck.cards.count, session: nil)))
+            EmptyStateView(state: state) { action in
+                if action == .close { model.showsDrill = false } else { model.run(action, store: store) }
             }
-            if let next = deck.counts.next {
-                Text("The next cards are due \(Self.when(next)).")
-                    .foregroundStyle(.secondary)
-            }
-            if deck.cards.isEmpty {
-                Text("A card is a heading of a note in \(Drill.folder)/, and its section is the answer.")
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            HStack {
-                if !more.isDone {
-                    Button {
-                        answer.view?.isHidden = true
-                        withMotion(.easeOut(duration: 0.2)) {
-                            session = more
-                            revealed = false
-                        }
-                    } label: {
-                        Label("Review \(Spoken.count(more.total, "More Card", plural: "More Cards"))", systemImage: "rectangle.on.rectangle.angled")
+            if !more.isDone {
+                Button {
+                    answer.view?.isHidden = true
+                    withMotion(.easeOut(duration: 0.2)) {
+                        session = more
+                        revealed = false
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(Palette.green)
-                    .help("Another session: \(Spoken.count(deck.counts.fresh, "card")) never asked (Return)")
+                } label: {
+                    Label("Review \(Spoken.count(more.total, "More Card", plural: "More Cards"))", systemImage: "rectangle.on.rectangle.angled")
                 }
-                Button("Close") { model.showsDrill = false }
-                    .buttonStyle(.glass)
-                    .help("Leave Review Cards (Escape)")
+                .buttonStyle(.glassProminent)
+                .tint(Palette.green)
+                .controlSize(.large)
+                .help("Another session: \(Spoken.count(deck.counts.fresh, "card")) never asked (Return)")
             }
-            .controlSize(.large)
-            .padding(.top, 6)
         }
         .padding(32)
         .frame(maxWidth: 560)
-    }
-
-    /// `today`, `tomorrow`, or the day and how far it is.
-    static func when(_ day: Day, today: Day = .today()) -> String {
-        let days = today.days(to: day)
-        switch days {
-        case ...0: return "today"
-        case 1: return "tomorrow"
-        default:
-            let date = Calendar.current.date(from: DateComponents(year: day.year, month: day.month, day: day.day)) ?? Date()
-            return "on \(date.formatted(.dateTime.weekday(.wide).day().month(.wide))), in \(days) days"
-        }
     }
 
     // MARK: Actions

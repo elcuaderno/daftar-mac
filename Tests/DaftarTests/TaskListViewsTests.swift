@@ -829,13 +829,52 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
             let filter = try #require(found.first { $0.name == "Filter tasks" }, "no filter at \(width)")
             #expect(filter.frame.minX >= 0 && filter.frame.maxX <= size.width && filter.frame.width >= 109, "the filter is at \(filter.frame) of \(width)")
             let names = Set(found.map(\.name))
-            #expect(names.contains("28 open tasks"), "\(names)")
-            // Wide: the switches by name. Narrow: one menu holds them.
-            #expect(names.contains(width == 480 ? "View options" : "Checklists"), "\(names) at \(width)")
-            for control in found where ["Group by", "Notes", "Checklists", "All closed", "View options", "28 open tasks"].contains(control.name) {
+            #expect(names.contains("Board") && names.contains { $0.hasPrefix("28 open") }, "\(names)")
+            // Wide: the switches by name. Narrow: one menu holds them, under the counts.
+            if width == 1200 { #expect(names.contains("Checklists"), "\(names) at \(width)") }
+            if width == 480 { #expect(names.contains("View options"), "\(names) at \(width)") }
+            for control in found where ["Group by", "Notes", "Checklists", "All closed", "View options", "Board"].contains(control.name) {
                 #expect(control.frame.minX >= 0 && control.frame.maxX <= size.width, "\(control.name) is at \(control.frame) of \(width)")
             }
         }
+    }
+
+    /// The spec's test 54: one title "Board" in the page, the counts under
+    /// it, the grouping at the right on a wide window; on a narrow one the
+    /// controls go under the counts.
+    @Test func theBoardHeaderHasOneTitle() async throws {
+        let wide = try await frames(BoardView(model: board()).environment(\.boardPlain, true), size: CGSize(width: 1200, height: 600))
+        #expect(wide.filter { $0.name == "Board" }.count == 1, "\(wide.map(\.name))")
+        let title = try #require(wide.first { $0.name == "Board" })
+        let summary = try #require(wide.first { $0.name.hasPrefix("28 open") }, "\(wide.map(\.name))")
+        let group = try #require(wide.first { $0.name == "Group by" }, "\(wide.map(\.name))")
+        #expect(abs(summary.frame.minX - title.frame.minX) < 2 && summary.frame.midY != title.frame.midY)
+        // Beside the title and the counts, not under them.
+        #expect(group.frame.minX > summary.frame.maxX + 40 && group.frame.minY < summary.frame.maxY, "the grouping is at \(group.frame), the counts at \(summary.frame)")
+        let narrow = try await frames(BoardView(model: board()).environment(\.boardPlain, true), size: CGSize(width: 560, height: 600))
+        let filter = try #require(narrow.first { $0.name == "Filter tasks" }, "\(narrow.map(\.name))")
+        let counts = try #require(narrow.first { $0.name.hasPrefix("28 open") })
+        // Under the counts, from the start of the page.
+        #expect(filter.frame.minX < counts.frame.maxX && abs(filter.frame.midY - counts.frame.midY) > 12, "the filter is at \(filter.frame), the counts at \(counts.frame)")
+    }
+
+    /// The spec's test 55: Ready in a vault with no task shows the one
+    /// empty-state component, and its button opens Upcoming.
+    @Test func theReadyPageShowsTheEmptyState() async throws {
+        let empty = FileManager.default.temporaryDirectory.appending(path: "daftar-ready-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: empty) }
+        try "Words.\n".write(to: empty.appending(path: "Note.md"), atomically: true, encoding: .utf8)
+        let other = VaultStore(settings: AppSettings(url: empty.appending(path: "config/config.toml")), openVault: false)
+        other.openSynchronously(empty)
+        let model = WindowModel()
+        model.page = .ready
+        let found = try await frames(WorkListView(kind: .ready, model: model).environment(other), size: CGSize(width: 900, height: 700))
+        let names = found.map(\.name)
+        #expect(names.contains("All clear") && names.contains { $0.hasPrefix("No task can be started today.") }, "\(names)")
+        #expect(names.filter { $0 == "Show Upcoming" }.count == 1, "\(names)")
+        model.run(.showUpcoming, store: other)
+        #expect(model.page == .upcoming)
     }
 
     @Test func headerPicture() async throws {
@@ -850,14 +889,6 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     }
 
     @Test func anEmptyBoardSaysWhy() async throws {
-        typealias Message = BoardView.EmptyMessage
-        #expect(BoardView.emptyMessage(query: "zebra", file: nil, checklistsHidden: true, vaultHasTasks: true).action == .checklists)
-        #expect(BoardView.emptyMessage(query: " zebra ", file: nil, checklistsHidden: false, vaultHasTasks: true) == Message(title: "No task matches “zebra”", detail: "Clear the filter to see every task."))
-        #expect(BoardView.emptyMessage(query: "zebra", file: "Home", checklistsHidden: false, vaultHasTasks: true).action == .allNotes)
-        #expect(BoardView.emptyMessage(query: "", file: "Home", checklistsHidden: true, vaultHasTasks: true) == Message(title: "No open tasks in Home", detail: "The board is showing this note only.", action: .allNotes))
-        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: true, vaultHasTasks: true).action == .checklists)
-        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: false, vaultHasTasks: true).title == "Nothing open")
-        #expect(BoardView.emptyMessage(query: "", file: nil, checklistsHidden: false, vaultHasTasks: false).title == "No tasks")
         // On the board: words that match nothing, and a note with only checklist items behind the folders' rule.
         let model = board()
         model.board.query = "zebra"

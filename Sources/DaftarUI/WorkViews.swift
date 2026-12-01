@@ -240,20 +240,16 @@ struct WorkListView: View {
         case .waiting:
             work.waiting().map { ($0.who, nil, $0.tasks.map { work.tasks[$0] }) }
         }
-        let count = groups.reduce(0) { $0 + $1.tasks.count }
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(kind == .ready ? "Ready" : "Waiting")
-                        .font(.largeTitle.bold())
-                        .foregroundStyle(LinearGradient(colors: [color, Palette.purple], startPoint: .leading, endPoint: .trailing))
-                    Text(kind == .ready
-                        ? "\(Spoken.count(count, "task")) to do now: open, not on hold, not blocked, and not scheduled later."
-                        : "\(Spoken.count(count, "task")) waiting on someone: on hold, or with a person to wait for.")
-                        .foregroundStyle(.secondary)
-                }
+                PageHeaderView(
+                    title: kind == .ready ? "Ready" : "Waiting",
+                    summary: PageHeader.summary(kind == .ready ? PageHeader.ready(work, today: .today()) : PageHeader.waiting(work)),
+                    help: kind == .ready
+                        ? "The open tasks to do now: not on hold, not blocked, and not started or scheduled later"
+                        : "The open tasks waiting on someone: on hold, or with a person to wait for")
                 if groups.isEmpty {
-                    Text(kind == .ready ? "Nothing is ready." : "Nothing waits on anyone.").foregroundStyle(.secondary)
+                    EmptyStateView(state: empty(work).writable(!store.readOnly)) { model.run($0, store: store) }
                 }
                 ForEach(groups.indices, id: \.self) { at in
                     let group = groups[at]
@@ -276,6 +272,14 @@ struct WorkListView: View {
 
     private var color: Color { kind == .ready ? Palette.green : Palette.yellow }
 
+    /// The page with no task, in the spec's words.
+    private func empty(_ work: WorkItems) -> EmptyState {
+        switch kind {
+        case .ready: EmptyStates.ready(work, today: .today())
+        case .waiting: EmptyStates.waiting(onHold: work.statuses.first(.onHold)?.symbol)
+        }
+    }
+
     private func openTask(_ task: VaultTask) { model.open(task.path, line: task.task.line, store: store) }
 }
 
@@ -297,10 +301,11 @@ struct EpicsBoardView: View {
         VStack(spacing: 0) {
             header(work)
             if work.epics.isEmpty {
-                ContentUnavailableView {
-                    Label("No epics", systemImage: "flag.2.crossed")
-                } description: {
-                    Text("An epic is a note whose front matter has `type: epic`. Its tasks are those that name it, sit under a heading that links to it, or are in it.")
+                let state = EmptyStates.noEpics(folder: model.currentFolder, firstStatus: work.settings.epicStatuses.first ?? "backlog")
+                EmptyStateView(state: state.writable(!store.readOnly)) { model.run($0, store: store) }
+            } else if work.epics.values.allSatisfy(\.closed), !showsClosed {
+                EmptyStateView(state: EmptyStates.epicsClosed(work.epics.count)) { action in
+                    if action == .showClosed { withMotion(.snappy) { showsClosed = true } }
                 }
             } else {
                 ScrollView(.horizontal) {
@@ -322,18 +327,7 @@ struct EpicsBoardView: View {
 
     private func header(_ work: WorkItems) -> some View {
         let closed = work.epics.values.filter(\.closed).count
-        return HStack(spacing: 10) {
-            Image(systemName: "flag.2.crossed.fill")
-                .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(LinearGradient(colors: [Palette.purple, Palette.accent], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Epics").font(.headline)
-                Text("\(work.epics.count - closed) open · \(closed) closed").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
+        return PageHeaderView(title: "Epics", summary: PageHeader.summary(.epics(open: work.epics.count - closed, closed: closed))) {
             Toggle(isOn: Binding(get: { showsClosed }, set: { on in withMotion(.snappy) { showsClosed = on } })) {
                 Label("Closed", systemImage: "archivebox")
             }

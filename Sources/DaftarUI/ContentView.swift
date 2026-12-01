@@ -374,6 +374,8 @@ private struct WindowDetail: View {
                 TodayView(model: model)
             } else if model.showsBoard {
                 BoardView(model: model)
+            } else if model.showsUpcoming {
+                UpcomingView(model: model)
             } else if model.showsJobs {
                 JobBoardView(model: model)
             } else if model.showsReady {

@@ -207,7 +207,7 @@ private final class KeyCounter: NSView {
     /// A symbol name that is not there draws nothing, and nothing says so.
     @Test func everySymbolOfTheMenusIsThere() throws {
         var names = Set(FormatCommand.all.map(\.symbol) + CommandSymbols.byID.values)
-        for file in ["MenuCommands.swift", "FormatCommands.swift", "WindowModel.swift"] {
+        for file in ["MenuCommands.swift", "FormatCommands.swift", "SidebarPlaces.swift", "PageChrome.swift", "WindowModel.swift"] {
             for match in try Self.source(file).matches(of: /systemImage: "([^"]+)"/) { names.insert(String(match.1)) }
         }
         #expect(names.count > 60)

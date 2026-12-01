@@ -30,7 +30,7 @@ struct BoardView: View {
     /// filter, the grouping or the day change: a card dragged over a
     /// column draws the board again, and the columns of 53,000 tasks took
     /// 100 to 370 ms to make.
-    @ViewState private var columnsMemo = Memo<ColumnsKey, (columns: [TaskBoard.Column], open: Int)>()
+    @ViewState private var columnsMemo = Memo<ColumnsKey, (columns: [TaskBoard.Column], open: Int, closed: Int)>()
 
     private struct ShownKey: Equatable {
         var revision: Int
@@ -68,11 +68,12 @@ struct BoardView: View {
         let statuses = store.index.statuses
         let today = Day.today()
         let key = ColumnsKey(shown: shownKey, grouping: board.grouping, allClosed: board.allClosed, today: today, statuses: statuses)
-        let (columns, open) = columnsMemo.value(for: key) {
-            (TaskBoard.columns(tasks, by: board.grouping, today: today, closedWithin: board.allClosed ? nil : 14, statuses: statuses), tasks.filter { $0.task.isOpen(in: statuses) }.count)
+        let (columns, open, closed) = columnsMemo.value(for: key) {
+            let columns = TaskBoard.columns(tasks, by: board.grouping, today: today, closedWithin: board.allClosed ? nil : 14, statuses: statuses)
+            return (columns, tasks.filter { $0.task.isOpen(in: statuses) }.count, columns.reduce(0) { $0 + $1.tasks.filter { !$0.task.isOpen(in: statuses) }.count })
         }
         VStack(spacing: 0) {
-            BoardHeader(count: open, files: files, grouping: $model.board.grouping, file: Binding { file } set: { model.board.file = $0 },
+            BoardHeader(count: open, closed: closed, files: files, grouping: $model.board.grouping, file: Binding { file } set: { model.board.file = $0 },
                 query: $model.board.query, allClosed: $model.board.allClosed, checklists: $model.board.checklists, filterFocus: $filterFocused) {
                 // Back to the card that had the keys, or the first one when it is gone.
                 let shown = TaskBoard.visible(columns)
@@ -189,50 +190,21 @@ struct BoardView: View {
 
     // MARK: Nothing to show
 
-    /// What the board says when it has no card, and the one thing that would bring cards back.
-    struct EmptyMessage: Equatable {
-        enum Action: Equatable { case allNotes, checklists }
-
-        var title: String
-        var detail: String
-        var action: Action?
-    }
-
-    /// Why the board is empty: the words typed match nothing, the chosen
-    /// note ([file], its title) has nothing open, only checklist items are
-    /// left and they are hidden, or every task is closed; the first-run
-    /// text only for a vault with no task at all ([vaultHasTasks]).
-    static func emptyMessage(query: String, file: String?, checklistsHidden: Bool, vaultHasTasks: Bool) -> EmptyMessage {
-        let query = query.trimmingCharacters(in: .whitespaces)
-        if !query.isEmpty {
-            if checklistsHidden, file == nil {
-                return EmptyMessage(title: "No task matches “\(query)”", detail: "Checklist items do: the boxes with no date in notes outside the task folders.", action: .checklists)
-            }
-            return EmptyMessage(title: "No task matches “\(query)”", detail: file.map { "In \($0). Clear the filter, or look in all notes." } ?? "Clear the filter to see every task.",
-                action: file == nil ? nil : .allNotes)
-        }
-        if let file { return EmptyMessage(title: "No open tasks in \(file)", detail: "The board is showing this note only.", action: .allNotes) }
-        if checklistsHidden {
-            return EmptyMessage(title: "No dated tasks", detail: "The boxes with no date in notes outside the task folders are checklists, and are not shown.", action: .checklists)
-        }
-        if vaultHasTasks { return EmptyMessage(title: "Nothing open", detail: "Every task is done or cancelled.") }
-        return EmptyMessage(title: "No tasks", detail: "A task is a line like `- [ ] Call Sara 📅 2026-11-02` in any note.")
-    }
-
+    /// What the board says when it has no card, and the one thing that would bring cards back (`EmptyStates.board`).
     @ViewBuilder private func empty(file: String?, hidesChecklists: Bool) -> some View {
         let board = model.board
         // Asked only of an empty board: whether the checklist items, shown, would fill it.
         let checklists = hidesChecklists && !Self.shown(store.index.tasks, excluded: store.excluded, file: nil, query: board.query).isEmpty
-        let message = Self.emptyMessage(query: board.query, file: file.map(Vault.title(of:)), checklistsHidden: checklists, vaultHasTasks: !store.index.tasks.isEmpty)
-        ContentUnavailableView {
-            Label(message.title, systemImage: "checklist")
-        } description: {
-            Text(LocalizedStringKey(message.detail))
-        } actions: {
-            switch message.action {
-            case .allNotes: Button("Show All Notes") { model.board.file = nil }
-            case .checklists: Button("Show Checklists") { model.board.checklists = true }
-            case nil: EmptyView()
+        let statuses = store.index.statuses
+        let facts = EmptyStates.BoardFacts(
+            query: board.query, note: file.map(Vault.title(of:)), checklistsWouldShow: checklists, checklistsWouldMatch: checklists,
+            anyTask: !store.index.tasks.isEmpty, anyOpen: store.index.tasks.contains { $0.task.isOpen(in: statuses) })
+        EmptyStateView(state: EmptyStates.board(facts).writable(!store.readOnly)) { action in
+            switch action {
+            case .showAllNotes: model.board.file = nil
+            case .showChecklists: model.board.checklists = true
+            case .clearFilter: model.board.query = ""
+            default: model.run(action, store: store)
             }
         }
     }

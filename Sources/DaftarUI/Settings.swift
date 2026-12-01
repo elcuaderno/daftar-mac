@@ -165,6 +165,10 @@ final class AppSettings {
     var hiddenNames: [String] { didSet { write("files.hidden", .strings(hiddenNames)) } }
     /// The hidden and the excluded files show in the lists anyway.
     var showHidden: Bool { didSet { write("files.show_hidden", .bool(showHidden)) } }
+    /// `sidebar.hidden`: the places' rows the sidebar leaves out, by id (`SidebarRows`).
+    var sidebarHidden: [String] { didSet { write("sidebar.hidden", .strings(sidebarHidden)) } }
+    /// The `[sidebar]` table read: the rows hidden.
+    var sidebarRows: SidebarRows { SidebarRows(hidden: sidebarHidden) }
 
     /// Who Mark as Verified signs an OKF concept as (`human:<actor>`); empty is the git email's name.
     var okfActor: String { didSet { write("okf.actor", .string(okfActor)) } }
@@ -276,6 +280,7 @@ final class AppSettings {
         restoreTabs = true
         hiddenNames = Self.defaultHiddenNames
         showHidden = false
+        sidebarHidden = []
         okfActor = ""
         load()
         watch()
@@ -397,6 +402,8 @@ final class AppSettings {
         restoreTabs = resolved.bool("window.restore_tabs") ?? true
         hiddenNames = resolved.strings("files.hidden") ?? Self.defaultHiddenNames
         showHidden = resolved.bool("files.show_hidden") ?? false
+        let sidebar = SidebarRows(settings: resolved).hidden
+        if sidebar != sidebarHidden { sidebarHidden = sidebar }
         // The computer's own: a vault does not say who its reader is.
         okfActor = file.string("okf.actor") ?? ""
     }

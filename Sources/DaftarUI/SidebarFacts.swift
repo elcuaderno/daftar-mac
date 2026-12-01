@@ -19,7 +19,8 @@ final class SidebarFacts {
     private(set) var updatedPaths: Set<String> = []
     private(set) var tagTree: [TagNode] = []
     private(set) var tagCount = 0
-    /// The first two rows' badges, for [Counts.day].
+    /// What the places' rows count (`docs/specs/redesign.md`, 3.2), for
+    /// [Counts.day]; the Review Cards due are the drill deck's own.
     private(set) var counts = Counts(day: .today())
 
     struct Updated: Equatable {
@@ -29,9 +30,7 @@ final class SidebarFacts {
 
     struct Counts: Equatable {
         var day: Day
-        var due = 0
-        var overdue = 0
-        var inProgress = 0
+        var places = PlaceCounts()
     }
 
     @ObservationIgnored private weak var store: VaultStore?
@@ -45,7 +44,7 @@ final class SidebarFacts {
     private func follow() {
         guard let store else { return }
         withObservationTracking {
-            _ = (store.index.files, store.excluded, store.places.reads)
+            _ = (store.index.files, store.excluded, store.places.reads, store.settings.scratchpadNote, store.settings.jobKeys)
         } onChange: { [weak self] in
             Task { @MainActor in self?.follow() }
         }
@@ -65,33 +64,34 @@ final class SidebarFacts {
         }
         if index.tagTree != tagTree { tagTree = index.tagTree }
         if index.tags.count != tagCount { tagCount = index.tags.count }
-        // Walking every task takes ~10 ms in a large vault: only when a task,
-        // the hidden files, the statuses or the day may have changed.
-        let excluded = store.excluded
-        let basis = Basis(
-            tasks: index.tasksRevision, statuses: index.statuses, day: .today(), folders: store.settings.taskFolders,
-            excluded: [excluded.prefixes, excluded.patterns.map(\.pattern), excluded.names.sorted()])
-        guard self.basis != basis else { return }
-        self.basis = basis
-        let counts = Self.counts(store, day: basis.day)
-        if counts != self.counts { self.counts = counts }
+        recount(store, day: .today())
     }
 
-    /// What the counts were made from: the index's [VaultIndex.tasksRevision]
-    /// says whether a task changed, without comparing every note's.
-    private struct Basis: Equatable {
-        var tasks: Int
-        var statuses: TaskStatuses
-        var day: Day
-        var folders: [String]
-        var excluded: [[String]]
+    /// The counts being read; the newest asked is the one kept.
+    @ObservationIgnored private var counting: Task<Void, Never>?
+
+    /// Reads the places' counts again, off the main thread, from the index as it is now.
+    func recount(_ store: VaultStore, day: Day) {
+        counting?.cancel()
+        counting = Task { [weak self] in
+            let counts = await Self.counts(store, day: day)
+            guard !Task.isCancelled, let self, counts != self.counts else { return }
+            self.counts = counts
+        }
     }
 
-    @ObservationIgnored private var basis: Basis?
-
-    /// The badges for [day], from the store.
-    static func counts(_ store: VaultStore, day: Day) -> Counts {
-        let groups = store.taskGroups(today: day)
-        return Counts(day: day, due: groups.today.count, overdue: groups.overdue.count, inProgress: groups.inProgress.count)
+    /// The counts for [day], from the store.
+    static func counts(_ store: VaultStore, day: Day) async -> Counts {
+        let index = store.index, excluded = store.excluded, folders = store.settings.taskFolders, keys = store.settings.jobKeys
+        let work = store.work
+        let inbox = index.files.first { Slugs.fold($0) == Slugs.fold(store.scratchpadPath) }.flatMap { store.text(of: $0) }
+        let updated = store.updatedSinceRead.count
+        return await Task.detached(priority: .utility) {
+            let groups = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders)
+            let jobs = JobSearch(index: index, keys: keys) { !excluded.contains($0) }
+            let places = PlaceCounts(
+                today: day, inbox: inbox, groups: groups, work: work, jobs: jobs, keys: keys, cardsDue: 0, files: index.files, updated: updated)
+            return Counts(day: day, places: places)
+        }.value
     }
 }
