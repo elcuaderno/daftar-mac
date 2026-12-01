@@ -827,6 +827,23 @@ function wideBlocks(md) {
   });
 }
 
+/** A table's cell with more letters than this is prose, and wraps (`proseCells`). */
+export const PROSE_CELL = 32;
+
+/**
+ * A table scrolls in its box rather than squash its columns to a word a
+ * line: a cell of a few words keeps them on one line (reader.css), and a
+ * cell of prose, longer than [PROSE_CELL] letters as read, is `is-prose`
+ * and wraps at a width of its own.
+ */
+function proseCells(md) {
+  md.core.ruler.push("prose_cells", (state) => {
+    state.tokens.forEach((token, i) => {
+      if ((token.type === "td_open" || token.type === "th_open") && plainText(state.tokens[i + 1]?.content ?? "").length > PROSE_CELL) token.attrJoin("class", "is-prose");
+    });
+  });
+}
+
 /** Whether a paragraph's [inline] token holds one picture and nothing else. */
 function pictureAlone(env, inline) {
   const shown = (inline?.children ?? []).filter((child) => !(child.type === "text" && !child.content.trim()) && child.type !== "softbreak");
@@ -947,7 +964,7 @@ function images(md) {
 
 export function createRenderer() {
   const md = new MarkdownIt({ html: true, linkify: true, breaks: false, typographer: false });
-  md.use(rawHtml).use(images).use(footnote).use(wikilinks).use(highlights).use(tags).use(math).use(callouts).use(tasks).use(blockIds).use(direction).use(isolateDates).use(headings).use(sourceLines).use(wideBlocks).use(fences);
+  md.use(rawHtml).use(images).use(footnote).use(wikilinks).use(highlights).use(tags).use(math).use(callouts).use(tasks).use(blockIds).use(direction).use(isolateDates).use(headings).use(sourceLines).use(wideBlocks).use(proseCells).use(fences);
   return md;
 }
 

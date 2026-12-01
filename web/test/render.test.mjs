@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { render, renderInline, stripComments, frontMatterLines, parseWikilink, setRemoteImages, pictureAddress, hostOf, withoutRemotePictures } from "../src/render.js";
+import { render, renderInline, stripComments, frontMatterLines, parseWikilink, setRemoteImages, pictureAddress, hostOf, withoutRemotePictures, PROSE_CELL } from "../src/render.js";
 
 const links = { Inbox: "Notes/Inbox.md", "logo.png": "uploads/logo.png", Other: "Other.md" };
 
@@ -152,6 +152,18 @@ test("a code block at the top of a note is a stop of the reading cursor, on its 
 
 test("mermaid is left for the page to draw", () => {
   assert.match(render("```mermaid\ngraph TD; A-->B\n```"), /<pre class="mermaid" data-wide data-line="0">graph TD; A--&gt;B/);
+});
+
+test("a table's cell of prose wraps, and a cell of a few words is left to stay on one line", () => {
+  const prose = "a sentence that runs on past a few words, as a note's cell does";
+  const html = render(`| Name | Notes |\n|---|:-:|\n| [[Inbox\\|the inbox]] | ${prose} |\n| x | short |`, { links: { Inbox: "Inbox.md" } });
+  assert.match(html, /<td dir="ltr"><a [^>]*>the inbox<\/a><\/td>/);
+  assert.match(html, new RegExp(`<td style="text-align:center" dir="ltr" class="is-prose">${prose}</td>`));
+  assert.equal((html.match(/is-prose/g) ?? []).length, 1);
+  // Letters as read: a link's address and the marks are not counted.
+  const marked = `**${"b".repeat(PROSE_CELL - 4)}** [[${"Long/".repeat(9)}Note\\|ok]]`;
+  assert.doesNotMatch(render(`| A |\n|---|\n| ${marked} |`), /is-prose/);
+  assert.match(render(`| ${"h".repeat(PROSE_CELL + 1)} |\n|---|\n| x |`), /<th dir="ltr" class="is-prose">/);
 });
 
 test("whichBlocksAreWide -- a table, a fence, math and a picture alone at the top, not in a sentence or a quote", () => {
