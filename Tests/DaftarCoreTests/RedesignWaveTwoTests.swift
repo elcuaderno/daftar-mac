@@ -446,6 +446,9 @@ import Testing
         #expect(run("area is not none").rows.map(\.text).sorted() == ["h", "p"])
         #expect(run("area is Personal").rows.map(\.text) == ["p"])
         #expect(run("group by area").rows.map { $0.groups.first ?? "" } == ["HatchUp", "Personal", "No area"])
+        // The expression's task.area: the id, or null for No area.
+        #expect(run("filter by function task.area === 'hatchup'").rows.map(\.text) == ["h"])
+        #expect(run("filter by function task.area === null").rows.map(\.text) == ["t"])
     }
 
     // MARK: Robustness

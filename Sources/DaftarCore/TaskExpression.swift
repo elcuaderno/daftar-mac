@@ -60,6 +60,7 @@ public struct TaskExpression: Sendable {
         case "isBlocking": { .bool($0.blocking) }
         case "waiting": { $0.waiting.map(Value.string) ?? .null }
         case "epic": { $0.epic.map(Value.string) ?? .null }
+        case "area": { $0.area.map(Value.string) ?? .null }
         case "description": { .string($0.text) }
         case "heading": { $0.section.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string($0.section) }
         case "hasHeading": { .bool(!$0.section.trimmingCharacters(in: .whitespaces).isEmpty) }

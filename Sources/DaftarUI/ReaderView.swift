@@ -677,8 +677,9 @@ extension ReaderView.Coordinator {
         let index = parent.store.index
         let today = Day.today()
         let work = parent.store.work
+        let areas = parent.store.areas
         let (answered, page) = await Task.detached(priority: .userInitiated) { () -> (([PageTrust.Task], [PageTrust.Task: PageTrust.Task]), Page) in
-            let answer = TaskQueryAnswer(source, in: path, index: index, today: today, work: work)
+            let answer = TaskQueryAnswer(source, in: path, index: index, today: today, work: work, areas: areas)
             let tasks: [[String: Any]] = answer.rows.map { task in
                 var row: [String: Any] = [
                     "path": task.path, "line": task.line, "status": String(task.status),
