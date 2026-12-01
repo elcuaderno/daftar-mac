@@ -167,7 +167,7 @@ struct FilesList: View {
                 }
                 let tags = facts.tagTree
                 if !tags.isEmpty, !rows.hides(.tags) {
-                    Section(isExpanded: Binding { book.tags } set: { book.tags = $0 }) {
+                    Section(isExpanded: Binding { book.expansion.tagsOpen(folded: store.settings.tagsFolded) } set: { book.tags = $0 }) {
                         OutlineGroup(tags, children: \.children) { node in
                             let color = Palette.named(NSPalette.tagColor(node.tag))
                             HStack(spacing: 6) {

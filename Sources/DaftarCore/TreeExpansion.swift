@@ -7,18 +7,23 @@ import Foundation
 public struct TreeExpansion: Equatable, Sendable {
     /// The open folders, by vault path.
     public private(set) var open: Set<String>
-    /// The Tags section is open.
-    public var tags: Bool
+    /// The Tags section is open, as the person left it; nil until they
+    /// open or shut it, and then it is as `sidebar.tags_folded` says (`tagsOpen`).
+    public var tags: Bool?
     /// The Areas section is open.
     public var areas: Bool
 
-    public init(open: Set<String> = [], tags: Bool = false, areas: Bool = true) {
+    public init(open: Set<String> = [], tags: Bool? = nil, areas: Bool = true) {
         self.open = open
         self.tags = tags
         self.areas = areas
     }
 
     public func isOpen(_ folder: String) -> Bool { open.contains(folder) }
+
+    /// Whether Tags is open, where `sidebar.tags_folded` is [folded]: as the
+    /// person left it, else as the vault says it starts.
+    public func tagsOpen(folded: Bool) -> Bool { tags ?? !folded }
 
     /// The folders [path] is in, the outermost first: `A/B/Note.md` is in `A` and `A/B`.
     public static func ancestors(of path: String) -> [String] {
@@ -120,6 +125,6 @@ public struct TreeExpansion: Equatable, Sendable {
     /// From a file; one that cannot be read, or lacks a key, gives the defaults for it.
     public init(data: Data) {
         let file = try? JSONDecoder().decode(File.self, from: data)
-        self.init(open: Set(file?.open ?? []), tags: file?.tags ?? false, areas: file?.areas ?? true)
+        self.init(open: Set(file?.open ?? []), tags: file?.tags, areas: file?.areas ?? true)
     }
 }

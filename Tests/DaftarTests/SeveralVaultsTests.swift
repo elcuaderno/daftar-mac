@@ -139,7 +139,7 @@ import Testing
         #expect(store.undoable.isEmpty && store.undoableSince == nil)
         isA("after the change back")
         // `A`'s tree is as it was left.
-        #expect(store.treeBook.isOpen("Sub") && store.treeBook.tags)
+        #expect(store.treeBook.isOpen("Sub") && store.treeBook.tags == true)
         #expect(text(a.appending(path: "Alpha.md")) == alpha)
         #expect(Vaults(config: text(config)).folders.count == 2)
     }

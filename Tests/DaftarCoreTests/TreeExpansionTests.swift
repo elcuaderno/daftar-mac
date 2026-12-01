@@ -82,7 +82,20 @@ import Testing
         #expect(String(decoding: tree.data, as: UTF8.self).contains("\"Notes\",\n    \"Notes\\/Work\""))
         // A file that cannot be read, or an older one, gives the defaults.
         #expect(TreeExpansion(data: Data("not json".utf8)) == TreeExpansion())
-        #expect(TreeExpansion(data: Data(#"{"open": ["A"]}"#.utf8)) == TreeExpansion(open: ["A"], tags: false, areas: true))
+        #expect(TreeExpansion(data: Data(#"{"open": ["A"]}"#.utf8)) == TreeExpansion(open: ["A"], tags: nil, areas: true))
+    }
+
+    /// `sidebar.tags_folded` is how Tags starts: until the person opens or
+    /// shuts it, when their choice is kept, whatever the setting says.
+    @Test func tagsStartAsTheVaultSaysAndStayAsLeft() {
+        let fresh = TreeExpansion(data: Data(#"{"open": []}"#.utf8))
+        #expect(!fresh.tagsOpen(folded: true) && fresh.tagsOpen(folded: false))
+        // Not written while not chosen, so a later setting still applies.
+        #expect(!String(decoding: fresh.data, as: UTF8.self).contains("tags"))
+        var shut = fresh
+        shut.tags = false
+        let read = TreeExpansion(data: shut.data)
+        #expect(!read.tagsOpen(folded: false) && !read.tagsOpen(folded: true))
     }
 
     @Test func aFolderNoteIsItsFoldersRow() {

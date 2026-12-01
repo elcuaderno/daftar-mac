@@ -447,8 +447,6 @@ final class VaultStore {
         focusBook.load(root: url, directory: settings.stateDirectory)
         todayFolds.listed = { [weak self] in self?.todayFoldIds }
         treeBook.load(root: url, directory: settings.stateDirectory)
-        // `[sidebar] tags_folded = false`: Tags starts open.
-        if !settings.tagsFolded { treeBook.tags = true }
         viewMemory.load(root: url, directory: settings.stateDirectory)
         loading = true
         watcher = FileWatcher(root: url) { [weak self] paths in
@@ -556,8 +554,6 @@ final class VaultStore {
         focusBook.load(root: url, directory: settings.stateDirectory)
         todayFolds.listed = { [weak self] in self?.todayFoldIds }
         treeBook.load(root: url, directory: settings.stateDirectory)
-        // `[sidebar] tags_folded = false`: Tags starts open.
-        if !settings.tagsFolded { treeBook.tags = true }
         viewMemory.load(root: url, directory: settings.stateDirectory)
         search = SearchIndex()
         index = Vault.index(url, search: search)

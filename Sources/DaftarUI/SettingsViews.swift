@@ -519,7 +519,12 @@ struct SettingControl: View {
         case "sidebar.hidden":
             SidebarRowsControl().fromVault(key, settings)
         case "sidebar.tags_folded":
-            Toggle("Tags start folded", isOn: $settings.tagsFolded).fromVault(key, settings)
+            // Changed here, it is how Tags is now: the fold the person left goes.
+            Toggle("Tags start folded", isOn: Binding { settings.tagsFolded } set: {
+                settings.tagsFolded = $0
+                store.treeBook.tags = nil
+            })
+            .fromVault(key, settings)
         // This Vault › Concepts.
         case "okf.actor":
             TextField("Verify as", text: $settings.okfActor, prompt: Text("The name of your git email"))

@@ -43,7 +43,9 @@ final class TreeBook {
     /// Opens the folders [path] is in. True when one of them was shut.
     @discardableResult func reveal(_ path: String) -> Bool { take(expansion.revealing(path)) }
 
-    var tags: Bool {
+    /// The Tags section as the person left it, nil while they have not
+    /// opened or shut it: then it is as `sidebar.tags_folded` says.
+    var tags: Bool? {
         get { expansion.tags }
         set {
             var next = expansion
