@@ -58,7 +58,7 @@ struct WeeklyReviewPage: View {
                         Button(saving ? "Saving…" : "Save to \(WeeklyReview.folder)/") { save(day) }
                             .keyboardShortcut("s")
                             .buttonStyle(.glassProminent).tint(Palette.accent)
-                            .disabled(shown?.day != day || saving || store.readOnly)
+                            .disabled(Self.savesOff(previewed: shown?.day == day, saving: saving, readOnly: store.readOnly, shown: model.isShown))
                             .help("Makes \(path) with daftar-cli review --write, as the weekly CI does (⌘S)")
                     }
                 }
@@ -173,6 +173,14 @@ struct WeeklyReviewPage: View {
                 self.error = DaftarCLI.describe(error)
             }
         }
+    }
+
+    /// Save is off until the week's preview is read, while it saves, in a
+    /// read-only vault, and in a tab behind the one in front: the tab's
+    /// views stay in the window unseen, and the key of a button no one
+    /// sees still runs, so ⌘S in another tab wrote this week's review.
+    static func savesOff(previewed: Bool, saving: Bool, readOnly: Bool, shown: Bool) -> Bool {
+        !previewed || saving || readOnly || !shown
     }
 
     /// What a failed run says: its last line, as Export as PDF says it.

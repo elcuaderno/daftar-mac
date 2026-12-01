@@ -53,4 +53,21 @@ import Testing
         _ = try await OffScreen.draw(WeeklyReviewPage(model: model).environment(store), size: CGSize(width: 1000, height: 360), named: "weekly-review")
         _ = try await OffScreen.draw(WeeklyReviewPage(model: model).environment(store), size: CGSize(width: 1000, height: 360), dark: true, named: "weekly-review-dark")
     }
+
+    /// ⌘S saves the review only from the tab in front: a tab behind keeps
+    /// its page in the window, and a hidden button's key still runs.
+    @Test func saveIsOffInATabBehind() {
+        let tabs = WindowTabs()
+        let review = tabs.tabs[0]
+        review.showWeeklyReview(writtenOn: WeeklyReview.day(for: .today()))
+        #expect(!WeeklyReviewPage.savesOff(previewed: true, saving: false, readOnly: false, shown: review.isShown))
+        tabs.add()
+        #expect(!review.isShown)
+        #expect(WeeklyReviewPage.savesOff(previewed: true, saving: false, readOnly: false, shown: review.isShown))
+        tabs.select(review)
+        #expect(!WeeklyReviewPage.savesOff(previewed: true, saving: false, readOnly: false, shown: review.isShown))
+        #expect(WeeklyReviewPage.savesOff(previewed: false, saving: false, readOnly: false, shown: true))
+        #expect(WeeklyReviewPage.savesOff(previewed: true, saving: true, readOnly: false, shown: true))
+        #expect(WeeklyReviewPage.savesOff(previewed: true, saving: false, readOnly: true, shown: true))
+    }
 }
