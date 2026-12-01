@@ -193,4 +193,14 @@ import Testing
         #expect(upcoming.days.map(\.day) == [later] && upcoming.days.first?.tasks.map(\.task.text) == ["Water the plants"])
         #expect(other.nothingDue(today: today).line == "Next: Water the plants \(RelativeDay.label(later, today: today)).")
     }
+
+    /// Zoom to Actual Size (⌘0) brings the text back to the size it has with no setting.
+    @Test func zoomToActualSizeIsTheDefaultTextSize() {
+        let model = WindowModel()
+        model.zoom("in", store: store)
+        model.zoom("in", store: store)
+        #expect(store.settings.textSize == AppSettings.defaultTextSize + 2)
+        model.zoom("actual", store: store)
+        #expect(store.settings.textSize == AppSettings.defaultTextSize)
+    }
 }

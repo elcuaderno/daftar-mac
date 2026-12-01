@@ -58,6 +58,8 @@ final class AppSettings {
     /// The dark theme's palette: naz, or naz with its colour strength capped (`SoftPalette`).
     var darkPalette: DarkPalette { didSet { write("appearance.dark_palette", .string(darkPalette.rawValue)); applyPalette() } }
     var textSize: Int { didSet { write("appearance.text_size", .int(textSize)) } }
+    /// The text size with no setting: Zoom to Actual Size (⌘0) goes back to it.
+    static let defaultTextSize = 16
     var font: String { didSet { write("appearance.font", .string(font)) } }
     var codeFont: String { didSet { write("appearance.code_font", .string(codeFont)) } }
     /// The widest line of text, in em of the text size, in the reader and the editor; 0 is the whole window.
@@ -226,7 +228,7 @@ final class AppSettings {
         vaultPath = nil
         appearance = .system
         darkPalette = .naz
-        textSize = 16
+        textSize = Self.defaultTextSize
         font = "SF Pro"
         codeFont = "SF Mono"
         readingLine = 18
@@ -331,7 +333,7 @@ final class AppSettings {
         vaultPath = vault.isEmpty ? nil : (vault as NSString).expandingTildeInPath
         appearance = resolved.string("appearance.theme").flatMap(Appearance.init(rawValue:)) ?? .system
         darkPalette = resolved.string("appearance.dark_palette").flatMap(DarkPalette.init(rawValue:)) ?? .naz
-        textSize = resolved.int("appearance.text_size") ?? 16
+        textSize = resolved.int("appearance.text_size") ?? Self.defaultTextSize
         font = resolved.string("appearance.font") ?? "SF Pro"
         codeFont = resolved.string("appearance.code_font") ?? "SF Mono"
         readingLine = max(0, min(100, resolved.int("appearance.reading_line") ?? 18))

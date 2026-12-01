@@ -299,7 +299,7 @@ extension WindowModel {
         switch command {
         case "in": store.settings.textSize = min(store.settings.textSize + 1, 28)
         case "out": store.settings.textSize = max(store.settings.textSize - 1, 10)
-        default: store.settings.textSize = 14
+        default: store.settings.textSize = AppSettings.defaultTextSize
         }
     }
 
