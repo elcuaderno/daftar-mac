@@ -124,32 +124,51 @@ export function plainText(source) {
 }
 
 const TASK_FIELDS = /[📅⏳🛫✅❌➕🔁🔺⏫🔼🔽⏬]/u;
-const REASON_KEY = /^reason[ \t]*::/i;
-/** Where a task's reason field was, until the inline rules have run. */
-const REASON_MARK = "\uE000";
+/** A task's inline fields, in the order they are written (docs/specs/work-items.md, 3.1). */
+const FIELD_KEYS = ["reason", "waiting", "epic"];
+const FIELD_KEY = /^(reason|waiting|epic)[ \t]*::/i;
+/** Where each of a task's fields was, until the inline rules have run: one mark for each key. */
+const FIELD_MARKS = { reason: "\uE000", waiting: "\uE001", epic: "\uE002" };
+const ANY_FIELD_MARK = /[\uE000-\uE002]/g;
+const FIELD_MARK = /[\uE000-\uE002]/;
 
 /**
- * The first `[reason:: …]` field in a task's text: where it starts and
- * ends, and its value, null when empty. The value ends at the `]` that
- * closes the field, so `[[links]]` in it stay whole. The app's rules
- * (`TaskReason` in TaskLine.swift).
+ * The first field of each of [keys] in a task's text, in the text's order:
+ * its key, where it starts and ends, and its value, null when empty. The
+ * key is read in any case, and the value ends at the `]` that closes the
+ * field, so `[[links]]` in it stay whole; a later field with a key already
+ * found is text. The app's rules (`InlineFields` in TaskLine.swift).
  */
-export function findReason(text) {
-  if (!text.includes("::")) return null;
-  for (let open = text.indexOf("["); open >= 0; open = text.indexOf("[", open + 1)) {
-    const key = REASON_KEY.exec(text.slice(open + 1));
-    if (!key) continue;
-    const from = open + 1 + key[0].length;
-    let depth = 1;
-    for (let at = from; at < text.length; at++) {
-      if (text[at] === "[") depth++;
-      else if (text[at] === "]" && --depth === 0) {
-        const value = text.slice(from, at).trim();
-        return { start: open, end: at + 1, value: value || null };
+export function findFields(text, keys = FIELD_KEYS) {
+  const found = [];
+  if (!text.includes("::")) return found;
+  let open = text.indexOf("[");
+  while (open >= 0) {
+    const key = FIELD_KEY.exec(text.slice(open + 1));
+    let next = open + 1;
+    if (key && keys.includes(key[1].toLowerCase())) {
+      const from = open + 1 + key[0].length;
+      let depth = 1;
+      for (let at = from; at < text.length; at++) {
+        if (text[at] === "[") depth++;
+        else if (text[at] === "]" && --depth === 0) {
+          const name = key[1].toLowerCase();
+          const value = text.slice(from, at).trim();
+          if (!found.some((field) => field.key === name)) found.push({ key: name, start: open, end: at + 1, value: value || null });
+          next = at + 1;
+          break;
+        }
       }
     }
+    open = text.indexOf("[", next);
   }
-  return null;
+  return found;
+}
+
+/** The first `[reason:: …]` field in a task's text: see `findFields`. */
+export function findReason(text) {
+  const field = findFields(text, ["reason"])[0];
+  return field ? { start: field.start, end: field.end, value: field.value } : null;
 }
 
 /** A task's first line before its signifiers: where the reason is looked for. */
@@ -165,9 +184,8 @@ function description(content) {
  * checkbox cannot show (in progress, cancelled).
  */
 export function taskLabel(source, status) {
-  let sentence = source.replaceAll(REASON_MARK, " ");
-  const field = findReason(description(sentence));
-  if (field) sentence = sentence.slice(0, field.start) + " " + sentence.slice(field.end);
+  let sentence = source.replace(ANY_FIELD_MARK, " ");
+  for (const field of findFields(description(sentence)).reverse()) sentence = sentence.slice(0, field.start) + " " + sentence.slice(field.end);
   const cut = sentence.search(TASK_FIELDS);
   const text = plainText(cut >= 0 ? sentence.slice(0, cut) : sentence);
   const words = taskStatusWords(status);
@@ -535,55 +553,64 @@ function callouts(md) {
  * click can ask the app to tick exactly that line.
  */
 function tasks(md) {
-  // The reason field leaves the text before it is parsed, a mark in its
-  // place; after, the mark becomes the reason, muted, after a balloon.
+  // The fields (reason, waiting, epic) leave the text before it is parsed,
+  // a mark in the place of each; after, each mark becomes its field, muted:
+  // the reason after a balloon, who it waits for after a person, the epic
+  // as a chip (docs/specs/work-items.md, 4.1).
   md.core.ruler.before("inline", "task_reason", (state) => {
     const tokens = state.tokens;
     for (let i = 2; i < tokens.length; i++) {
       const inline = tokens[i];
       if (inline.type !== "inline" || tokens[i - 1].type !== "paragraph_open" || tokens[i - 2].type !== "list_item_open") continue;
       if (!TASK.test(inline.content)) continue;
-      const field = findReason(description(inline.content));
-      if (!field) continue;
-      inline.content = inline.content.slice(0, field.start) + REASON_MARK + inline.content.slice(field.end);
-      inline.meta = { ...inline.meta, reason: field.value };
+      const fields = findFields(description(inline.content));
+      if (fields.length === 0) continue;
+      for (const field of [...fields].reverse()) {
+        inline.content = inline.content.slice(0, field.start) + FIELD_MARKS[field.key] + inline.content.slice(field.end);
+      }
+      inline.meta = { ...inline.meta, fields: Object.fromEntries(fields.map((field) => [field.key, field.value])) };
     }
   });
   md.core.ruler.after("inline", "task_reason_show", (state) => {
     for (const inline of state.tokens) {
-      if (inline.type !== "inline" || inline.meta?.reason === undefined) continue;
+      if (inline.type !== "inline" || inline.meta?.fields === undefined) continue;
       const children = [];
       for (const child of inline.children) {
-        const at = child.content.indexOf(REASON_MARK);
-        if (at < 0) {
+        if (!FIELD_MARK.test(child.content)) {
           children.push(child);
           continue;
         }
         if (child.type !== "text") {
-          child.content = child.content.replaceAll(REASON_MARK, "");
+          child.content = child.content.replace(ANY_FIELD_MARK, "");
           children.push(child);
           continue;
         }
-        const before = new state.Token("text", "", 0);
-        before.content = child.content.slice(0, at);
-        const after = new state.Token("text", "", 0);
-        after.content = child.content.slice(at + 1).replaceAll(REASON_MARK, "");
-        children.push(before);
-        if (inline.meta.reason) {
-          const reason = new state.Token("task_reason", "", 0);
-          reason.meta = { reason: inline.meta.reason };
-          children.push(reason);
+        let from = 0;
+        for (const mark of child.content.matchAll(ANY_FIELD_MARK)) {
+          const text = new state.Token("text", "", 0);
+          text.content = child.content.slice(from, mark.index);
+          children.push(text);
+          const key = FIELD_KEYS.find((name) => FIELD_MARKS[name] === mark[0]);
+          const value = inline.meta.fields[key];
+          if (value) {
+            const field = new state.Token("task_field", "", 0);
+            field.meta = { key, value };
+            children.push(field);
+          }
+          from = mark.index + 1;
         }
-        children.push(after);
+        const rest = new state.Token("text", "", 0);
+        rest.content = child.content.slice(from);
+        children.push(rest);
       }
       inline.children = children;
     }
   });
-  // The reason is drawn with the note's links, but not its footnotes: a
+  // A field is drawn with the note's links, but not its footnotes: a
   // second parse with them runs the footnotes' tail again, and put a copy of
   // the note's footnotes (their ids too) inside the task's line.
-  md.renderer.rules.task_reason = (tokens, idx, options, env) =>
-    `<span class="task-reason"><span class="task-reason-mark" aria-hidden="true">💬</span> ${md.renderInline(tokens[idx].meta.reason, { ...env, footnotes: undefined })}</span>`;
+  md.renderer.rules.task_field = (tokens, idx, options, env) =>
+    taskField(tokens[idx].meta.key, md.renderInline(tokens[idx].meta.value, { ...env, footnotes: undefined }));
   md.core.ruler.after("inline", "task", (state) => {
     const tokens = state.tokens;
     const offset = state.env.lineOffset ?? 0;
@@ -604,6 +631,14 @@ function tasks(md) {
       const close = new state.Token("task_line_close", "", 0);
       inline.children.unshift(box, open);
       inline.children.push(close);
+      // What blocks it, as the app worked it out: after its fields, else at the end of its line.
+      const blocked = state.env.blocked?.[box.meta.line];
+      if (blocked) {
+        const mark = new state.Token("task_blocked", "", 0);
+        mark.meta = { text: blocked, line: box.meta.line };
+        const last = inline.children.findLastIndex((child) => child.type === "task_field");
+        inline.children.splice(last >= 0 ? last + 1 : inline.children.length - 1, 0, mark);
+      }
       tokens[i - 2].attrJoin("class", "task-list-item");
       tokens[i - 2].attrSet("data-task", status);
       if (isClosed(status)) tokens[i - 2].attrJoin("class", "is-checked");
@@ -611,6 +646,7 @@ function tasks(md) {
   });
   md.renderer.rules.task_line_open = () => '<span class="task-line">';
   md.renderer.rules.task_line_close = () => "</span>";
+  md.renderer.rules.task_blocked = (tokens, idx) => taskBlocked(tokens[idx].meta.text, { line: tokens[idx].meta.line });
   md.renderer.rules.task_checkbox = (tokens, idx) => {
     const { status, line, label } = tokens[idx].meta;
     return `<input type="checkbox" class="task-list-item-checkbox" data-line="${line}" data-status="${escapeHtml(status)}"${isClosed(status) ? " checked" : ""} aria-label="${escapeHtml(label)}">`;
@@ -917,6 +953,28 @@ export function createRenderer() {
 
 const shared = createRenderer();
 
+/**
+ * A task's field after its text, as HTML: the reason after a balloon, who
+ * it waits for after a person, both muted, and the epic as a small chip.
+ * [html] is the value, rendered.
+ */
+export function taskField(key, html) {
+  if (key === "epic") return ` <span class="task-epic" aria-label="Epic">${html}</span>`;
+  const mark = key === "waiting" ? "👤" : "💬";
+  const label = key === "waiting" ? ' aria-label="Waiting for"' : "";
+  return `<span class="task-${key}"${label}><span class="task-${key}-mark" aria-hidden="true">${mark}</span> ${html}</span>`;
+}
+
+/**
+ * What blocks a task (docs/specs/work-items.md, 4.1): a lock and its first
+ * open blocker's text, which the app gives, as a button that opens the
+ * blocker. [where] names the blocked task: its line, and its note when it
+ * is not the note on screen.
+ */
+export function taskBlocked(text, { line, path = "" }) {
+  return ` <button type="button" class="task-blocked" data-blocked-line="${line}"${path ? ` data-blocked-path="${escapeHtml(path)}"` : ""} aria-label="Blocked by ${escapeHtml(text)}"><span aria-hidden="true">🔒</span> ${escapeHtml(text)}</button>`;
+}
+
 /** One line of markdown -- a task's text in a query result -- as inline HTML. */
 export function renderInline(text, { path = "", links = {} } = {}) {
   return shared.renderInline(text, { path, links, lineOffset: 0 });
@@ -925,12 +983,13 @@ export function renderInline(text, { path = "", links = {} } = {}) {
 /**
  * The note's body as HTML. [links] maps each wikilink target written in the
  * note to the vault path it resolves to; one that is missing is drawn as a
- * broken link.
+ * broken link. [blocked] maps the line of each blocked task to the text of
+ * what blocks it, as the app worked it out.
  */
-export function render(text, { path = "", links = {}, direction = "auto" } = {}) {
+export function render(text, { path = "", links = {}, direction = "auto", blocked = {} } = {}) {
   const lineOffset = frontMatterLines(text);
   const body = text.split("\n").slice(lineOffset).join("\n");
-  return shared.render(stripComments(body), { path, links, lineOffset, direction });
+  return shared.render(stripComments(body), { path, links, lineOffset, direction, blocked });
 }
 
 let remoteImages = true;

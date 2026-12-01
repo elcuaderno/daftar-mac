@@ -60,6 +60,8 @@ struct ReaderView: NSViewRepresentable {
     var onOpenTask: ((_ path: String, _ line: Int) -> Void)?
     var onTag: (String) -> Void
     var onEditTask: (String, Int) -> Void = { _, _ in }
+    /// A blocked task's lock: its blocker's note opens at the blocker's line.
+    var onOpenLine: ((_ path: String, _ line: Int) -> Void)?
     /// A click on a link to a note that is not there yet: make it.
     var onCreate: ((_ target: String, _ from: String) -> Void)?
     var findText: String?
@@ -237,6 +239,22 @@ struct ReaderView: NSViewRepresentable {
             view?.load(URLRequest(url: ReaderView.page))
         }
 
+        /// The text of what blocks each blocked task of the note at [path],
+        /// by the task's line, as the page draws it; each blocker is kept in
+        /// [trust], for the lock to open.
+        private func blocked(in path: String) -> [String: String] {
+            let work = parent.store.work
+            var marks: [String: String] = [:]
+            for task in parent.store.index.notes[path]?.parsed.tasks ?? [] {
+                // Ticking a blocker in another note changes what this one shows, as a query's answer does.
+                if !task.dependsOn.isEmpty { hasQuery = true }
+                guard let i = work.find(path, line: task.line), let mark = work.blockedMark(i), let first = work.blockers(i).first else { continue }
+                marks[String(task.line)] = mark
+                trust.blockers[PageTrust.Task(path: path, line: task.line)] = PageTrust.Task(path: work.tasks[first].path, line: work.tasks[first].task.line)
+            }
+            return marks
+        }
+
         private func show(_ request: ReaderRequest, keepScroll: Bool) {
             let store = parent.store
             drawing = false
@@ -289,6 +307,8 @@ struct ReaderView: NSViewRepresentable {
                 // The note's base direction, by its folder (`[folders."<folder>"] direction`).
                 "direction": store.settings.folderRules.rule(for: request.path).direction?.rawValue ?? "auto",
                 "detected": detected.map { ["kind": $0.kind.rawValue, "text": $0.text, "value": $0.value] },
+                // What blocks each blocked task of the note, by its line (`docs/specs/work-items.md`, 4.1).
+                "blocked": request.text == nil ? blocked(in: request.path) : [String: String](),
             ]
             note.merge(ReaderView.appearance(store.settings)) { $1 }
             // Text that is not the file's has no reading place to mark, and no path of headings to show.
@@ -566,6 +586,12 @@ struct ReaderView: NSViewRepresentable {
                 if let path = shown?.path { WakaTime.shared.heartbeat(path, store: parent.store) }
             case "edit":
                 if let line = body["line"] as? Int { parent.onEdit?(line) }
+            case "openBlocker":
+                // Only a blocker the app named for a task it gave the page.
+                guard let request = shown, let line = body["line"] as? Int else { return }
+                let path = (body["path"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? request.path
+                guard let blocker = trust.blockers[PageTrust.Task(path: path, line: line)] else { return }
+                parent.onOpenLine?(blocker.path, blocker.line)
             case "editTask":
                 guard let request = shown, let line = body["line"] as? Int else { return }
                 let path = (body["path"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? request.path
@@ -648,8 +674,9 @@ extension ReaderView.Coordinator {
     func runQuery(_ source: String, in path: String) async -> [String: Any] {
         let index = parent.store.index
         let today = Day.today()
-        let (answered, page) = await Task.detached(priority: .userInitiated) { () -> ([PageTrust.Task], Page) in
-            let answer = TaskQueryAnswer(source, in: path, index: index, today: today)
+        let work = parent.store.work
+        let (answered, page) = await Task.detached(priority: .userInitiated) { () -> (([PageTrust.Task], [PageTrust.Task: PageTrust.Task]), Page) in
+            let answer = TaskQueryAnswer(source, in: path, index: index, today: today, work: work)
             let tasks: [[String: Any]] = answer.rows.map { task in
                 var row: [String: Any] = [
                     "path": task.path, "line": task.line, "status": String(task.status),
@@ -664,12 +691,21 @@ extension ReaderView.Coordinator {
                 row["done"] = task.done
                 row["priority"] = task.priority
                 row["recurring"] = task.recurring
+                // Who it waits for, its epic and what blocks it (`docs/specs/work-items.md`, 4.1).
+                row["waiting"] = task.waiting
+                row["epic"] = task.epic
+                row["blocked"] = task.blocked
                 return row
             }
             let trusted = answer.rows.map { PageTrust.Task(path: $0.path, line: $0.line) }
-            return (trusted, Page(value: ["tasks": tasks, "notUnderstood": answer.notUnderstood, "links": answer.links]))
+            var blockers: [PageTrust.Task: PageTrust.Task] = [:]
+            for row in answer.rows {
+                if let blocker = row.blocker { blockers[PageTrust.Task(path: row.path, line: row.line)] = PageTrust.Task(path: blocker.path, line: blocker.task.line) }
+            }
+            return ((trusted, blockers), Page(value: ["tasks": tasks, "notUnderstood": answer.notUnderstood, "links": answer.links]))
         }.value
-        trust.tasks.formUnion(answered)
+        trust.tasks.formUnion(answered.0)
+        trust.blockers.merge(answered.1) { $1 }
         return page.value
     }
 
@@ -870,6 +906,9 @@ struct PageTrust {
     var tasks: Set<Task> = []
     /// The phone numbers and addresses found in the note on screen.
     var detected: Set<Found> = []
+    /// The first open blocker of each blocked task the page was given, in
+    /// the note or in a query's answer: what its lock opens.
+    var blockers: [Task: Task] = [:]
 
     /// A task of the note on screen, or one a query of this show listed.
     func mayName(task path: String, line: Int, shown: String) -> Bool {

@@ -325,8 +325,13 @@ li.task-list-item.is-checked > .task-line, li.task-list-item.is-checked > p > .t
 /* How many of the tasks under it are closed. */
 .task-progress { display: inline-block; font-size: 0.8em; font-variant-numeric: tabular-nums; color: var(--text-muted); border: 1px solid color-mix(in oklch, var(--text-muted) 35%, transparent); border-radius: 1em; padding: 0 0.5em; text-decoration: none; vertical-align: 0.08em; }
 .task-progress.is-complete { color: var(--spring-green); border-color: color-mix(in oklch, var(--spring-green) 45%, transparent); }
-/* A task's reason, after its text: muted, never struck through. */
-.task-reason { color: var(--text-muted); font-size: 0.9em; display: inline-block; text-decoration: none; }
+/* A task's reason and who it waits for, after its text: muted, never struck through. */
+.task-reason, .task-waiting { color: var(--text-muted); font-size: 0.9em; display: inline-block; text-decoration: none; }
+/* Its epic, a small muted chip. */
+.task-epic { color: var(--text-muted); font-size: 0.8em; display: inline-block; text-decoration: none; padding: 0 0.5em; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+/* What blocks it, in the warning colour: a button that opens the blocker. */
+.task-blocked { font: inherit; font-size: 0.9em; color: var(--orange); background: none; border: 0; padding: 0; cursor: pointer; display: inline-block; text-decoration: none; }
+.task-blocked:hover { text-decoration: underline; }
 .task-status-name {
   font-size: 0.75em; font-weight: 600; color: var(--h6-color); padding: 0 0.45em; border-radius: 1em;
   background: color-mix(in srgb, var(--h6-color) 14%, transparent); vertical-align: 0.1em;
@@ -802,7 +807,7 @@ a.query-source {
 .base-query .query-count, .base-file .query-count { color: var(--accent); }
 .query-date.is-cancelled { --date-color: var(--text-muted); }
 li.task-list-item .query-date { margin-inline: 0.5em 0; }
-.task-line > :is(.task-reason, .task-progress) { margin-inline-start: 0.5em; }
+.task-line > :is(.task-reason, .task-waiting, .task-epic, .task-blocked, .task-progress) { margin-inline-start: 0.5em; }
 .query-dates .query-date { font-size: 1.08em; margin-inline: 0; }
 /* The day a task was written is the box's tooltip, not a word on its line. */
 li.task-list-item .query-date.is-created { display: none; }

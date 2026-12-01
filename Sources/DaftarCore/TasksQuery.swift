@@ -706,6 +706,8 @@ public struct TaskQueryAnswer: Sendable {
         public var waiting: String?
         public var epic: String?
         public var blocked: String?
+        /// The first open blocker, which the blocked mark opens.
+        public var blocker: VaultTask?
     }
 
     public var rows: [Row] = []
@@ -736,7 +738,8 @@ public struct TaskQueryAnswer: Sendable {
                 statusName: status.isDefault ? nil : status.name, reason: task.task.reason, due: task.task.due,
                 scheduled: task.task.scheduled, done: task.task.done, priority: task.task.priority, recurring: task.task.recurring,
                 waiting: task.task.waiting,
-                epic: groupedByEpic ? nil : at.flatMap { work?.epic($0)?.name }, blocked: at.flatMap { work?.blockedMark($0) })
+                epic: groupedByEpic ? nil : at.flatMap { work?.epic($0)?.name }, blocked: at.flatMap { work?.blockedMark($0) },
+                blocker: at.flatMap { i in work.flatMap { work in work.blockers(i).first.map { work.tasks[$0] } } })
         }
     }
 }

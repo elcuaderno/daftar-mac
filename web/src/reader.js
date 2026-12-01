@@ -2,7 +2,7 @@
 // what the person does with it. Every message to the app goes through
 // `post`, and the app calls `daftar.show` and `daftar.scrollTo`.
 
-import { render, renderInline, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
+import { render, renderInline, taskField, taskBlocked, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
 import { renderView } from "./bases.js";
 import { renderCanvas, bounds, fit } from "./canvas.js";
 import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress, hintLabels, linkHint, HINT_LETTERS } from "./controls.js";
@@ -317,9 +317,12 @@ async function fillQueries(root) {
           `<span class="query-text">${renderInline(task.text, { path: task.path, links: result.links })}</span>` +
           // A status of the vault's own by its name, and the reason, muted.
           (task.statusName ? ` <span class="task-status-name">${escape(task.statusName)}</span>` : "") +
-          (task.reason
-            ? ` <span class="task-reason"><span class="task-reason-mark" aria-hidden="true">💬</span> ${renderInline(task.reason, { path: task.path, links: result.links })}</span>`
-            : "") +
+          // Then who it waits for, its epic and what blocks it (docs/specs/work-items.md, 4.1).
+          ["reason", "waiting", "epic"]
+            .filter((key) => task[key])
+            .map((key) => (key === "epic" ? "" : " ") + taskField(key, renderInline(task[key], { path: task.path, links: result.links })))
+            .join("") +
+          (task.blocked ? taskBlocked(task.blocked, { line: task.line, path: task.path }) : "") +
           (dates ? ` <span class="query-dates">${dates}</span>` : "") +
           // The note's name opens the note at this task, not at its top.
           ` <a class="internal-link query-source" href="#" data-path="${escape(task.path)}" data-line="${task.line}">${escape(task.title)}</a></li>`,
@@ -798,7 +801,7 @@ function taskChips(item, today) {
  * a space would be struck through with a closed task's text.
  */
 function tightenMarks(item) {
-  item.querySelectorAll(".query-date, .task-priority, .task-reason, .task-progress").forEach((mark) => {
+  item.querySelectorAll(".query-date, .task-priority, .task-reason, .task-waiting, .task-epic, .task-blocked, .task-progress").forEach((mark) => {
     if (mark.closest("li") !== item || !mark.parentElement.classList.contains("task-line")) return;
     const before = mark.previousSibling;
     if (before?.nodeType === Node.TEXT_NODE) before.data = before.data.trimEnd();
@@ -1676,7 +1679,7 @@ function shownText(el, { marks = true } = {}) {
 }
 
 /** What a task line draws beside its words. */
-const TASK_MARKS = ".query-date, .task-priority, .task-progress, .task-reason-mark";
+const TASK_MARKS = ".query-date, .task-priority, .task-progress, .task-reason-mark, .task-waiting-mark";
 
 /** Opens what hides the match [range]: the closed callouts it is in, then the folded sections over it. */
 function showFound(range) {
@@ -1952,7 +1955,7 @@ window.daftar = {
     const html =
       (note.title ? `<h1 class="inline-title" dir="${RTL_FIRST.test(note.title) ? "rtl" : "auto"}">${escape(note.title)}</h1>` : "") +
       renderProperties(note.properties, note) +
-      render(note.text, { path: note.path, links: note.links, direction: note.direction });
+      render(note.text, { path: note.path, links: note.links, direction: note.direction, blocked: note.blocked ?? {} });
     timing.mark("rendered");
     // Another note than the one on the page comes with a soft change; the
     // same note drawn again (a change on disk, a tick, a setting) and a
@@ -2334,6 +2337,13 @@ document.addEventListener("contextmenu", (event) => {
 });
 
 document.addEventListener("click", (event) => {
+  // What blocks a task: the app opens the blocker it named for that task.
+  const lock = event.target.closest("button.task-blocked");
+  if (lock) {
+    event.preventDefault();
+    post({ kind: "openBlocker", line: Number(lock.dataset.blockedLine), path: lock.dataset.blockedPath ?? "" });
+    return;
+  }
   const box = event.target.closest("input.task-list-item-checkbox");
   if (box && !box.disabled) {
     event.preventDefault();

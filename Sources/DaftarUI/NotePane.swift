@@ -419,6 +419,7 @@ struct NotePaneView: View {
                 onOpenTask: { path, line in model.open(path, line: line, in: pane, store: store) },
                 onTag: { model.searchTag($0) },
                 onEditTask: { model.taskEdit = TaskRef(path: $0, line: $1) },
+                onOpenLine: { path, line in model.open(path, line: line, in: pane, store: store) },
                 onCreate: { target, from in
                     do {
                         let path = try store.createNote(forLink: target, from: from)
