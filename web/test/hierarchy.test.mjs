@@ -85,7 +85,7 @@ test("markers, table headers and the bars of quotes and embeds are quiet", () =>
   assert.equal(styleOf("a.internal-link").color, "var(--link-color)");
   assert.equal(styleOf("a.internal-link.embed-title").color, "var(--accent)");
   // A tag's words are its colour taken a little toward the text, to read on its tint (readability.test.mjs).
-  assert.match(styleOf("a.tag").color, /^color-mix\(in srgb, var\(--tag-color\) \d+%, var\(--text\)\)$/);
+  assert.match(styleOf("a.tag").color, /^color-mix\(in srgb, var\(--tag-color\) var\(--chip-ink\), var\(--text\)\)$/);
 });
 
 test("a block's look is stated once", () => {

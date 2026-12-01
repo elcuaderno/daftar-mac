@@ -30,6 +30,11 @@
      text: on the tint the palette's own grey falls under 4.5:1. */
   --muted-on-tint: color-mix(in srgb, var(--text-muted) 70%, var(--text));
   --strong-on-tint: color-mix(in srgb, var(--strong-color) 85%, var(--text));
+  /* How much of its own colour a chip's words keep (a tag, a date, a
+     priority; the rest is the text), and how strong a highlight is. A
+     callout takes both down: there a chip's tint lies over the callout's. */
+  --chip-ink: 70%;
+  --mark-tint: 24%;
 
   /* Daylight */
   --background: #faf9f5;
@@ -276,9 +281,10 @@ p, ul, ol, table, pre, blockquote, .callout { margin: 0 0 1em; }
 /* A paragraph's last line is never one short word alone, and a heading of
    two lines has two lines of a length. */
 p, li { text-wrap: pretty; }
-/* A highlight is its colour at 24% under the words: at 32% naz's light words
-   lost their contrast on the bright tints, and Daylight's tints were muddy. */
-mark { background: color-mix(in oklch, var(--highlight-bg) 24%, transparent); color: inherit; border-radius: 3px; padding: 0.05em 0.15em; }
+/* A highlight is its colour at 24% (20% in a callout) under the words: at
+   32% naz's light words lost their contrast on the bright tints, and
+   Daylight's tints were muddy. */
+mark { background: color-mix(in oklch, var(--highlight-bg) var(--mark-tint), transparent); color: inherit; border-radius: 3px; padding: 0.05em 0.15em; }
 hr { height: 1px; border: none; background: var(--rule-color); margin: 2em 0; }
 del { color: var(--strike-color); }
 
@@ -338,8 +344,9 @@ li.task-list-item.is-checked > .task-line, li.task-list-item.is-checked > p > .t
 .task-progress.is-complete { color: var(--spring-green); border-color: color-mix(in oklch, var(--spring-green) 45%, transparent); }
 /* A task's reason and who it waits for, after its text: muted, never struck through. */
 .task-reason, .task-waiting { color: var(--text-muted); font-size: 0.9em; display: inline-block; text-decoration: none; }
-/* Its epic, a small muted chip. */
-.task-epic { color: var(--muted-on-tint); font-size: 0.8em; display: inline-block; text-decoration: none; padding: 0 0.5em; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+/* Its epic, a small muted chip, on the page's ground: on a callout's tint
+   the chip's grey took its link under 4.5:1. */
+.task-epic { color: var(--muted-on-tint); font-size: 0.8em; display: inline-block; text-decoration: none; padding: 0 0.5em; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, var(--background)); }
 /* What blocks it, in the warning colour: a button that opens the blocker. */
 .task-blocked { font: inherit; font-size: 0.9em; color: var(--orange); background: none; border: 0; padding: 0; cursor: pointer; display: inline-block; text-decoration: none; }
 .task-blocked:hover { text-decoration: underline; }
@@ -379,6 +386,9 @@ img { max-width: 100%; border-radius: 6px; border: 1px solid var(--img-border); 
   /* Muted and bold words (a footnote, a date, a done task) on the tint. */
   --text-muted: var(--muted-on-tint);
   --strong-color: var(--strong-on-tint);
+  /* A late date, a tag or a highlight on the callout's tint and its own. */
+  --chip-ink: 45%;
+  --mark-tint: 20%;
   border-radius: 8px;
   padding: 0.7em 1em;
 }
@@ -596,7 +606,7 @@ a.internal-link.is-unresolved, span.internal-link.is-unresolved { color: var(--t
 a.tag {
   --tag-color: var(--accent);
   /* A chip's words are its colour a little toward the text, to read on its own tint. */
-  color: color-mix(in srgb, var(--tag-color) 70%, var(--text));
+  color: color-mix(in srgb, var(--tag-color) var(--chip-ink), var(--text));
   background: color-mix(in oklch, var(--tag-color) 11%, transparent);
   border-radius: 6px;
   padding: 0.05em 0.5em;
@@ -800,7 +810,7 @@ iframe.media-pdf { width: 100%; height: 75vh; border: 1px solid var(--table-hair
 .query-group.level-2 { background: none; }
 .query-dates { display: inline-flex; gap: 0.3em; flex-wrap: wrap; vertical-align: 0.05em; }
 /* A date is quiet: its icon and its words, muted. Only what needs the eye has a colour and a ground. */
-.query-date { --date-color: var(--text-muted); color: color-mix(in srgb, var(--date-color) 70%, var(--text)); border-radius: 1em; font-size: 0.86em; }
+.query-date { --date-color: var(--text-muted); color: color-mix(in srgb, var(--date-color) var(--chip-ink), var(--text)); border-radius: 1em; font-size: 0.86em; }
 /* A date reads left to right in a Persian line too. */
 .query-date { unicode-bidi: isolate; direction: ltr; }
 /* A chip is one piece: it never breaks between its icon and its day, and a done task's strike does not cross it. */
@@ -848,7 +858,7 @@ li.task-list-item.is-checked > p > .task-line > :is(.query-date:not(.is-done, .i
   display: inline-block; min-width: 1.3em; text-align: center; font-weight: 700; font-size: 0.85em;
   border-radius: 0.4em; padding: 0 0.25em; margin-inline: 0.45em 0;
   --priority-color: var(--accent);
-  color: color-mix(in srgb, var(--priority-color) 70%, var(--text)); background: color-mix(in oklch, var(--priority-color) 12%, transparent);
+  color: color-mix(in srgb, var(--priority-color) var(--chip-ink), var(--text)); background: color-mix(in oklch, var(--priority-color) 12%, transparent);
 }
 .task-priority.is-highest, .task-priority.is-high { --priority-color: var(--red); }
 .task-priority.is-medium { --priority-color: var(--orange); }

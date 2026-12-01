@@ -64,6 +64,40 @@ for (const kind of kinds) {
   });
 }
 
+test("a callout's chips and highlights read on its tint and their own", () => {
+  // A chip's tint lies over the callout's: on both, naz's red date and
+  // priority, a pink tag, a highlight in naz soft and an epic's link in
+  // Daylight fell under 4.5:1 with the page's mix.
+  const chips = [".query-date.is-late", ".query-date.is-today", ".query-date.is-slipped", ".query-date.is-due", ".query-date.is-done"];
+  const highlights = ["", ...new Set(all.flatMap((rule) => [...rule.selector.matchAll(/mark\[data-highlight="(\w+)"\]/g)].map((m) => m[1])))];
+  for (const kind of kinds) {
+    for (const [name, palette] of Object.entries(palettes)) {
+      const vars = scope(palette, ".callout", `.callout[data-callout="${kind}"]`);
+      const tint = ground(palette, vars, [".callout"]);
+      for (const colour of TAG_COLORS) {
+        const tagVars = { ...scope(vars, "a.tag"), "--tag-color": vars[colour] };
+        const chip = over(paint(styleOf("a.tag").background, tagVars), tint);
+        reads(`a tag in ${colour} in ${kind}`, words(tagVars, "a.tag"), chip, name);
+      }
+      for (const chip of chips) {
+        const chipVars = scope(vars, ".query-date", chip);
+        const style = styleOf(".query-date", chip);
+        const back = style.background ? over(paint(style.background, chipVars), tint) : tint;
+        reads(`a ${chip} date in ${kind}`, words(chipVars, ".query-date"), back, name);
+      }
+      for (const level of [".task-priority.is-high", ".task-priority.is-medium", ".task-priority.is-low"]) {
+        const levelVars = scope(vars, ".task-priority", level);
+        reads(`a ${level} mark in ${kind}`, words(levelVars, ".task-priority"), over(paint(styleOf(".task-priority").background, levelVars), tint), name);
+      }
+      for (const colour of highlights) {
+        const markVars = scope(vars, "mark", ...(colour ? [`mark[data-highlight="${colour}"]`] : []));
+        reads(`a ${colour || "plain"} highlight in ${kind}`, paint("var(--text)", markVars), over(paint(styleOf("mark").background, markVars), tint), name);
+      }
+      reads(`an epic's link in ${kind}`, words(vars, "a", "a.internal-link"), over(paint(styleOf(".task-epic").background, vars), tint), name);
+    }
+  }
+});
+
 test("inline code in a callout stands on a ground of its own", () => {
   // On the tint, the code's usual ground is the tint's own colour in
   // Daylight: the code would show no box at all.

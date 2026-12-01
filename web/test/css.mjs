@@ -68,6 +68,8 @@ export function styleOf(...selectors) {
  * match. As in CSS, a colour property is worked out where it is declared:
  * `--text-muted: var(--muted-on-tint)` under a callout takes the value
  * `--muted-on-tint` had at the root, made of the root's `--text-muted`.
+ * [palette] may be what `scope` gave an element around this one: a date in
+ * a callout is `scope(scope(palette, ".callout"), ".query-date")`.
  */
 export function scope(palette, ...selectors) {
   const settle = (vars, parent) => {
