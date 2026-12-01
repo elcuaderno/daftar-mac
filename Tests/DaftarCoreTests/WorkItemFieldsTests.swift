@@ -189,6 +189,22 @@ import Testing
         #expect(!work.isBlocked(work.named("B")) && !work.isBlocking(work.named("A")))
     }
 
+    /// A row is one element for VoiceOver, so its name says its marks (4.1),
+    /// and its first blocker is the one an action opens.
+    @Test func aRowsSpokenNameHasItsMarks() throws {
+        let root = try Self.vault([
+            "Epics/Bayat.md": "---\ntype: epic\n---\n",
+            "T.md": "- [ ] Deploy staging 🆔 a1\n- [ ] Ship [waiting:: Alireza] [epic:: [[Bayat]]] ⛔ a1\n",
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let work = Self.items(root)
+        let ship = work.tasks[work.named("Ship")]
+        #expect(work.spoken(ship, today: today) == "Ship, open, waiting for Alireza, blocked by Deploy staging, epic Bayat, in T")
+        #expect(work.spoken(ship, showsEpic: false, today: today) == "Ship, open, waiting for Alireza, blocked by Deploy staging, in T")
+        #expect(work.firstBlocker(ship)?.task.text == "Deploy staging")
+        #expect(work.firstBlocker(work.tasks[work.named("Deploy staging")]) == nil)
+    }
+
     @Test func addingADependencyGivesTheBlockerAnId() throws {
         let root = try Self.vault(["T.md": "---\nprefix: hu\n---\n- [ ] A ⏳ 2026-12-02\n- [ ] B ⛔ x9 📅 2026-12-05\n"])
         defer { try? FileManager.default.removeItem(at: root) }

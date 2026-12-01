@@ -97,11 +97,16 @@ struct BoardCard: View {
         // For VoiceOver the card is one element: the task in words, with
         // what the mouse does as its actions.
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Spoken.task(task.task, note: Vault.title(of: task.path), today: .today()))
+        .accessibilityLabel(store.work.spoken(task, today: .today()))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the note at the task")
         .accessibilityAction(.default, open)
         .accessibilityAction(named: "Open Note", open)
+        .accessibilityActions {
+            if let blocker = store.work.firstBlocker(task) {
+                Button("Open Blocker") { model.open(blocker.path, line: blocker.task.line, store: store) }
+            }
+        }
         .accessibilityAction(named: task.task.isOpen ? "Complete" : "Open Again", toggle)
         .accessibilityAction(named: "Edit Task", edit)
         .accessibilityActions { moves }

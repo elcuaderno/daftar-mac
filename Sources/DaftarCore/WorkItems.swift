@@ -313,6 +313,20 @@ public struct WorkItems: Sendable {
     /// The epic [i] belongs to.
     public func epic(_ i: Int) -> Epic? { epicOf[i].flatMap { epics[$0] } }
 
+    /// [task]'s row for VoiceOver (`Spoken.task`), with its marks (4.1):
+    /// who it waits for, what blocks it, and its epic unless [showsEpic] is
+    /// false (a row inside the epic's own panel).
+    public func spoken(_ task: VaultTask, showsEpic: Bool = true, today: Day) -> String {
+        let at = find(task.path, line: task.task.line)
+        return Spoken.task(task.task, note: Vault.title(of: task.path), today: today,
+                           blocked: at.flatMap(blockedMark), epic: showsEpic ? at.flatMap(epic)?.name : nil)
+    }
+
+    /// The first open task that blocks [task], the one its lock opens.
+    public func firstBlocker(_ task: VaultTask) -> VaultTask? {
+        find(task.path, line: task.task.line).flatMap { blockers($0).first }.map { tasks[$0] }
+    }
+
     /// Whether [i]'s own `[epic:: …]` field, when it has one, names an epic note.
     public func epicFieldResolves(_ i: Int) -> Bool { fieldResolves[i] }
 

@@ -94,10 +94,12 @@ struct TaskRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Spoken.task(task.task, note: Vault.title(of: task.path), today: .today()))
+                // The row's name replaces its children's: who it waits for, its blocker and its epic are said in it.
+                .accessibilityLabel(store.work.spoken(task, showsEpic: showsEpic, today: .today()))
                 .accessibilityHint("Opens the note at the task")
                 // VoiceOver has the actions always: it has no pointer to bring the buttons up.
                 .accessibilityActions {
+                    if let openTask, let blocker = store.work.firstBlocker(task) { Button("Open Blocker") { openTask(blocker) } }
                     if let today = actions?.today { Button("Do Today", action: today) }
                     if let tomorrow = actions?.tomorrow { Button("Do Tomorrow", action: tomorrow) }
                     if let edit = actions?.edit { Button("Edit Task", action: edit) }

@@ -574,7 +574,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
             #expect(column.minX >= 0 && column.maxX <= size.width, "\(header.name) is at \(column)")
             var above = header.frame
             for task in tasks.prefix(BoardScroll<EmptyView>.plainCards) {
-                let name = Spoken.task(task.task, note: Vault.title(of: task.path), today: .today())
+                let name = store.work.spoken(task, today: .today())
                 let card = try #require(found.first { $0.name == name }, "no card for \(task.task.text)")
                 #expect(card.frame.minX >= column.minX && card.frame.maxX <= column.maxX, "\(task.task.text) is at \(card.frame), outside \(column)")
                 #expect(card.frame.minY >= above.maxY - 0.5, "\(task.task.text) at \(card.frame) lies over \(above)")

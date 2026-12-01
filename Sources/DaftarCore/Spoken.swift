@@ -59,11 +59,16 @@ public enum Spoken {
     }
 
     /// A task row for VoiceOver, in the order the eye reads it: the text,
-    /// the status, the day, the priority, the repeat, and where it is.
+    /// the status, the reason, who it waits for, what blocks it ([blocked],
+    /// the row's mark) and its epic, the day, the priority, the repeat, and
+    /// where it is.
     /// `Call Sara, open, due today, high priority, repeats every week, in Work › Kit`.
-    public static func task(_ task: ParsedTask, note: String? = nil, today: Day) -> String {
+    public static func task(_ task: ParsedTask, note: String? = nil, today: Day, blocked: String? = nil, epic: String? = nil) -> String {
         var parts = [plain(task.text).trimmingCharacters(in: .whitespaces), status(task.status)]
         if let reason = task.reason { parts.append("reason: \(plain(reason))") }
+        if let waiting = task.waiting { parts.append("waiting for \(plain(waiting))") }
+        if let blocked { parts.append("blocked by \(plain(blocked))") }
+        if let epic { parts.append("epic \(epic)") }
         if let when = when(task, today: today) { parts.append(when) }
         if let priority = priority(task.priority) { parts.append(priority) }
         if let rule = task.recurring?.trimmingCharacters(in: .whitespaces), !rule.isEmpty { parts.append("repeats \(rule)") }

@@ -16,6 +16,12 @@ import Testing
         #expect(Spoken.task(task("- [x] Shipped ✅ 2026-10-20", section: ""), note: "Inbox", today: today) == "Shipped, done, in Inbox")
     }
 
+    /// A row's work marks are in its name, as VoiceOver hears the row as one element (`docs/specs/work-items.md`, 4.1).
+    @Test func aTaskRowSaysWhoItWaitsForWhatBlocksItAndItsEpic() {
+        #expect(Spoken.task(task("- [w] Ship [waiting:: [[Alireza]]] 📅 2026-10-25", section: ""), today: today, blocked: "Deploy staging", epic: "Bayat")
+            == "Ship, status w, waiting for Alireza, blocked by Deploy staging, epic Bayat, due today")
+    }
+
     @Test func aLateDayIsSaidNotOnlyColoured() {
         #expect(Spoken.when(task("- [ ] Pay 📅 2026-10-20"), today: today) == "due 2026-10-20, overdue")
         // A closed task is not late.
