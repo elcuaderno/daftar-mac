@@ -94,3 +94,8 @@ test("a block's look is stated once", () => {
     assert.equal(stated.length, 1, `${selector} has ${stated.length} rules of its own: the later one overrides the earlier unseen`);
   }
 });
+
+test("a heading's lines are balanced and a paragraph never ends on one short word", () => {
+  for (const heading of ["h1", "h2", "h3", "h4", "h5", "h6", ".inline-title"]) assert.equal(styleOf(heading)["text-wrap"], "balance", heading);
+  for (const block of ["p", "li"]) assert.equal(styleOf(block)["text-wrap"], "pretty", block);
+});
