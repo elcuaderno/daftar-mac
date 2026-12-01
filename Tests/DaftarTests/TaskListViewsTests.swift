@@ -884,7 +884,8 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         model.page = .ready
         let found = try await frames(WorkListView(kind: .ready, model: model).environment(other), size: CGSize(width: 900, height: 700))
         let names = found.map(\.name)
-        #expect(names.contains("All clear") && names.contains { $0.hasPrefix("No task can be started today.") }, "\(names)")
+        // The title and the line, said as one element.
+        #expect(names.contains { $0.hasPrefix("All clear. No task can be started today.") }, "\(names)")
         #expect(names.filter { $0 == "Show Upcoming" }.count == 1, "\(names)")
         model.run(.showUpcoming, store: other)
         #expect(model.page == .upcoming)
@@ -906,10 +907,10 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         let model = board()
         model.board.query = "zebra"
         var found = try await frames(BoardView(model: model).environment(\.boardPlain, true), size: CGSize(width: 1000, height: 700))
-        #expect(found.contains { $0.name == "No task matches “zebra”" }, "\(found.map(\.name))")
+        #expect(found.contains { $0.name.hasPrefix("No task matches “zebra”. ") }, "\(found.map(\.name))")
         model.board.query = "chapter"
         found = try await frames(BoardView(model: model).environment(\.boardPlain, true), size: CGSize(width: 1000, height: 700))
-        #expect(found.contains { $0.name == "No task matches “chapter”" } && found.contains { $0.name == "Show Checklists" }, "\(found.map(\.name))")
+        #expect(found.contains { $0.name.hasPrefix("No task matches “chapter”. ") } && found.contains { $0.name == "Show Checklists" }, "\(found.map(\.name))")
     }
 
     /// One element of a view's accessibility tree, and where it is in the

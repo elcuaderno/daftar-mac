@@ -47,7 +47,7 @@ import Testing
         #expect(!words.contains { $0.contains("Font size") })
         let none = try await views.elements(SettingsSearchResults(query: "zzz") { _ in }, size: CGSize(width: 660, height: 800))
         // The Settings search's empty state, with Open .daftar.toml.
-        #expect(none.contains { $0.value == "No setting matches “zzz”" } && none.contains { $0.name == "Open .daftar.toml" })
+        #expect(none.contains { ($0.name + $0.value).hasPrefix("No setting matches “zzz”. A key Daftar has no control for") } && none.contains { $0.name == "Open .daftar.toml" })
     }
 
     /// The check boxes of [view], in order, each with whether it can be pressed.
