@@ -60,3 +60,8 @@ install: app
 # Support/Daftar.icns from art/icon.png, the logo of Daftar on Android
 icon:
     python3 Support/make-icon.py art/icon.png Support/Daftar.icns
+
+# the command table, copied from the sibling notes-linux checkout's docs/specs/commands.json
+commands:
+    test -f ../notes-linux/docs/specs/commands.json
+    cp ../notes-linux/docs/specs/commands.json Sources/DaftarUI/Resources/commands.json

@@ -17,6 +17,12 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: extractions/setup-just@v4
+      # The command table's copy is held to the spec's on notes-linux's main
+      # (`CommandTableTests.theCopyIsTheSpecs`).
+      - name: The command table of the specs
+        run: |
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/parham-alvani/notes-linux/main/docs/specs/commands.json -o "$RUNNER_TEMP/commands.json"
+          echo "COMMANDS_JSON=$RUNNER_TEMP/commands.json" >> "$GITHUB_ENV"
       - run: just test
 
   release:

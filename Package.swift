@@ -35,7 +35,7 @@ let package = Package(
         .target(
             name: "DaftarUI",
             dependencies: ["DaftarCore", .product(name: "SwiftTerm", package: "SwiftTerm")],
-            resources: [.copy("Reader"), .copy("Images")]
+            resources: [.copy("Reader"), .copy("Images"), .copy("Resources")]
         ),
         .executableTarget(
             name: "Daftar",
