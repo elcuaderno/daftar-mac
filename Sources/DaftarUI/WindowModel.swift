@@ -43,6 +43,18 @@ final class WindowModel {
     var todayKeysBack = 0
     /// Quick add's field has the keys: the page's key handler, which hears its keys first, leaves them to it.
     @ObservationIgnored var todayTyping = false
+    var showsReady: Bool {
+        get { page == .ready }
+        set { page = newValue ? .ready : (page == .ready ? nil : page) }
+    }
+    var showsWaiting: Bool {
+        get { page == .waiting }
+        set { page = newValue ? .waiting : (page == .waiting ? nil : page) }
+    }
+    var showsEpics: Bool {
+        get { page == .epics }
+        set { page = newValue ? .epics : (page == .epics ? nil : page) }
+    }
     /// A page, not a note, is on screen.
     var showsPage: Bool { page != nil }
     /// How the board is grouped and filtered. The model's and not the
@@ -272,6 +284,10 @@ final class WindowModel {
     var taskEdit: TaskRef?
     /// The task being cancelled, while its reason is asked for.
     var taskCancel: TaskCancel?
+    /// The task going on hold, while who it waits for is asked.
+    var taskWaiting: TaskWaiting?
+    /// The task whose blocker is being picked.
+    var blockerPick: BlockerPick?
     /// Where New Task puts the task, while its form is open.
     var taskNew: NewTask?
     /// This week's review, shown before it is written (`WeeklyReviewSheet`).
@@ -830,8 +846,13 @@ enum Page: String, Hashable {
     case drill
     /// The job search's board (`JobBoardView`).
     case jobs
+    /// The tasks to do now and the tasks waiting on someone (`WorkListView`).
+    case ready, waiting
+    /// The epics on a board (`EpicsBoardView`).
+    case epics
 
-    /// The page a `daftar://open?path=` names: `today`, `board`, `drill`, `jobs`.
+    /// The page a `daftar://open?path=` names: `today`, `board`, `drill`,
+    /// `jobs`, `ready`, `waiting`, `epics`.
     init?(named: String) { self.init(rawValue: named) }
 
     /// The page's name, as its tab and the menus have it.
@@ -841,6 +862,9 @@ enum Page: String, Hashable {
         case .board: "Board"
         case .drill: "Review Cards"
         case .jobs: "Job Search"
+        case .ready: "Ready"
+        case .waiting: "Waiting"
+        case .epics: "Epics"
         }
     }
 
@@ -851,6 +875,9 @@ enum Page: String, Hashable {
         case .board: "rectangle.split.3x1"
         case .drill: "rectangle.on.rectangle.angled"
         case .jobs: "briefcase"
+        case .ready: "checkmark.circle"
+        case .waiting: "person.crop.circle.badge.clock"
+        case .epics: "flag"
         }
     }
 }

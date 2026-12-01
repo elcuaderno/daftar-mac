@@ -91,6 +91,10 @@ struct BoardColumnView: View {
                     model.taskCancel = TaskCancel(task: task)
                     return true
                 }
+                if case .waiting(let status, _) = drop {
+                    model.taskWaiting = TaskWaiting(task: task, status: status)
+                    return true
+                }
                 withMotion(.snappy) { moved = store.moveTask(task, to: drop) || moved }
             }
             return moved
@@ -124,6 +128,7 @@ extension TaskBoard.Column {
         switch id {
         case "todo", "today": Palette.accent
         case "doing", "week": Palette.blue
+        case "waiting": Palette.yellow
         case "done": Palette.green
         case "overdue": Palette.red
         case "slipped": Palette.yellow
@@ -139,10 +144,18 @@ extension TaskBoard.Column {
 /// A card moved to a column, by a drop, a menu or VoiceOver.
 @MainActor
 enum BoardMoves {
-    /// A card moved to a column: to Cancelled, the reason is asked first.
+    /// A card moved to a column: to Cancelled, the reason is asked first,
+    /// and to Waiting, who it waits for.
     static func move(_ task: VaultTask, to drop: TaskBoard.Drop, model: WindowModel, store: VaultStore) {
         if asksReason(task, drop, statuses: store.index.statuses) { model.taskCancel = TaskCancel(task: task) }
+        else if case .waiting(let status, _) = drop { model.taskWaiting = TaskWaiting(task: task, status: status) }
         else { withMotion(.snappy) { _ = store.moveTask(task, to: drop) } }
+    }
+
+    /// A drop that asks first: a reason, or who the task waits for.
+    static func asks(_ task: VaultTask, _ drop: TaskBoard.Drop, statuses: TaskStatuses) -> Bool {
+        if case .waiting = drop { return true }
+        return asksReason(task, drop, statuses: statuses)
     }
 
     /// A drop that cancels a task that is not cancelled yet.

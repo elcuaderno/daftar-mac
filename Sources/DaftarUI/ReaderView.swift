@@ -243,11 +243,13 @@ struct ReaderView: NSViewRepresentable {
         /// by the task's line, as the page draws it; each blocker is kept in
         /// [trust], for the lock to open.
         private func blocked(in path: String) -> [String: String] {
+            // Ticking a blocker in another note changes what this one shows, as a query's answer does.
+            let tasks = parent.store.index.notes[path]?.parsed.tasks.filter { !$0.dependsOn.isEmpty } ?? []
+            guard !tasks.isEmpty else { return [:] }
+            hasQuery = true
             let work = parent.store.work
             var marks: [String: String] = [:]
-            for task in parent.store.index.notes[path]?.parsed.tasks ?? [] {
-                // Ticking a blocker in another note changes what this one shows, as a query's answer does.
-                if !task.dependsOn.isEmpty { hasQuery = true }
+            for task in tasks {
                 guard let i = work.find(path, line: task.line), let mark = work.blockedMark(i), let first = work.blockers(i).first else { continue }
                 marks[String(task.line)] = mark
                 trust.blockers[PageTrust.Task(path: path, line: task.line)] = PageTrust.Task(path: work.tasks[first].path, line: work.tasks[first].task.line)

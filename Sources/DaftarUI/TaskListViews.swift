@@ -20,6 +20,10 @@ struct TaskRow: View {
     var showsActions = false
     /// The row the page's keys act on.
     var selected = false
+    /// Its epic's chip, where the view mixes epics.
+    var showsEpic = true
+    /// Opens another task's note at its line: what the blocked mark opens.
+    var openTask: ((VaultTask) -> Void)?
     var open: () -> Void
     @Environment(VaultStore.self) private var store
     @Environment(\.colorSchemeContrast) private var contrast
@@ -85,6 +89,7 @@ struct TaskRow: View {
                             TaskStatusBadge(status: task.task.status)
                         }
                         if let reason = task.task.reason { TaskReasonLabel(reason: reason) }
+                        TaskWorkMarks(task: task, showsEpic: showsEpic, open: openTask)
                     }
                     .contentShape(Rectangle())
                 }
@@ -431,7 +436,7 @@ struct TaskListCard: View {
         return TaskRow(
             task: task, color: color, row: row, showsPlace: showsPlace, openNote: { model.openLinked($0, from: task.path, store: store) },
             actions: TaskRow.Actions(task, model: model, store: store), showsActions: shownActions == task.id,
-            selected: model.todaySelected == place
+            selected: model.todaySelected == place, openTask: { model.open($0.path, line: $0.task.line, store: store) }
         ) {
             model.open(task.path, line: task.task.line, store: store)
         }
@@ -459,6 +464,7 @@ struct TaskRowMenu: View {
         StatusMenu(task: task, model: model)
         if let model {
             Button("Cancel Task…") { model.taskCancel = TaskCancel(task: task) }
+            TaskWorkMenu(task: task, model: model)
         }
         if task.task.isOpen {
             Divider()

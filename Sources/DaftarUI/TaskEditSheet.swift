@@ -60,6 +60,9 @@ struct TaskEditSheet: View {
     private static let dateFields: [String: WritableKeyPath<TaskFields, String?>] = [
         "Due": \.due, "Scheduled": \.scheduled, "Done": \.done, "Cancelled": \.cancelled, "Start": \.start, "Created": \.created,
     ]
+    @FocusState private var waitingFocused: Bool
+    /// The blocker picker is open.
+    @ViewState private var pickingBlocker = false
 
     /// Each status's look by its type; a status of the vault's own is drawn
     /// as the default of its type, with its name. The board's cards draw their boxes by it.
@@ -241,6 +244,24 @@ struct TaskEditSheet: View {
             .focused($reasonFocused)
             .accessibilityLabel("Reason")
         }
+        row("Waiting") {
+            TextField("Who owes the next step", text: optional(\.waiting))
+                .textFieldStyle(.roundedBorder)
+                .focused($waitingFocused)
+                .accessibilityLabel("Waiting for")
+        }
+        row("Epic") {
+            TextField("[[Epic note]]", text: optional(\.epic))
+                .textFieldStyle(.roundedBorder)
+                .textInputSuggestions {
+                    ForEach(epicSuggestions, id: \.self) { name in
+                        Text(name).textInputCompletion("[[\(name)]]")
+                    }
+                }
+                .accessibilityLabel("Epic")
+        }
+        row("ID") { idRow }
+        row("Blocked by") { blockedRow }
         row("Priority") {
             HStack(spacing: 6) {
                 ForEach(Self.priorities, id: \.1) { emoji, name, symbol, color in
@@ -339,9 +360,10 @@ struct TaskEditSheet: View {
         }
     }
 
-    /// A new status takes the old reason away, unless one was written here
-    /// already; cancelling asks for the reason in its field, but not when the
-    /// arrow keys pass over it.
+    /// A new status takes the old reason and who it waits for away, unless
+    /// they were written here already; cancelling asks for the reason in its
+    /// field, and going on hold who it waits for, but not when the arrow keys
+    /// pass over them.
     private func choose(_ status: TaskStatus, askingReason: Bool = true) {
         guard status.symbol != fields.status else { return }
         fields.status = status.symbol
@@ -350,7 +372,93 @@ struct TaskEditSheet: View {
         } else if fields.reason == before?.reason {
             fields.reason = nil
         }
+        if status.symbol == before?.status, fields.waiting == nil {
+            fields.waiting = before?.waiting
+        } else if fields.waiting == before?.waiting {
+            fields.waiting = nil
+        }
         if askingReason, status.type == .cancelled { reasonFocused = true }
+        if askingReason, status.type == .onHold { waitingFocused = true }
+    }
+
+    /// A text field's binding to an optional field of the task: empty is none.
+    private func optional(_ key: WritableKeyPath<TaskFields, String?>) -> Binding<String> {
+        Binding { fields[keyPath: key] ?? "" } set: { fields[keyPath: key] = $0.isEmpty ? nil : $0 }
+    }
+
+    /// The epics whose names hold what was typed in the Epic field.
+    private var epicSuggestions: [String] {
+        let typed = Slugs.fold((fields.epic ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "[] ")))
+        guard !typed.isEmpty else { return [] }
+        let excluded = store.excluded
+        return store.index.notes.values
+            .filter { !excluded.contains($0.path) && Epic.isEpic($0.parsed.properties) && Slugs.fold($0.title).contains(typed) }
+            .map(\.title).sorted().prefix(10).map { $0 }
+    }
+
+    /// The note the task is in, for the prefix of a new ID.
+    private var taskPath: String { task?.path ?? notePath }
+
+    /// The task's ID with Copy, or Add ID: written with the rest at Save.
+    @ViewBuilder private var idRow: some View {
+        if let written = fields.other.first(where: { $0.emoji == "🆔" })?.value {
+            HStack {
+                Text(written).font(.callout.monospaced()).textSelection(.enabled)
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(written, forType: .string)
+                }
+                .controlSize(.small)
+                if fields.id == nil {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.yellow)
+                        .help("Not an ID: an ID is letters, digits, - and _. Mend it in the note.")
+                        .accessibilityLabel("Not an ID")
+                }
+            }
+        } else {
+            Button("Add ID") { fields.addID(WorkItems.newID(index: store.index, path: taskPath)) }.controlSize(.small)
+        }
+    }
+
+    /// The tasks this one waits on, each with its text and a remove
+    /// button, and Add…, which picks an open task.
+    private var blockedRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let work = store.work
+            ForEach(fields.dependsOn, id: \.self) { id in
+                HStack(spacing: 6) {
+                    Text(id).font(.callout.monospaced())
+                    Text(work.withID(id).first.map { TaskRow.plain(work.tasks[$0].task.text) } ?? "No task has this ID")
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Button { fields.dependsOn.removeAll { $0 == id } } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .help("Remove this blocker")
+                        .accessibilityLabel("Remove the blocker \(id)")
+                }
+            }
+            Button("Add…") { pickingBlocker = true }
+                .controlSize(.small)
+                .popover(isPresented: $pickingBlocker, arrowEdge: .bottom) {
+                    BlockerList(excluding: task.map { "\($0.path):\($0.line)" }) { blocker in
+                        addBlocker(blocker)
+                        pickingBlocker = false
+                    }
+                    .padding(12).frame(width: 420)
+                }
+        }
+    }
+
+    /// [blocker]'s ID in the `⛔` list; a blocker with no ID gets one in its
+    /// own line now (`docs/specs/work-items.md`, 3.3).
+    private func addBlocker(_ blocker: VaultTask) {
+        let id: String
+        if let known = blocker.task.id {
+            id = known
+        } else {
+            id = WorkItems.newID(index: store.index, path: blocker.path)
+            guard store.addTaskID(blocker, id: id) else { return }
+        }
+        if !fields.dependsOn.contains(id) { fields.dependsOn.append(id) }
     }
 
     /// A row of the form: its name, then [content]. A row whose content has
@@ -596,16 +704,17 @@ struct PostponeMenu: View {
 }
 
 /// "Status": every status of the vault's Tasks plugin by its name and
-/// symbol. A cancelled one asks for the reason first.
+/// symbol. A cancelled one asks for the reason first, and one on hold who
+/// the task waits for.
 struct StatusMenu: View {
     var task: VaultTask
-    /// Nil where there is no window to ask a reason in: the cancelled statuses are left out.
+    /// Nil where there is no window to ask a reason or who in: the cancelled and on-hold statuses are left out.
     var model: WindowModel?
     @Environment(VaultStore.self) private var store
 
     var body: some View {
         Menu("Status") {
-            ForEach(store.index.statuses.all.filter { model != nil || $0.type != .cancelled }, id: \.symbol) { status in
+            ForEach(store.index.statuses.all.filter { model != nil || ($0.type != .cancelled && $0.type != .onHold) }, id: \.symbol) { status in
                 Toggle(isOn: Binding { task.task.status == status.symbol } set: { _ in choose(status) }) {
                     Text("\(status.name)  [\(String(status.symbol))]")
                 }
@@ -617,6 +726,8 @@ struct StatusMenu: View {
         guard status.symbol != task.task.status else { return }
         if status.type == .cancelled {
             model?.taskCancel = TaskCancel(task: task, status: status.symbol)
+        } else if status.type == .onHold {
+            model?.taskWaiting = TaskWaiting(task: task, status: status.symbol)
         } else {
             withMotion(.snappy) { _ = store.setTaskStatus(task, to: status.symbol) }
         }

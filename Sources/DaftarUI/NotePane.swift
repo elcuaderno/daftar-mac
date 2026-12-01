@@ -365,10 +365,13 @@ struct NotePaneView: View {
         if pane.request != nil {
             ZStack {
                 reader(paused: editing)
-                    // One line above a deprecated or stale concept's text, in the reader only.
+                    // One line above a deprecated or stale concept's text, and an epic's panel, in the reader only.
                     .safeAreaInset(edge: .top, spacing: 0) {
                         if !covered, let path = pane.path {
-                            ConceptLine(path: path) { model.open($0, in: pane, store: store) }
+                            VStack(spacing: 0) {
+                                ConceptLine(path: path) { model.open($0, in: pane, store: store) }
+                                EpicPanel(path: path, model: model)
+                            }
                         }
                     }
                     .coveredReader(covered)

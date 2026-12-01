@@ -74,6 +74,8 @@ struct ContentView: View {
             TaskEditSheet(task: task) { model.open($0, line: $1, store: store) }
         }
         .sheet(item: $model.taskCancel) { CancelTaskSheet(request: $0) }
+        .sheet(item: $model.taskWaiting) { WaitingForSheet(request: $0) }
+        .sheet(item: $model.blockerPick) { BlockerPickerSheet(request: $0) }
         .sheet(item: $model.taskNew) { TaskEditSheet(new: $0) }
         .sheet(item: $model.weeklyReview) { WeeklyReviewSheet(preview: $0, model: model) }
         .sheet(item: $model.fileAction) { action in
@@ -375,6 +377,12 @@ private struct WindowDetail: View {
                 BoardView(model: model)
             } else if model.showsJobs {
                 JobBoardView(model: model)
+            } else if model.showsReady {
+                WorkListView(kind: .ready, model: model)
+            } else if model.showsWaiting {
+                WorkListView(kind: .waiting, model: model)
+            } else if model.showsEpics {
+                EpicsBoardView(model: model)
             } else if model.showsDrill {
                 DrillView(model: model)
             } else {

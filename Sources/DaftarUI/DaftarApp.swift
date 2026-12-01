@@ -239,6 +239,12 @@ struct AppCommands: Commands {
                 .keyboardShortcut("j", modifiers: [.command, .shift])
             Button("Random Note", systemImage: "dice") { window?.openRandomNote(store: store) }
                 .disabled(window == nil || store.root == nil)
+            Button("Ready", systemImage: "checkmark.circle") { window?.showsReady = true }
+                .keyboardShortcut("5")
+            Button("Waiting", systemImage: "person.crop.circle.badge.clock") { window?.showsWaiting = true }
+                .keyboardShortcut("6")
+            Button("Epics", systemImage: "flag") { window?.showsEpics = true }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
             Divider()
             Button(store.readOnly ? "Pull" : "Sync Now", systemImage: "arrow.triangle.2.circlepath") { Task { await store.sync() } }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
@@ -601,7 +607,7 @@ struct FileCommands: Commands {
             Button("Open in Obsidian", systemImage: "arrow.up.forward.app") { if let path = window?.path { openInObsidian(path, store: store) } }
                 .disabled(window?.path == nil || window?.showsPage == true)
             Button("Export as PDF…", systemImage: "doc.richtext") { window?.exportPDF(store: store) }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .keyboardShortcut("e", modifiers: [.command, .option, .shift])
                 .disabled(window?.showsText != true)
             Divider()
             Button(window?.path.map { store.bookmarks.contains($0) } == true ? "Remove Bookmark" : "Bookmark", systemImage: "star") {

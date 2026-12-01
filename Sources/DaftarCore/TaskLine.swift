@@ -631,8 +631,25 @@ public struct TaskFields: Sendable, Equatable {
         other.first { $0.emoji == TaskLine.idMark }.map(\.value).flatMap { TaskIds.isID($0) ? $0 : nil }
     }
 
-    /// The IDs of its `⛔`.
-    public var dependsOn: [String] { other.first { $0.emoji == TaskLine.blockedMark }.map { TaskIds.list($0.value) } ?? [] }
+    /// The IDs of its `⛔`; set, the `⛔` is written with them, or goes
+    /// when there are none.
+    public var dependsOn: [String] {
+        get { other.first { $0.emoji == TaskLine.blockedMark }.map { TaskIds.list($0.value) } ?? [] }
+        set {
+            let value = newValue.joined(separator: ",")
+            if let at = other.firstIndex(where: { $0.emoji == TaskLine.blockedMark }) {
+                if newValue.isEmpty { other.remove(at: at) } else { other[at].value = value }
+            } else if !newValue.isEmpty {
+                other.append(TaskMetadata.Meta(emoji: TaskLine.blockedMark, value: value))
+            }
+        }
+    }
+
+    /// Gives it the ID [id], when it has no `🆔`.
+    public mutating func addID(_ id: String) {
+        guard !other.contains(where: { $0.emoji == TaskLine.idMark }) else { return }
+        other.append(TaskMetadata.Meta(emoji: TaskLine.idMark, value: id))
+    }
 
     /// A new task's form on [today]: `➕` today, and `⏳` [scheduled] days
     /// later when that is more than 0 (`tasks.default_scheduled`,

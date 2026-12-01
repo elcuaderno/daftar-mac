@@ -1223,16 +1223,17 @@ final class VaultStore {
     /// Gives [task] an ID, after the editors save; nothing when it has one.
     /// False when the line no longer holds the task, or its `🆔` is no ID.
     @discardableResult
-    func addTaskID(_ task: VaultTask) -> Bool {
-        afterEditors { self.addTaskIDNow(task) != nil }
+    /// [id] is the ID to give, drawn here when nil.
+    func addTaskID(_ task: VaultTask, id: String? = nil) -> Bool {
+        afterEditors { self.addTaskIDNow(task, id: id) != nil }
     }
 
-    private func addTaskIDNow(_ task: VaultTask) -> String? {
+    private func addTaskIDNow(_ task: VaultTask, id given: String?) -> String? {
         guard let root, index.files.contains(task.path) else { return nil }
         let index = index
         do {
             let id = try VaultEdits.addTaskID(VaultEdits.TaskAt(path: task.path, line: task.task.line, text: task.task.text), in: root) {
-                WorkItems.newID(index: index, path: task.path)
+                given ?? WorkItems.newID(index: index, path: task.path)
             }
             places.markRead(task.path)
             changed([task.path])

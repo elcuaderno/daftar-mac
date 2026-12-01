@@ -47,6 +47,15 @@ enum PaletteCommands {
             PaletteCommand(id: "jobs", title: "Job Search", group: "Go", symbol: "briefcase.fill", color: Palette.green, shortcut: "⇧⌘J") {
                 model.showsJobs = true
             },
+            PaletteCommand(id: "ready", title: "Ready", group: "Go", symbol: "play.circle.fill", color: Palette.green, shortcut: "⌘5") {
+                model.showsReady = true
+            },
+            PaletteCommand(id: "waiting", title: "Waiting", group: "Go", symbol: "person.crop.circle.badge.clock", color: Palette.yellow, shortcut: "⌘6") {
+                model.showsWaiting = true
+            },
+            PaletteCommand(id: "epics", title: "Epics", group: "Go", symbol: "flag.2.crossed.fill", color: Palette.purple, shortcut: "⇧⌘E") {
+                model.showsEpics = true
+            },
             PaletteCommand(id: "random", title: "Open Random Note", group: "Go", symbol: "dice.fill", color: Palette.purple) {
                 model.openRandomNote(store: store)
             },

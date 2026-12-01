@@ -59,6 +59,7 @@ struct BoardCard: View {
                 }
             }
             if let reason = task.task.reason { TaskReasonLabel(reason: reason).padding(.leading, 24) }
+            TaskWorkMarks(task: task, open: { model.open($0.path, line: $0.task.line, store: store) }).padding(.leading, 24)
             HStack(spacing: 5) {
                 Text(task.task.group.isEmpty ? Vault.title(of: task.path) : "\(Vault.title(of: task.path)) › \(task.task.group)")
                     .foregroundStyle(.secondary)
@@ -113,6 +114,7 @@ struct BoardCard: View {
             Button("Edit Task…", action: edit)
             StatusMenu(task: task, model: model)
             PostponeMenu(task: task)
+            TaskWorkMenu(task: task, model: model)
             if !targets.isEmpty {
                 Divider()
                 moves
