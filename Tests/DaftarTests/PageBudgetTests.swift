@@ -10,9 +10,11 @@ import Testing
 /// of 3,000 notes (`SyntheticVault`, about 8,000 tasks), in the debug build
 /// the tests run. The budgets are a few times what the pages take on an
 /// M4 Pro (in parentheses), so a loaded machine passes and a page that
-/// makes every card again, or walks every task at each drawing, does not:
-/// Ready took 5.4 s before it was lazy, and 85 ms at each drawing before
-/// its groups were kept.
+/// makes every card again does not: Ready took 5.4 s before it was lazy.
+/// The second drawing gives the page another window model with the same
+/// state, so SwiftUI runs every body again, as after a change, and the page
+/// shows what it keeps: Ready, with its groups worked out again at each
+/// drawing, took 35 ms, over its budget of 25.
 @MainActor
 @Suite(.serialized) struct PageBudgetTests {
     /// The milliseconds [work] takes.
@@ -40,29 +42,42 @@ import Testing
         window.contentView = host
         window.orderBack(nil)
         defer { window.orderOut(nil) }
-        // Each place the first time, and again with nothing changed: [first] and [again] are its budgets.
-        func show<V: View>(_ name: String, _ view: V, first: Double, again: Double = 100) {
+        // Each place the first time, then drawn again with nothing in the vault changed: [first] and
+        // [again] are its budgets. A view equal to the one before is not drawn again at all, so the
+        // second drawing has another window model, and SwiftUI runs the page's body and its rows' again.
+        func show<V: View>(_ name: String, first: Double, again: Double? = 50, _ view: (WindowModel) -> V) {
             let made = Self.milliseconds {
-                host.rootView = AnyView(view.environment(store))
+                host.rootView = AnyView(view(model).environment(store))
                 host.layoutSubtreeIfNeeded()
             }
             #expect(made < first, "\(name): \(made) ms the first time")
+            guard let again else { return }
             let redrawn = Self.milliseconds {
-                host.rootView = AnyView(view.environment(store))
+                host.rootView = AnyView(view(WindowModel()).environment(store))
                 host.layoutSubtreeIfNeeded()
             }
             #expect(redrawn < again, "\(name): \(redrawn) ms again")
         }
-        show("Today", TodayView(model: model), first: 1500)  // 160 ms, 0.6 again
-        show("Upcoming", UpcomingView(model: model), first: 500)  // 30 ms
-        show("Inbox", InboxView(model: model), first: 600)  // 75 ms
-        show("Ready", WorkListView(kind: .ready, model: model), first: 1500)  // 75 ms with the work items made (170)
-        show("Waiting", WorkListView(kind: .waiting, model: model), first: 500)  // 12 ms
-        show("Board", BoardView(model: model), first: 1500)  // 200 ms, 8 again
-        show("Epics", EpicsBoardView(model: model), first: 500)  // 12 ms
-        show("Review", ReviewView(model: model), first: 500)  // 10 ms
-        show("Updates", UpdatesView(model: model), first: 500)  // 40 ms
-        show("Sidebar", NavigationSplitView { SidebarView(model: model) } detail: { Text("Detail") }, first: 1500)  // 110 ms
+        // Today draws every row of Do today (2,100 overdue and 1,300 in progress here), so drawn whole
+        // again it is a first time; a key that moves the selection draws only what changed (30 ms).
+        show("Today", first: 1500, again: nil) { TodayView(model: $0) }  // 160 ms
+        for _ in 0..<3 {
+            let moved = Self.milliseconds {
+                _ = TodayKeys(model: model, store: store).perform(.move(1))
+                host.layoutSubtreeIfNeeded()
+            }
+            #expect(moved < 150, "Today: \(moved) ms for a key")
+        }
+        show("Upcoming", first: 500) { UpcomingView(model: $0) }  // 30 ms, 1 again
+        show("Inbox", first: 600) { InboxView(model: $0) }  // 75 ms, 2 again
+        // Ready's groups worked out again at each drawing: 35 ms.
+        show("Ready", first: 1500, again: 25) { WorkListView(kind: .ready, model: $0) }  // 75 ms, 7 again
+        show("Waiting", first: 500, again: 25) { WorkListView(kind: .waiting, model: $0) }  // 12 ms, 3 again
+        show("Board", first: 1500, again: 150) { BoardView(model: $0) }  // 200 ms, 20 again
+        show("Epics", first: 500) { EpicsBoardView(model: $0) }  // 12 ms, 1 again
+        show("Review", first: 500) { ReviewView(model: $0) }  // 10 ms, 2 again
+        show("Updates", first: 500) { UpdatesView(model: $0) }  // 40 ms, 1 again
+        show("Sidebar", first: 1500) { model in NavigationSplitView { SidebarView(model: model) } detail: { Text("Detail") } }  // 110 ms, 5 again
         // The settings search at each key (0.6 ms).
         #expect(Self.milliseconds { _ = SettingsPanes.find("text") } < 50)
     }
