@@ -460,7 +460,39 @@ final class NeovimCursor: NSView {
             let link = displayLink(target: self, selector: #selector(tick))
             link.add(to: .main, forMode: .common)
             self.link = link
+            ticked = CACurrentMediaTime()
         }
+        arriveIfStalled()
+    }
+
+    /// When the display link last moved the cursor.
+    private var ticked = 0.0
+
+    /// A display link fires only while its window draws: a window off
+    /// screen, or one on a locked screen, left the cursor on its way for
+    /// ever, at a place that was not the letter's. Past the longest glide
+    /// with no frame meanwhile, the cursor is where it was going.
+    private func arriveIfStalled() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stall) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.link != nil, CACurrentMediaTime() - self.ticked >= Self.stall else { return }
+                self.arrive()
+            }
+        }
+    }
+
+    /// Longer than any glide (`CursorTrail.length`, the view's far glide).
+    static let stall = 0.4
+
+    /// At the place it was going, the glide ended.
+    private func arrive() {
+        stop()
+        trail = CursorTrail(trail.target)
+        frame = trail.bounds
+        needsDisplay = true
+        let settle = onSettle
+        onSettle = nil
+        settle?()
     }
 
     /// The text moved under a glide: it goes on, from and to places as far moved.
@@ -477,15 +509,11 @@ final class NeovimCursor: NSView {
     }
 
     @objc private func tick() {
-        let moving = trail.step(at: CACurrentMediaTime())
+        ticked = CACurrentMediaTime()
+        let moving = trail.step(at: ticked)
         frame = trail.bounds
         needsDisplay = true
-        if !moving {
-            stop()
-            let settle = onSettle
-            onSettle = nil
-            settle?()
-        }
+        if !moving { arrive() }
     }
 
     private func stop() {

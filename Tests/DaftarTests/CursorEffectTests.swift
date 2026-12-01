@@ -175,3 +175,23 @@ import Testing
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 }
+
+/// The cursor in a window that draws no frame, as one off screen or on a
+/// locked screen: its display link never fires, and it still gets where it goes.
+@MainActor
+@Suite struct StalledCursorTests {
+    @Test func aCursorWithNoFrameArrivesAfterTheLongestGlide() async throws {
+        let window = TestWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let cursor = NeovimCursor()
+        window.contentView?.addSubview(cursor)
+        let from = NSRect(x: 0, y: 0, width: 8, height: 16), to = NSRect(x: 200, y: 120, width: 8, height: 16)
+        cursor.move(to: from, animated: false, trail: false, short: false)
+        var settled = false
+        cursor.onSettle = { settled = true }
+        cursor.move(to: to, animated: true, trail: true, short: false)
+        #expect(cursor.moving)
+        try await Task.sleep(for: .seconds(NeovimCursor.stall + 0.3))
+        #expect(!cursor.moving && cursor.frame == to && settled)
+    }
+}
