@@ -400,6 +400,7 @@ final class VaultStore {
         folded = FoldedCandidates()
         calendarMemo = nil
         taskGroupsMemo = nil
+        aheadMemo = nil
         isRepository = false
         gitStatus = nil
         rebasing = false
@@ -1904,6 +1905,35 @@ final class VaultStore {
     }
 
     @ObservationIgnored private var taskGroupsMemo: (key: TaskGroupsKey, groups: TaskGroups)?
+
+    /// Upcoming's days for [today] (`Upcoming`), from the open tasks of the
+    /// files not hidden. Kept as `taskGroups` is: the page asks at every
+    /// drawing, and a large vault has tens of thousands of tasks.
+    func upcoming(today: Day = .today()) -> Upcoming { ahead(today).upcoming }
+
+    /// Today's Do today when nothing is due (`EmptyStates.doToday`): the
+    /// next dated open task of the files not hidden, kept as `upcoming` is.
+    func nothingDue(today: Day = .today()) -> EmptyState { ahead(today).calm }
+
+    private func ahead(_ today: Day) -> (upcoming: Upcoming, calm: EmptyState) {
+        let key = AheadKey(generation: indexGeneration, hidden: hiddenRevision, today: today)
+        if let memo = aheadMemo, memo.key == key { return memo.value }
+        let excluded = excluded, statuses = index.statuses
+        let tasks = index.notes.values
+            .filter { !$0.parsed.tasks.isEmpty && !excluded.contains($0.path) }
+            .flatMap { note in note.parsed.tasks.map { VaultTask(path: note.path, task: $0) } }
+        let value = (Upcoming(tasks, today: today, statuses: statuses), EmptyStates.doToday(tasks, today: today, statuses: statuses))
+        aheadMemo = (key, value)
+        return value
+    }
+
+    private struct AheadKey: Equatable {
+        var generation: Int
+        var hidden: Int
+        var today: Day
+    }
+
+    @ObservationIgnored private var aheadMemo: (key: AheadKey, value: (upcoming: Upcoming, calm: EmptyState))?
 
     nonisolated static func taskGroups(_ index: VaultIndex, excluded: ExcludedFiles, today: Day, days: Int, folders: [String] = []) -> TaskGroups {
         let tasks = index.notes.values.lazy

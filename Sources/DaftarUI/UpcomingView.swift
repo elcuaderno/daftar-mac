@@ -28,8 +28,7 @@ struct UpcomingPage: View {
 
     var body: some View {
         let today = Day.today()
-        let excluded = store.excluded
-        let upcoming = Upcoming(store.index.tasks.filter { !excluded.contains($0.path) }, today: today, statuses: store.index.statuses)
+        let upcoming = store.upcoming(today: today)
         let holidays = store.calendarEvents(from: today.adding(days: 1), to: today.adding(days: TodayPage.holidayDays))
         let byDay = Dictionary(grouping: events) { $0.next?.day ?? today }
         let days = Set(upcoming.days.map(\.day)).union(byDay.keys.filter { $0 > today && $0 <= Upcoming.lastDay(today) }).sorted()

@@ -171,7 +171,7 @@ struct TodayPage: View {
                 model: model, day: facts.today, meetings: (facts.yesterday?.meetings ?? []) + (facts.day?.meetings ?? []),
                 tasks: groups.today, footnote: meetingsListed ? nil : facts.tomorrow)
         case .calm:
-            EmptyStateView(state: EmptyStates.doToday(store.index.tasks, today: facts.today, statuses: store.index.statuses), compact: true) {
+            EmptyStateView(state: store.nothingDue(today: facts.today), compact: true) {
                 model.run($0, store: store)
             }
             .padding(16)

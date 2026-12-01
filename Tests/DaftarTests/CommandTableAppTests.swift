@@ -177,4 +177,20 @@ import Testing
         again.openSynchronously(root)
         #expect(model.canOpenPeriodicNote(store: again))
     }
+
+    // MARK: What the pages read
+
+    /// Upcoming and Today's "Nothing due today" read the open tasks of the
+    /// files not hidden, as Today's lists do, and keep them for the index and the day.
+    @Test func upcomingAndTodaysNextLeaveTheHiddenFilesOut() throws {
+        let today = Day.today()
+        let soon = today.adding(days: 2), later = today.adding(days: 3)
+        try "- [ ] Hidden plan 📅 \(soon)\n".write(to: root.appending(path: "CLAUDE.md"), atomically: true, encoding: .utf8)
+        try "- [ ] Water the plants ⏳ \(later)\n".write(to: root.appending(path: "Tasks/Home.md"), atomically: true, encoding: .utf8)
+        let other = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        other.openSynchronously(root)
+        let upcoming = other.upcoming(today: today)
+        #expect(upcoming.days.map(\.day) == [later] && upcoming.days.first?.tasks.map(\.task.text) == ["Water the plants"])
+        #expect(other.nothingDue(today: today).line == "Next: Water the plants \(RelativeDay.label(later, today: today)).")
+    }
 }
