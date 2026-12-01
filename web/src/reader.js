@@ -2468,14 +2468,28 @@ const reading = {
     );
   },
 
-  /** Where [block] is on the page: a list item without the list in it. */
+  /**
+   * Where [block] is on the page, and how wide the cursor on it is: a list
+   * item without the list in it. The cursor is the note's width with room at
+   * each side, and as wide as a block that grew past it. In a callout it is
+   * the callout's width, inside its edge: across it, it cut the callout's
+   * border and tint.
+   */
   rect(block) {
     const box = block.getBoundingClientRect();
     let bottom = box.bottom;
     const nested = block.tagName === "LI" ? block.querySelector(":scope > ul, :scope > ol") : null;
     if (nested) bottom = nested.getBoundingClientRect().top;
+    const vertical = { top: box.top + window.scrollY, height: Math.max(bottom - box.top, 4) };
+    const callout = block.closest("#note .callout");
+    if (callout) {
+      const frame = callout.getBoundingClientRect();
+      return { ...vertical, left: frame.left + window.scrollX + 2, width: frame.width - 4 };
+    }
     const main = document.getElementById("note").getBoundingClientRect();
-    return { top: box.top + window.scrollY, height: Math.max(bottom - box.top, 4), left: main.left + window.scrollX, width: main.width };
+    const outer = block.closest("#note > *")?.getBoundingClientRect() ?? main;
+    const left = Math.min(main.left, outer.left) - 14;
+    return { ...vertical, left: left + window.scrollX, width: Math.max(main.right, outer.right) + 14 - left };
   },
 
   /**
@@ -2592,7 +2606,7 @@ const reading = {
     }
     const { top, height, left, width } = this.rect(this.block);
     const rtl = getComputedStyle(this.block).direction === "rtl";
-    Object.assign(this.box.style, { top: `${top - 3}px`, height: `${height + 6}px`, left: `${left - 14}px`, width: `${width + 28}px` });
+    Object.assign(this.box.style, { top: `${top - 3}px`, height: `${height + 6}px`, left: `${left}px`, width: `${width}px` });
     this.box.classList.toggle("is-rtl", rtl);
     this.box.classList.add("is-on");
     // A note laid out again (a resize, a picture loaded) may have fewer lines.
@@ -2600,7 +2614,7 @@ const reading = {
     if (rows.length > 1) {
       this.row = Math.min(this.row, rows.length - 1);
       const row = rows[this.row];
-      Object.assign(this.band.style, { top: `${row.top - 2}px`, height: `${row.bottom - row.top + 4}px`, left: `${left - 14}px`, width: `${width + 28}px` });
+      Object.assign(this.band.style, { top: `${row.top - 2}px`, height: `${row.bottom - row.top + 4}px`, left: `${left}px`, width: `${width}px` });
       this.band.classList.toggle("is-rtl", rtl);
       this.band.classList.add("is-on");
     } else this.band.classList.remove("is-on");

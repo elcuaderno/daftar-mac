@@ -26,15 +26,16 @@ import WebKit
         let note = "# Long\n\n\(words) first\n\(words) second\n\(words) third\n\nShort one.\n\n"
             + (1...60).map { "Paragraph \($0)." }.joined(separator: "\n\n") + "\n"
         try note.write(to: root.appending(path: "Long.md"), atomically: true, encoding: .utf8)
+        try "# Box\n\n> [!warning] A title\n>\n> The callout's body.\n\nAfter it.\n".write(to: root.appending(path: "Callout.md"), atomically: true, encoding: .utf8)
         store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
         store.openSynchronously(root)
     }
 
-    func page(line: Int? = nil, width: CGFloat = 800) async throws -> (WKWebView, NSWindow) {
+    func page(_ path: String = "Long.md", line: Int? = nil, width: CGFloat = 800) async throws -> (WKWebView, NSWindow) {
         var web: WKWebView?
         let lines = self.lines
         let reader = ReaderView(
-            request: ReaderRequest(path: "Long.md", line: line), store: store, onOpen: { _, _, _ in }, onTag: { _ in },
+            request: ReaderRequest(path: path, line: line), store: store, onOpen: { _, _, _ in }, onTag: { _ in },
             onCursor: { lines.all.append($0) }, onView: { web = $0 })
         let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: width, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -160,6 +161,30 @@ import WebKit
         (web, window) = try await page(width: 600)
         #expect(try await run(web, style) == "none|16px")
         window.orderOut(nil)
+    }
+
+    /// In a callout the cursor is the callout's width, inside its edge, not
+    /// a band across its border; outside one it is the note's width and more.
+    @Test func theCursorStaysInsideACallout() async throws {
+        let (web, window) = try await page("Callout.md")
+        defer { window.orderOut(nil) }
+        let edges = """
+            (() => { const c = document.querySelector('#reading-cursor').getBoundingClientRect();
+              const box = document.querySelector('.callout').getBoundingClientRect();
+              return [c.left >= box.left, c.right <= box.right, c.width > box.width - 8].join(','); })()
+            """
+        try await key(web, "g")
+        try await key(web, "j")
+        #expect(lines.all.last == 2)
+        #expect(try await run(web, edges) == "true,true,true")
+        // The body, a part of its own.
+        try await key(web, "j")
+        #expect(lines.all.last == 4)
+        #expect(try await run(web, edges) == "true,true,true")
+        // After it, wider than the callout again.
+        try await key(web, "j")
+        #expect(lines.all.last == 6)
+        #expect(try await run(web, edges) == "false,false,true")
     }
 
     @Test func noBandWhenTheSettingIsZero() async throws {
