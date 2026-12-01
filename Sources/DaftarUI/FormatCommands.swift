@@ -112,7 +112,9 @@ extension NoteTextView {
 /// shows them, then Structure, the edits of a note's sections. The Format
 /// keys are the visible record of the editor's own (`performKeyEquivalent`,
 /// `keyDown`), and `FormatKeys` keeps the menu from ever taking one;
-/// Structure's are menu keys.
+/// Structure's are menu keys. It is the `.textFormatting` group, not a
+/// `CommandMenu`: SwiftUI draws that group as a Format menu in Apple's
+/// place, after Edit, where a `CommandMenu` always comes after View.
 struct FormatCommands: Commands {
     var window: WindowModel?
     var store: VaultStore
@@ -121,7 +123,7 @@ struct FormatCommands: Commands {
         // The plain editor of a note: Neovim mode has its own keys.
         let off = window?.editing != true || window?.showsPage == true || store.settings.vimMode || store.readOnly
         let structure = window?.showsText != true || store.readOnly
-        CommandMenu("Format") {
+        CommandGroup(replacing: .textFormatting) {
             ForEach(0..<3, id: \.self) { part in
                 if part > 0 { Divider() }
                 ForEach(FormatCommand.all.filter { $0.part == part }) { command in

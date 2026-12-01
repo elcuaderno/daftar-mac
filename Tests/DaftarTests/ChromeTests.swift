@@ -106,4 +106,16 @@ import Testing
             #expect(!text.contains(".quaternary.opacity(0.35)") && !text.contains(".quaternary.opacity(0.5)"), "\(name): an inset panel is insetPanel()")
         }
     }
+
+    /// Format is the `.textFormatting` group, which SwiftUI puts after Edit
+    /// as Apple's order has it; a `CommandMenu("Format")` would stand after View.
+    @Test func formatIsInApplesPlace() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/DaftarUI")
+        let format = try String(contentsOf: sources.appending(path: "FormatCommands.swift"), encoding: .utf8)
+        #expect(format.contains("CommandGroup(replacing: .textFormatting)"))
+        for name in try FileManager.default.contentsOfDirectory(atPath: sources.path) where name.hasSuffix(".swift") {
+            let text = try String(contentsOf: sources.appending(path: name), encoding: .utf8)
+            #expect(!text.contains("CommandMenu(\"Format\")"), "\(name): Format is the .textFormatting group")
+        }
+    }
 }

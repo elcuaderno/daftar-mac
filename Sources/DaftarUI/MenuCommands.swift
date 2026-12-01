@@ -3,8 +3,13 @@ import DaftarCore
 import SwiftUI
 
 /// The menu bar (`docs/specs/redesign.md` in notes-linux, section 9.1): File,
-/// Edit, View, Format, Note, Go, Window and Help, every item a row of the
-/// command table (`TableCommand`), with the table's title and key. The
+/// Edit, Format, View, Note, Go, Window and Help, every item a row of the
+/// command table (`TableCommand`), with the table's title and key. Format
+/// stands in Apple's place as the `.textFormatting` group; Note and Go are
+/// `CommandMenu`s, which SwiftUI always puts after View, in the order
+/// they are declared, and has no placement for. Moving Note before View
+/// with AppKit does not hold: SwiftUI puts the menus back in its order
+/// at its next update of the menu bar. The
 /// items AppKit owns (About, Settings…, Quit, Close, Enter Full Screen, Show
 /// Sidebar, Paste and Match Style) keep AppKit's titles and keys.
 ///
