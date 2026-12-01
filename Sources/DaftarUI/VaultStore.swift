@@ -1319,6 +1319,59 @@ final class VaultStore {
         return false
     }
 
+    /// What the task form's Save came to, when no editor is open; with one
+    /// open the save waits for the editors, this answers `.saved`, and a
+    /// refusal is reported in the notice.
+    enum FormSave: Equatable {
+        case saved
+        /// A blocker picked in the form could not be given its ID: its text.
+        case blockerChanged(String)
+        /// The task's line changed, or the task could not be added.
+        case refused
+    }
+
+    /// The task form's Save: first each blocker picked in the form
+    /// ([blockers], by the ID the form drew for it, `docs/specs/work-items.md`
+    /// 3.3) gets its ID, then the task is written from [fields] with the
+    /// IDs the blockers really have in its `⛔`, an edit of the task on
+    /// [edit] or a new one in [add]. All of it after the editors save, in
+    /// one pass, so a `⛔` never names an ID no blocker was given.
+    @discardableResult
+    func saveTaskForm(_ fields: TaskFields, blockers: [String: VaultTask] = [:],
+                      edit: (path: String, line: Int, before: TaskFields)? = nil,
+                      add: (path: String, headingLine: Int?)? = nil) -> FormSave {
+        let work = { () -> FormSave in
+            var fields = fields
+            for (drawn, blocker) in blockers.sorted(by: { $0.key < $1.key }) where fields.dependsOn.contains(drawn) {
+                guard let id = self.addTaskIDNow(blocker, id: drawn) else { return .blockerChanged(TaskRow.plain(blocker.task.text)) }
+                // The blocker had an ID by then: the task waits on that one.
+                if id != drawn {
+                    var seen = Set<String>()
+                    fields.dependsOn = fields.dependsOn.map { $0 == drawn ? id : $0 }.filter { seen.insert($0).inserted }
+                }
+            }
+            if let edit { return self.editTaskNow(path: edit.path, line: edit.line, before: edit.before, fields: fields) ? .saved : .refused }
+            if let add, let line = TaskLine.written(fields) {
+                return self.addTaskNow(line, to: add.path, headingLine: add.headingLine) ? .saved : .refused
+            }
+            return .refused
+        }
+        guard writable() else { return .refused }
+        guard !flushers.isEmpty else { return work() }
+        Task {
+            await flushEditors()
+            switch work() {
+            case .saved: break
+            case .blockerChanged(let name):
+                self.report("\(name) changed in its note, so it could not be given an ID, and the task was not saved.", .failure)
+            case .refused:
+                self.report(edit != nil ? "The note changed before the save. Nothing was written."
+                    : "The task could not be added to \(add.map { Vault.title(of: $0.path) } ?? "its note").", .failure)
+            }
+        }
+        return .saved
+    }
+
     /// Writes the task on [line] of [path] from [fields]. False when the
     /// line no longer holds the task the form was opened on.
     func editTask(path: String, line: Int, before: TaskFields, fields: TaskFields) -> Bool {

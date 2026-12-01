@@ -469,20 +469,6 @@ struct TaskEditSheet: View {
         if !fields.dependsOn.contains(id) { fields.dependsOn.append(id) }
     }
 
-    /// Writes the IDs of the blockers picked here that still are in the
-    /// `⛔` list; false, with the error said, when one could not be written.
-    private func giveBlockersIDs() -> Bool {
-        for (id, blocker) in newBlockerIDs.sorted(by: { $0.key < $1.key }) where fields.dependsOn.contains(id) {
-            guard store.addTaskID(blocker, id: id) else {
-                error = "\(TaskRow.plain(blocker.task.text)) changed in its note, so it could not be given an ID, and the task was not saved."
-                refused = false
-                return false
-            }
-            newBlockerIDs[id] = nil
-        }
-        return true
-    }
-
     /// A row of the form: its name, then [content]. A row whose content has
     /// no text baseline (a scroll view of pills) puts the name at its middle.
     private func row<Content: View>(_ title: String, alignment: VerticalAlignment = .firstTextBaseline, @ViewBuilder _ content: () -> Content) -> some View {
@@ -564,24 +550,33 @@ struct TaskEditSheet: View {
             typing = [:]
         }
         guard let before, canSave else { return }
-        guard giveBlockersIDs() else { return }
+        // The blockers picked here get their IDs in the same pass as the task's write.
+        let blockers = newBlockerIDs
         if new != nil {
             // A heading that went from the note while the form was open: the end of the note.
             let line = headings.contains { $0.line == headingLine } ? headingLine : nil
-            if store.addTask(fields, to: notePath, headingLine: line) {
+            switch store.saveTaskForm(fields, blockers: blockers, add: (notePath, line)) {
+            case .saved:
                 store.notice = "Added the task to \(Vault.title(of: notePath))."
                 dismiss()
-            } else {
-                error = "The task could not be added to that note."
+            case .blockerChanged(let name): refuseBlocker(name)
+            case .refused: error = "The task could not be added to that note."
             }
             return
         }
         guard let task else { return }
-        if store.editTask(path: task.path, line: line ?? task.line, before: before, fields: fields) { dismiss() }
-        else {
+        switch store.saveTaskForm(fields, blockers: blockers, edit: (task.path, line ?? task.line, before)) {
+        case .saved: dismiss()
+        case .blockerChanged(let name): refuseBlocker(name)
+        case .refused:
             error = "The note changed before the save. Nothing was written."
             refused = true
         }
+    }
+
+    private func refuseBlocker(_ name: String) {
+        error = "\(name) changed in its note, so it could not be given an ID, and the task was not saved."
+        refused = false
     }
 }
 
