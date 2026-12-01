@@ -63,6 +63,9 @@ struct TaskEditSheet: View {
     @FocusState private var waitingFocused: Bool
     /// The blocker picker is open.
     @ViewState private var pickingBlocker = false
+    /// The blockers picked here that had no ID, by the ID each is given at
+    /// Save, before the task: a form that is cancelled writes nothing.
+    @ViewState private var newBlockerIDs: [String: VaultTask] = [:]
 
     /// Each status's look by its type; a status of the vault's own is drawn
     /// as the default of its type, with its name. The board's cards draw their boxes by it.
@@ -428,7 +431,7 @@ struct TaskEditSheet: View {
             ForEach(fields.dependsOn, id: \.self) { id in
                 HStack(spacing: 6) {
                     Text(id).font(.callout.monospaced())
-                    Text(work.withID(id).first.map { TaskRow.plain(work.tasks[$0].task.text) } ?? "No task has this ID")
+                    Text((newBlockerIDs[id] ?? work.withID(id).first.map { work.tasks[$0] }).map { TaskRow.plain($0.task.text) } ?? "No task has this ID")
                         .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     Button { fields.dependsOn.removeAll { $0 == id } } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(.secondary)
@@ -448,17 +451,36 @@ struct TaskEditSheet: View {
         }
     }
 
-    /// [blocker]'s ID in the `⛔` list; a blocker with no ID gets one in its
-    /// own line now (`docs/specs/work-items.md`, 3.3).
+    /// [blocker]'s ID in the `⛔` list. A blocker with no ID is given one,
+    /// written into its own line at Save (`docs/specs/work-items.md`, 3.3).
     private func addBlocker(_ blocker: VaultTask) {
         let id: String
         if let known = blocker.task.id {
             id = known
+        } else if let pending = newBlockerIDs.first(where: { $0.value.id == blocker.id })?.key {
+            id = pending
         } else {
-            id = WorkItems.newID(index: store.index, path: blocker.path)
-            guard store.addTaskID(blocker, id: id) else { return }
+            let taken = Set(newBlockerIDs.keys)
+            var drawn = WorkItems.newID(index: store.index, path: blocker.path)
+            while taken.contains(drawn) { drawn = WorkItems.newID(index: store.index, path: blocker.path) }
+            id = drawn
+            newBlockerIDs[id] = blocker
         }
         if !fields.dependsOn.contains(id) { fields.dependsOn.append(id) }
+    }
+
+    /// Writes the IDs of the blockers picked here that still are in the
+    /// `⛔` list; false, with the error said, when one could not be written.
+    private func giveBlockersIDs() -> Bool {
+        for (id, blocker) in newBlockerIDs.sorted(by: { $0.key < $1.key }) where fields.dependsOn.contains(id) {
+            guard store.addTaskID(blocker, id: id) else {
+                error = "\(TaskRow.plain(blocker.task.text)) changed in its note, so it could not be given an ID, and the task was not saved."
+                refused = false
+                return false
+            }
+            newBlockerIDs[id] = nil
+        }
+        return true
     }
 
     /// A row of the form: its name, then [content]. A row whose content has
@@ -542,6 +564,7 @@ struct TaskEditSheet: View {
             typing = [:]
         }
         guard let before, canSave else { return }
+        guard giveBlockersIDs() else { return }
         if new != nil {
             // A heading that went from the note while the form was open: the end of the note.
             let line = headings.contains { $0.line == headingLine } ? headingLine : nil

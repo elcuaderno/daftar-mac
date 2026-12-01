@@ -1220,10 +1220,10 @@ final class VaultStore {
 
     @ObservationIgnored private var workCache: (key: WorkKey, items: WorkItems)?
 
-    /// Gives [task] an ID, after the editors save; nothing when it has one.
-    /// False when the line no longer holds the task, or its `🆔` is no ID.
+    /// Gives [task] the ID [id], or one drawn here when it is nil, after the
+    /// editors save; nothing when it has one. False when the line no longer
+    /// holds the task, or its `🆔` is no ID.
     @discardableResult
-    /// [id] is the ID to give, drawn here when nil.
     func addTaskID(_ task: VaultTask, id: String? = nil) -> Bool {
         afterEditors { self.addTaskIDNow(task, id: id) != nil }
     }

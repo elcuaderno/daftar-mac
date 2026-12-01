@@ -1,6 +1,6 @@
 import Foundation
 
-/// Export as PDF (⇧⌘E): `daftar-cli export` on the note, to where the person
+/// Export as PDF (⌥⇧⌘E): `daftar-cli export` on the note, to where the person
 /// chooses. The command line makes the PDF, with the logos of `export.logo`
 /// and of the note's folder, so the app, a script and Daftar for Linux make
 /// the same file (`docs/specs/export.md` in notes-linux).

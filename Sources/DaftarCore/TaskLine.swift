@@ -799,21 +799,6 @@ extension TaskLine {
         if kept.isEmpty { fields.other.remove(at: at) } else { fields.other[at].value = kept.joined(separator: ",") }
         return edited(raw, fields)
     }
-
-    /// How far [line] is indented, in columns (a tab is 4), inside its
-    /// quote or callout: the columns after its last leading `>`.
-    static func depth(_ line: String) -> Int {
-        var depth = 0
-        for character in line {
-            switch character {
-            case " ": depth += 1
-            case "\t": depth += 4
-            case ">": depth = 0
-            default: return depth
-            }
-        }
-        return depth
-    }
 }
 
 /// A task's ID, `🆔`, and the IDs of its `⛔`: letters, digits, `-` and

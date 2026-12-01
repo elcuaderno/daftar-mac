@@ -52,3 +52,18 @@ test("a blocked mark is text, never markup", () => {
   assert.match(taskBlocked("<b>x</b>", { line: 3, path: "T.md" }), /data-blocked-path="T.md"[^>]*>.*&lt;b&gt;x&lt;\/b&gt;<\/button>/);
   assert.equal(taskField("waiting", "Sara"), '<span class="task-waiting" aria-label="Waiting for"><span class="task-waiting-mark" aria-hidden="true">👤</span> Sara</span>');
 });
+
+test("the marks stay on the task's own line, so a closed task's strike does not reach its sub-tasks", () => {
+  const html = render("- [ ] B ⛔ a1 [waiting:: Sara] [epic:: E]\n    - [ ] sub", { blocked: { 0: "A" } });
+  const line = html.slice(html.indexOf('<span class="task-line">'), html.indexOf("<ul", html.indexOf('<span class="task-line">')));
+  assert.ok(["task-waiting", "task-epic", "task-blocked"].every((mark) => line.includes(mark)), html);
+  // With no field, the lock is still inside the line, at its end.
+  const bare = render("- [ ] B ⛔ a1", { blocked: { 0: "A" } });
+  assert.match(bare, /<span class="task-line">B ⛔ a1 <button type="button" class="task-blocked"[^]*<\/button><\/span>/);
+});
+
+test("who a task waits for draws no second footnotes section", () => {
+  const html = render("- [w] X [waiting:: Sara] [epic:: E]\n\nSee[^1].\n\n[^1]: Note.\n", { path: "a.md", links: {} });
+  assert.equal(html.match(/class="footnotes"/g)?.length, 1, html);
+  assert.equal(html.match(/id="fn1"/g)?.length, 1, html);
+});

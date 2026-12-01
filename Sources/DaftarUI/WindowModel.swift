@@ -363,7 +363,7 @@ final class WindowModel {
         ReadAloud.shared.toggle(path, in: view)
     }
 
-    /// ⇧⌘E: the open note as an A4 PDF, made by `daftar-cli export`, where
+    /// ⌥⇧⌘E: the open note as an A4 PDF, made by `daftar-cli export`, where
     /// the person chooses. The editor saves first, as the command reads the file.
     /// The panel asks for a table of contents and a landscape page, set from
     /// `export.contents` and `export.landscape`, and keeps the choice there.

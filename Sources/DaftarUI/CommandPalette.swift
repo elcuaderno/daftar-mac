@@ -110,7 +110,7 @@ enum PaletteCommands {
             PaletteCommand(id: "read-aloud", title: ReadAloud.shared.isSpeaking ? "Stop Reading Aloud" : "Read the Note Aloud", group: "Note", symbol: "speaker.wave.2.fill", color: Palette.green, shortcut: "⌥⌘R") {
                 model.readAloud()
             },
-            PaletteCommand(id: "pdf", title: "Export as PDF", group: "Note", symbol: "doc.richtext.fill", color: Palette.red, shortcut: "⇧⌘E") {
+            PaletteCommand(id: "pdf", title: "Export as PDF", group: "Note", symbol: "doc.richtext.fill", color: Palette.red, shortcut: "⌥⇧⌘E") {
                 model.exportPDF(store: store)
             },
             PaletteCommand(id: "assistant", title: "Summarize or Ask with Apple Intelligence", group: "Note", symbol: "apple.intelligence", color: Palette.purple, shortcut: "⌥⌘A") {
