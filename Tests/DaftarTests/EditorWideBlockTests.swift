@@ -34,7 +34,7 @@ private let widePicture = ProcessInfo.processInfo.environment["DAFTAR_WIDE_PICTU
         view = scroll.documentView as! NoteTextView
         view.controller = controller
         controller.view = view
-        window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 1400, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 1400, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = scroll
         scroll.layoutSubtreeIfNeeded()
     }

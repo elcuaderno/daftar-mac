@@ -35,7 +35,7 @@ private let picturePath = ProcessInfo.processInfo.environment["DAFTAR_PARTS_PICT
         view.controller = controller
         controller.view = view
         // Off every screen: the view is laid out, and nothing is shown.
-        window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 700, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 700, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = scroll
     }
 

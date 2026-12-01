@@ -391,7 +391,7 @@ private let noticePicture = ProcessInfo.processInfo.environment["DAFTAR_NOTICE_P
     /// The banner in a window off screen, with the window's own undo manager.
     func window(_ tabs: WindowTabs) -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -5000, y: -5000, width: 700, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -5000, y: -5000, width: 700, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: NoticeBanner(tabs: tabs).environment(store).frame(width: 700, height: 300))
         window.orderBack(nil)
@@ -490,7 +490,7 @@ private let noticePicture = ProcessInfo.processInfo.environment["DAFTAR_NOTICE_P
         for dark in [true, false] {
             _ = NSApplication.shared
             let size = CGSize(width: 900, height: 420)
-            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            let window = TestWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Palette.background))

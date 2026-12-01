@@ -40,7 +40,7 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         view.controller = controller
         controller.view = view
         // Off every screen: the view is laid out, and nothing is shown.
-        window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 760, height: 620), styleMask: [.borderless], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 760, height: 620), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = scroll
     }
 

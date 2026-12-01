@@ -30,7 +30,7 @@ import Testing
         view = scroll.documentView as! NoteTextView
         view.controller = controller
         controller.view = view
-        window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = scroll
         controller.load("Rtl.md")
     }

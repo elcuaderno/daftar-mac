@@ -43,7 +43,7 @@ import UniformTypeIdentifiers
     /// thread, and a slow machine (CI) draws the plain page first.
     func corner(until: (NSColor) -> Bool = { _ in true }) async throws -> NSColor {
         let model = WindowModel()
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .aqua)
         let host = NSHostingView(rootView: HomeView(model: model, pane: model.focused).environment(store))
         window.contentView = host

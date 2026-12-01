@@ -81,7 +81,7 @@ import Testing
         try await ready()
         let model = WindowModel()
         model.showsDrill = true
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 1000, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 1000, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: DrillView(model: model).environment(store))
         window.contentView = host

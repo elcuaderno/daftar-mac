@@ -64,7 +64,7 @@ import WebKit
         #expect(controller.animator.isRunning == moves)
         if moves {
             // A window off screen stops the timer until it is back.
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+            let window = TestWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
             window.contentView = scroll
             controller.animator.pause(window)
             #expect(!controller.animator.isRunning && controller.animator.isPaused)
@@ -166,7 +166,7 @@ import WebKit
     func page(_ path: String, ready: String) async throws -> (WKWebView, NSWindow) {
         var web: WKWebView?
         let reader = ReaderView(request: ReaderRequest(path: path), store: store, onOpen: { _, _, _ in }, onTag: { _ in }, onView: { web = $0 })
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: reader.environment(store))
         window.orderBack(nil)

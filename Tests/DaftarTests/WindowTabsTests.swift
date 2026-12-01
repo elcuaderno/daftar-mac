@@ -138,7 +138,7 @@ private let tabsPicture = ProcessInfo.processInfo.environment["DAFTAR_TABS_PICTU
     /// ⌘W closes a tab while there is more than one; the red button, and the
     /// last tab, close the window.
     @Test func closeClosesATabUntilOneIsLeft() {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let tabs = WindowTabs()
         tabs.window = window
@@ -152,14 +152,14 @@ private let tabsPicture = ProcessInfo.processInfo.environment["DAFTAR_TABS_PICTU
         #expect(tabs.current !== second)
         #expect(!TabClose.closesTab(window, sender: NSMenuItem()))
         // A window that is not Daftar's closes as ever.
-        let plain = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        let plain = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
         plain.isReleasedWhenClosed = false
         #expect(!TabClose.closesTab(plain, sender: NSMenuItem()))
     }
 
     /// A window on screen with its tabs, as `TabbedWindow` gives a Daftar window its tabs.
     private func window(with tabs: WindowTabs) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         tabs.window = window
         window.orderBack(nil)
@@ -525,7 +525,7 @@ private let tabsPicture = ProcessInfo.processInfo.environment["DAFTAR_TABS_PICTU
         tabs.select(tabs.tabs[1])
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let size = CGSize(width: 900, height: 44)
-            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            let window = TestWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: look)
             let hosting = NSHostingView(rootView: TabStrip(tabs: tabs).environment(store).frame(width: size.width, height: size.height).background(Palette.background))

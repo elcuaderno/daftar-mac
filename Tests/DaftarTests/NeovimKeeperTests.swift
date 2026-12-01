@@ -27,7 +27,7 @@ import Testing
         settings.nvimConfig = "clean"
         store = VaultStore(settings: settings, openVault: false)
         store.openSynchronously(root)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         (controller, view) = (EditorController(store: store), NoteTextView())
         newEditor()
     }

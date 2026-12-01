@@ -33,7 +33,7 @@ import Testing
     }
 
     @Test func aSectionMovesAsOneStepToUndo() throws {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
         defer { window.contentView = nil }
         view.setSelectedRange(NSRange(location: (Self.plan as NSString).range(of: "old\n").location, length: 0))

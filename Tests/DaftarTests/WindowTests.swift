@@ -9,7 +9,7 @@ import Testing
 @MainActor
 @Suite(.serialized) struct WindowTests {
     @Test func aWindowIsDaftarsAndItsTabsAreItsOwn() async throws {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         let model = WindowModel()
         ActiveWindow.shared.model = nil
         window.contentView = NSHostingView(rootView: Color.clear.background(TabbedWindow(model: model)))
@@ -21,7 +21,7 @@ import Testing
         #expect(ActiveWindow.shared.model === model)
         // Another window that comes to the front takes over.
         let other = WindowModel()
-        let second = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        let second = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         second.contentView = NSHostingView(rootView: Color.clear.background(TabbedWindow(model: other)))
         try await until { second.tabbingIdentifier == "daftar.main" }
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: second)
@@ -31,7 +31,7 @@ import Testing
     /// A new tab fills its sidebar and toolbar when the window is where it
     /// stays: the view is told so once, after the window took it.
     @Test func aWindowSaysOnceThatItSettled() async throws {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         var settled = 0
         window.contentView = NSHostingView(rootView: Color.clear.background(TabbedWindow(model: WindowModel()) { settled += 1 }))
         try await until { settled > 0 }
@@ -51,7 +51,7 @@ import Testing
         for item in [sidebar, content] { item.viewController.view = NSView() }
         split.addSplitViewItem(sidebar)
         split.addSplitViewItem(content)
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentViewController = split
         try #require(sidebar.responds(to: Selector(("setRevealsOnEdgeHoverInFullscreen:"))))
         sidebar.setValue(true, forKey: key)

@@ -10,12 +10,27 @@ import Testing
 /// window on screen. Glass and scroll views come out blank this way.
 let viewsPicture = ProcessInfo.processInfo.environment["DAFTAR_VIEWS_PICTURE"]
 
+/// A window of a test, which never animates its coming and going. AppKit
+/// runs a window's open and close animation (`_NSWindowTransformAnimation`)
+/// on a thread of the system's pool, and for a window off screen, or with
+/// the screen locked, the close never ends: each window a test ordered out
+/// kept a thread. Seventy windows into a full run the pool was empty, the
+/// full-text search's fill never started and the main thread waited for it
+/// for ever, and before that Neovim's replies waited for a thread, so
+/// `theViewScrollsWithNeovimsWindow` gave up after five seconds.
+final class TestWindow: NSWindow {
+    override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool) {
+        super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+        animationBehavior = .none
+    }
+}
+
 /// A SwiftUI view drawn off screen into a bitmap.
 @MainActor
 enum OffScreen {
     static func draw<V: View>(_ view: V, size: CGSize, dark: Bool = false, wait: Int = 500, named name: String? = nil) async throws -> NSBitmapImageRep {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))

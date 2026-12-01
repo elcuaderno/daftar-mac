@@ -419,7 +419,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     /// key window, and with every suite running at once another window may have taken it.
     private static func keyWindow<V: View>(_ view: V) async throws -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 900, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -6000, y: -6000, width: 900, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
         for _ in 0..<40 where !window.isKeyWindow {
@@ -644,7 +644,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         _ = NSApplication.shared
         let model = board()
         model.showsBoard = true
-        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1400, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1400, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let hosting = NSHostingView(rootView: BoardView(model: model).environment(\.boardPlain, true).environment(store).frame(width: 1400, height: 800))
         window.contentView = hosting
@@ -720,7 +720,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     @Test func aChipTakesTheWordsTypedAway() async throws {
         _ = NSApplication.shared
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
-        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let hosting = NSHostingView(rootView: TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil)).environment(store))
         window.contentView = hosting
@@ -769,7 +769,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     @Test func theTaskFormTakesADayInWords() async throws {
         _ = NSApplication.shared
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
-        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let hosting = NSHostingView(rootView: TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil)).environment(store))
         window.contentView = hosting
@@ -799,7 +799,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     /// ⌘Return saves from a date field with words still in it: the words are its date, never dropped.
     @Test func commandReturnTakesTheWordsTypedInADateField() async throws {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -6000, y: -6000, width: 720, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let hosting = NSHostingView(rootView: TaskEditSheet(new: NewTask(path: "Tasks/Home.md", headingLine: nil, text: "Words in a date")).environment(store))
         window.contentView = hosting
@@ -926,7 +926,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
         _ = NSApplication.shared
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXManualAccessibility"))
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let hosting = NSHostingView(rootView: view.environment(store).frame(width: size.width, height: size.height))
         window.contentView = hosting
@@ -977,7 +977,7 @@ private let tasksPicture = ProcessInfo.processInfo.environment["DAFTAR_TASKS_PIC
     private func draw<V: View>(_ view: V, size: CGSize, to path: String, store: VaultStore? = nil, dark: Bool = true) async throws {
         let store = store ?? self.store
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let hosting = NSHostingView(rootView: view.environment(store).frame(width: size.width, height: size.height).background(Palette.background))

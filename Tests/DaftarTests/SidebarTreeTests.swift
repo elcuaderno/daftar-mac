@@ -105,7 +105,7 @@ import Testing
     /// The sidebar in a window off screen.
     func window(_ model: WindowModel) -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: NavigationSplitView {
             SidebarView(model: model)

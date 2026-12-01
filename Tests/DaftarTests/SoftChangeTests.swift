@@ -9,7 +9,7 @@ import Testing
 @MainActor
 @Suite(.serialized) struct SoftChangeTests {
     func window() -> NSWindow {
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         window.orderBack(nil)

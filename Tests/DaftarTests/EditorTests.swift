@@ -49,7 +49,7 @@ import Testing
     /// property set in the form -- and the editor took it. An undo then must
     /// not replay the typing from before at the places it had in the old text.
     @Test func undoAfterTheFileWasTakenDoesNotGarbleIt() throws {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
         defer { window.contentView = nil }
         let undo = try #require(view.undoManager)
@@ -77,7 +77,7 @@ import Testing
     @Test func shortcutsWorkWithThePersianLayoutOn() throws {
         // The keys are found by their place on the Latin layout: this needs one where key 11 is `b`.
         guard NeovimSession.latinCharacter(keycode: 11, shift: false) == "b" else { return }
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
         defer { window.contentView = nil }
         window.makeFirstResponder(view)
@@ -110,7 +110,7 @@ import Testing
 
     /// ⌘W inside the second after a key: the window's closing saves the note.
     @Test func closingTheWindowSavesTheNote() throws {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
         defer { window.contentView = nil }
         end()
@@ -122,7 +122,7 @@ import Testing
 
     @Test func aSlashCommandReplacesTheSlash() throws {
         // A window, off screen, gives the view its undo manager.
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
         defer { window.contentView = nil }
         end()
@@ -339,7 +339,7 @@ import Testing
         controller.go(toLine: 600)
         let clip = scroll.contentView
         #expect(clip.bounds.origin.y == 0)
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = container
         defer { window.contentView = nil }
         container.layoutSubtreeIfNeeded()
@@ -396,7 +396,7 @@ import Testing
     /// the word under the caret, and a second press leaves the pair the
     /// first opened. Each press is one step to undo.
     @Test func aFormattingKeyTogglesAndIsOneStepToUndo() throws {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
         defer { window.contentView = nil }
         let undo = try #require(view.undoManager)
@@ -454,7 +454,7 @@ import Testing
 
     /// ⌘↩ and ⌥⌘1…6 act on every line the selection touches, as one step.
     @Test func theTaskAndHeadingKeysTakeEverySelectedLine() throws {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
         defer { window.contentView = nil }
         let undo = try #require(view.undoManager)

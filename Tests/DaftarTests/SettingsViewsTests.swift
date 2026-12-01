@@ -65,7 +65,7 @@ import Testing
     /// The check boxes of [view], in order, each with whether it can be pressed.
     func boxes<V: View>(_ view: V) async throws -> [Bool] {
         _ = try await views.elements(Color.clear, size: CGSize(width: 10, height: 10))
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 660, height: 1400), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 660, height: 1400), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let hosting = NSHostingView(rootView: view.environment(views.store))
         window.contentView = hosting

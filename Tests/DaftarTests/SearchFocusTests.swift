@@ -17,7 +17,7 @@ import Testing
         store.openSynchronously(root)
         let model = WindowModel()
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.tabbingIdentifier = "daftar.main"
         window.contentView = NSHostingView(rootView: NavigationSplitView {
@@ -29,7 +29,7 @@ import Testing
         defer { window.orderOut(nil) }
         // Another Daftar window, opened first and so found first by a search of the app's windows:
         // the field focused must be the one of the window whose model was asked.
-        let other = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        let other = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
         other.isReleasedWhenClosed = false
         other.tabbingIdentifier = "daftar.main"
         other.contentView = NSHostingView(rootView: Text("Another window"))
@@ -84,7 +84,7 @@ import Testing
         let tabs = WindowTabs()
         let model = tabs.current
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: NavigationSplitView {
             SidebarView(model: model)

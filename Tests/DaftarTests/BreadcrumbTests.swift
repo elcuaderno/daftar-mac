@@ -51,7 +51,7 @@ private let crumbsPicture = ProcessInfo.processInfo.environment["DAFTAR_CRUMBS_P
         for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             for (shot, path, width) in shots {
                 let size = CGSize(width: width, height: 34)
-                let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+                let window = TestWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
                 window.isReleasedWhenClosed = false
                 window.appearance = NSAppearance(named: look)
                 let row = BreadcrumbRow(path: path, model: model).padding(.horizontal, 12)

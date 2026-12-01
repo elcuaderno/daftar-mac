@@ -43,7 +43,7 @@ private final class KeyCounter: NSView {
         view.controller = controller
         controller.view = view
         controller.load("Notes/Plan.md")
-        window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = scroll
     }
 
@@ -177,7 +177,7 @@ private final class KeyCounter: NSView {
         #expect(FormatKeys.route(try Self.event("\u{F701}", code: 125, .option, in: window)))
         #expect(view.string == "two\none\nthree")
         // Any other view gets the key as it did with no Format menu: offered as a key equivalent, then as a key.
-        let other = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 200, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
+        let other = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 200, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
         let counter = KeyCounter(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
         other.contentView = counter
         other.makeFirstResponder(counter)
@@ -235,7 +235,7 @@ private final class KeyCounter: NSView {
         let sections = ShortcutList.sections(rows).filter { ["Edit", "Format", "Window", "Help"].contains($0.group) }
         for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
             let size = CGSize(width: 520, height: 1100)
-            let shown = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            let shown = TestWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
             shown.isReleasedWhenClosed = false
             shown.appearance = NSAppearance(named: appearance)
             let hosting = NSHostingView(rootView: ShortcutSections(sections: sections).padding(14).frame(width: size.width, height: size.height, alignment: .top).background(Palette.background))

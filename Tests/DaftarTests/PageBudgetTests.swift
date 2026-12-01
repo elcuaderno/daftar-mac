@@ -34,7 +34,7 @@ import Testing
         #expect(store.index.notes.count >= 3000)
 
         let model = WindowModel()
-        let window = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1200, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1200, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: AnyView(EmptyView()))
         window.contentView = host

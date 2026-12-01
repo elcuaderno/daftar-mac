@@ -10,7 +10,7 @@ import Testing
 @Suite struct ModernTests {
     @Test func escapeKeepsOnlyADaftarWindowInFullScreen() {
         FullScreenEscape.install()
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
         #expect(!FullScreenEscape.keeps(window))
         window.tabbingIdentifier = "daftar.main"
         // Not in full screen: Escape does what AppKit does, and nothing breaks.

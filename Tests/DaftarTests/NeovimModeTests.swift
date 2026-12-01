@@ -32,7 +32,7 @@ let hasNeovim = NeovimClient.locate() != nil
         controller = EditorController(store: store)
         let scroll = NoteTextView.scrollableNoteView()
         view = scroll.documentView as! NoteTextView
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = EditorContainer(scroll: scroll)
         view.controller = controller
         controller.view = view

@@ -104,7 +104,7 @@ import Testing
         let store = VaultStore(settings: AppSettings(url: config))
         // Turns on the accessibility tree, as the other tests do.
         _ = try await AccessibilityTests().elements(Color.clear, size: CGSize(width: 10, height: 10))
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 800, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 800, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let hosting = NSHostingView(rootView: WelcomeView().environment(store))
         window.contentView = hosting

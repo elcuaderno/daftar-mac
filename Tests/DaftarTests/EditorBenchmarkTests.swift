@@ -89,7 +89,7 @@ import Testing
         view.controller = controller
         controller.view = view
         controller.container = container
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.contentView = container
         window.orderFrontRegardless()
         window.makeKey()

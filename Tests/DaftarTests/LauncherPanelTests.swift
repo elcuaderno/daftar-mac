@@ -49,7 +49,7 @@ private struct KeysProbe: NSViewRepresentable {
     /// A window off screen with something that has the keys, and the panel's layer over it.
     private func window(_ tabs: WindowTabs) -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(x: -5000, y: -5000, width: 1000, height: 700), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -5000, y: -5000, width: 1000, height: 700), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: NavigationSplitView {
             Text("Sidebar")
@@ -246,7 +246,7 @@ private struct KeysProbe: NSViewRepresentable {
 
     /// ⌘W with the panel open closes the panel and no tab, and the tab keys wait for it.
     @Test func closeClosesThePanelFirst() throws {
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let tabs = WindowTabs()
         tabs.window = window
@@ -297,7 +297,7 @@ private struct KeysProbe: NSViewRepresentable {
 
     private func draw<V: View>(_ view: V, size: CGSize, appearance: NSAppearance.Name, to path: String) async throws {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         let hosting = NSHostingView(rootView: view.environment(store).frame(width: size.width, height: size.height).background(Palette.background))

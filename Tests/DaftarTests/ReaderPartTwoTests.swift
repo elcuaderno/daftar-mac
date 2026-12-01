@@ -67,7 +67,7 @@ import WebKit
     func page(_ path: String) async throws -> (WKWebView, NSWindow, Shown) {
         var web: WKWebView?
         let shown = Shown(path)
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Pane(shown: shown, store: store, onView: { web = $0 }).environment(store))
         window.orderBack(nil)

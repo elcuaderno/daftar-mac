@@ -248,7 +248,7 @@ struct FakeCLI {
         let controller = EditorController(store: store)
         let scroll = NoteTextView.scrollableNoteView()
         let view = scroll.documentView as! NoteTextView
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 800, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 800, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = scroll
         defer { window.contentView = nil }
         view.controller = controller
@@ -276,7 +276,7 @@ struct FakeCLI {
         let controller = EditorController(store: store)
         let scroll = NoteTextView.scrollableNoteView()
         let view = scroll.documentView as! NoteTextView
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = scroll
         defer { window.contentView = nil }
         view.controller = controller

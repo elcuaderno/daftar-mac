@@ -36,7 +36,7 @@ import WebKit
         let reader = ReaderView(
             request: ReaderRequest(path: "Long.md", line: line), store: store, onOpen: { _, _, _ in }, onTag: { _ in },
             onCursor: { lines.all.append($0) }, onView: { web = $0 })
-        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: width, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: width, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: reader.environment(store))
         window.orderBack(nil)

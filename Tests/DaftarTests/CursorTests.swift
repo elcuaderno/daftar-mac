@@ -28,7 +28,7 @@ import Testing
         view.controller = controller
         controller.view = view
         // A window, off screen, gives the view its undo manager and its layout.
-        window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = scroll
         controller.load("Notes/Cats.md")
     }

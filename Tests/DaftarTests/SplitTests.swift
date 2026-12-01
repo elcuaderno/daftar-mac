@@ -333,7 +333,7 @@ import WebKit
         model.open("A.md", store: store)
         model.split()
         model.open("B.md", store: store)
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .aqua)
         let host = NSHostingView(rootView: NotePanes(model: model).environment(store))
         window.contentView = host
