@@ -230,17 +230,26 @@ public enum VaultMoves {
     /// Returns every vault path that changed, old and new.
     @discardableResult
     public static func perform(_ from: String, to: String, index: VaultIndex, root: URL) throws -> Set<String> {
+        try performKeeping(from, to: to, index: index, root: root).touched
+    }
+
+    /// As `perform`, with the text before and after of every note whose
+    /// links the move rewrote, by its path after the move: what an undo of
+    /// the move writes back (`MoveUndo`).
+    public static func performKeeping(_ from: String, to: String, index: VaultIndex, root: URL) throws
+        -> (touched: Set<String>, texts: [String: (before: String, after: String)])
+    {
         try VaultEdits.refuseReadOnly(root)
         let moves = try plan(from, to: to, files: index.files)
         let manager = FileManager.default
         let source = root.appending(path: from), destination = root.appending(path: to)
         // A folder with no file in it moves alone: no link can name it.
         if moves.isEmpty {
-            guard index.emptyFolders.contains(from) else { return [] }
+            guard index.emptyFolders.contains(from) else { return ([], [:]) }
             if Slugs.fold(from) != Slugs.fold(to), manager.fileExists(atPath: destination.path) { throw Failure.exists(to) }
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try move(source, to: destination)
-            return [from, to]
+            return ([from, to], [:])
         }
         let oldName = String(from.split(separator: "/").last ?? ""), newName = String(to.split(separator: "/").last ?? "")
         let folderNote = moves[from + "/" + oldName + ".md"] == to + "/" + newName + ".md" && oldName != newName
@@ -254,6 +263,11 @@ public enum VaultMoves {
         let edits = relinked(index: index, moves: moves) { path in
             try? String(contentsOf: root.appending(path: path), encoding: .utf8)
         }
+        let back = Dictionary(moves.map { ($0.value, $0.key) }) { first, _ in first }
+        var texts: [String: (before: String, after: String)] = [:]
+        for (path, text) in edits {
+            if let before = try? String(contentsOf: root.appending(path: back[path] ?? path), encoding: .utf8) { texts[path] = (before, text) }
+        }
         try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try move(source, to: destination)
         // The folder note, renamed with its folder.
@@ -263,7 +277,7 @@ public enum VaultMoves {
         for (path, text) in edits {
             try Data(text.utf8).write(to: root.appending(path: path), options: .atomic)
         }
-        return Set(moves.keys).union(moves.values).union([from, to])
+        return (Set(moves.keys).union(moves.values).union([from, to]), texts)
     }
 
     /// A change of case only goes through a free name, for a disk that folds case.

@@ -36,7 +36,8 @@ import Testing
                 - [/] ahead ⏳ 2027-03-01
                 """), today: today)
         #expect(groups.inProgress.map(\.task.text) == ["dated", "ahead", "undated"])
-        #expect(groups.slipped.map(\.task.text) == ["dated"])
+        // Under way is not a plan that slipped (`docs/specs/redesign.md`, 7.3).
+        #expect(groups.slipped.isEmpty)
     }
 
     @Test func aSlippedTaskWithAReasonWaits() {

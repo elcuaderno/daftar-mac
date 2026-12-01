@@ -19,6 +19,34 @@ public enum Inbox {
         public var heading: String?
         /// Its lines on one line, trimmed, the first without its list mark.
         public var text: String
+
+        /// Its words as the Inbox page shows them on one line: every line
+        /// trimmed and without its list mark, `Call the bank about the card`.
+        public var shown: String {
+            lines.compactMap { line -> String? in
+                var line = line
+                if let mark = Inbox.listMark(line, indented: true) { line = String(line.dropFirst(mark)) }
+                let text = line.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\t", with: " ")
+                return text.isEmpty ? nil : text
+            }
+            .joined(separator: " ")
+        }
+    }
+
+    /// The items of [text] as the Inbox page lists them
+    /// (`docs/specs/redesign.md`, section 3.4): by the heading they are
+    /// under, the last heading of the note first, and in the note's order
+    /// under each.
+    public static func grouped(_ text: String) -> [(heading: String?, items: [Item])] {
+        var groups: [(heading: String?, items: [Item])] = []
+        for item in items(text) {
+            if let last = groups.indices.last, groups[last].heading == item.heading {
+                groups[last].items.append(item)
+            } else {
+                groups.append((item.heading, [item]))
+            }
+        }
+        return groups.reversed()
     }
 
     /// The inbox note when the settings name none.
@@ -98,7 +126,7 @@ public enum Inbox {
     /// The length of a list mark at the line's start (`- `, `* `, `+ `,
     /// `1. `, `2) `), the spaces after it included; nil when there is none.
     /// [indented] lets spaces stand before it.
-    private static func listMark(_ line: String, indented: Bool = false) -> Int? {
+    static func listMark(_ line: String, indented: Bool = false) -> Int? {
         let chars = Array(line)
         var at = 0
         if indented { while at < chars.count, chars[at] == " " || chars[at] == "\t" { at += 1 } }

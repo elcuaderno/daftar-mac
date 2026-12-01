@@ -10,36 +10,40 @@ import Testing
         #expect(SettingsPanes.missing(in: ConfigFile.template) == [])
         // A key a later change adds to the file and to nothing else is found.
         #expect(SettingsPanes.missing(in: ConfigFile.template + "\n[appearance]\nnew_thing = 1\n") == ["appearance.new_thing"])
-        // A rule's keys cannot be named ahead, and are the file's.
+        // A rule's keys cannot be named ahead, and are listed.
         #expect(SettingsPanes.missing(in: "[notifications.rules.diary]\nnote = \"Diary.md\"\nat = \"21:00\"\n") == [])
         #expect(SettingsPanes.missing(in: "[folders.\"Personal\"]\ndirection = \"rtl\"\n[tasks.statuses.review]\nsymbol = \"r\"\n") == [])
     }
 
     @Test func theTableNamesOnlyKeysTheFileHas() {
         let keys = Set(ConfigFile(text: ConfigFile.template).keys)
-        for row in SettingsPanes.rows { #expect(keys.contains(row.key), "\(row.key) has a control and no line in the template") }
+        // A control's key is in the template, but for the redesign's tables, which it shows commented out.
+        for row in SettingsPanes.rows where row.kind == .control && !["sidebar.", "today."].contains(where: row.key.hasPrefix) {
+            #expect(keys.contains(row.key), "\(row.key) has a control and no line in the template")
+        }
         for key in SettingsPanes.fileOnly.keys { #expect(keys.contains(key), "\(key) is not in the template") }
-        // Once each, and never both a control and the file's alone.
+        // Once each, and never both a row and the file's alone.
         #expect(Set(SettingsPanes.rows.map(\.key)).count == SettingsPanes.rows.count)
         #expect(SettingsPanes.rows.allSatisfy { SettingsPanes.fileOnly[$0.key] == nil })
     }
 
     @Test func theThreeMeasuresHaveAControl() {
         for key in ["appearance.text_width", "appearance.block_width", "appearance.reading_line"] {
-            #expect(SettingsPanes.row(of: key)?.pane == .reading)
+            #expect(SettingsPanes.row(of: key)?.page == .appearance)
             #expect(SettingsPanes.row(of: key)?.section == "Text")
             #expect(ResolvedSettings.allowed[key] != nil)
         }
     }
 
-    @Test func everyPaneHasItsSectionsUnderAHeader() {
-        for pane in SettingsPanes.Pane.allCases {
-            #expect(!SettingsPanes.sections(of: pane).isEmpty, "\(pane) has no setting")
-            #expect(!pane.title.isEmpty && !pane.symbol.isEmpty)
+    @Test func everyPageHasItsSectionsUnderAHeader() {
+        for page in SettingsPanes.Page.allCases {
+            #expect(!SettingsPanes.sections(of: page).isEmpty, "\(page) has no setting")
+            #expect(!page.title.isEmpty && !page.symbol.isEmpty)
         }
-        #expect(SettingsPanes.sections(of: .general) == ["Appearance", "App", "Calendar"])
-        #expect(SettingsPanes.sections(of: .reading) == ["Text", "Notes", "Export as PDF"])
+        #expect(SettingsPanes.sections(of: .general) == ["Window", "Keyboard", "This Mac"])
+        #expect(SettingsPanes.sections(of: .reading) == ["Notes", "Export as PDF"])
         #expect(SettingsPanes.sections(of: .editor) == ["Writing", "Modes", "Neovim"])
+        #expect(SettingsPanes.sections(of: .tasks) == ["Tasks", "Today", "Areas", "Work", "Digest", "Job search"])
         // Neovim's own rows are under Neovim, with its switch first.
         let neovim = SettingsPanes.rows.filter { $0.section == "Neovim" }.map(\.key)
         #expect(neovim.first == "editor.vim_mode")

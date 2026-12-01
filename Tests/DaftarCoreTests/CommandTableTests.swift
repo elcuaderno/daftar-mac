@@ -112,9 +112,9 @@ import Testing
         #expect(table.command("view.inspector")?.toggle == true)
         #expect(table.command("go.inbox")?.goMenuTitle == "Inbox" && table.command("go.back")?.goMenuTitle == "Go Back")
         #expect(table.command("file.new-task")?.help == "New Task (⇧⌘N)")
-        // The wave 1 releases: the focus and Updates are later on the Mac; Upcoming is not.
+        // The wave 2 releases (version 2): the focus and Updates are the Mac's too.
         let mac = table.wired(.mac)
-        #expect(mac.contains("go.upcoming") && mac.contains("go.inbox") && !mac.contains("go.focus") && !mac.contains("go.updates"))
+        #expect(mac.contains("go.upcoming") && mac.contains("go.inbox") && mac.contains("go.focus") && mac.contains("go.updates"))
         #expect(!mac.contains("app.about") && !mac.contains("view.sidebar") && !mac.contains("file.clip"))
     }
 

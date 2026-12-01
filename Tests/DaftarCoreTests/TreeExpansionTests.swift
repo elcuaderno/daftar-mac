@@ -76,13 +76,13 @@ import Testing
     }
 
     @Test func itComesBackFromItsFile() {
-        let tree = TreeExpansion(open: ["Notes", "Notes/Work", "پوشه"], tags: true, updated: false)
+        let tree = TreeExpansion(open: ["Notes", "Notes/Work", "پوشه"], tags: true, areas: false)
         #expect(TreeExpansion(data: tree.data) == tree)
         // The folders are written in order, so the file changes only when the tree does.
         #expect(String(decoding: tree.data, as: UTF8.self).contains("\"Notes\",\n    \"Notes\\/Work\""))
         // A file that cannot be read, or an older one, gives the defaults.
         #expect(TreeExpansion(data: Data("not json".utf8)) == TreeExpansion())
-        #expect(TreeExpansion(data: Data(#"{"open": ["A"]}"#.utf8)) == TreeExpansion(open: ["A"], tags: false, updated: true))
+        #expect(TreeExpansion(data: Data(#"{"open": ["A"]}"#.utf8)) == TreeExpansion(open: ["A"], tags: false, areas: true))
     }
 
     @Test func aFolderNoteIsItsFoldersRow() {

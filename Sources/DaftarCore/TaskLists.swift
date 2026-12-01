@@ -17,8 +17,10 @@ public enum TaskLists {
         /// Every task under way, by its status's type, dated or not: a
         /// dated one is in its day's group too.
         public var inProgress: [VaultTask] = []
-        /// Open tasks that say why they wait (`[reason:: …]`) and have no
-        /// day ahead: kept out of Slipped, since no one can do them now.
+        /// Open tasks that wait on someone or something: on hold, with a
+        /// `waiting` field or with a `[reason:: …]`, with no day ahead, and
+        /// not overdue, due today or under way (`docs/specs/redesign.md`,
+        /// 7.3): kept out of Slipped, since no one can do them now.
         public var waiting: [VaultTask] = []
         /// Tasks done in the seven days that end today.
         public var doneThisWeek = 0
@@ -56,16 +58,19 @@ public enum TaskLists {
                 continue
             }
             let doing = type == .inProgress
+            let held = type == .onHold || task.task.waiting != nil || task.task.reason != nil
             guard let text = task.task.day, let day = Day(text) else {
                 if isChecklist(task, folders: folders) { continue }
-                if doing { groups.inProgress.append(task) } else if task.task.reason != nil { groups.waiting.append(task) }
+                if doing { groups.inProgress.append(task) } else if held { groups.waiting.append(task) }
                 continue
             }
             if doing { groups.inProgress.append(task) }
             if day < today {
                 if task.task.due != nil {
                     groups.overdue.append(task)
-                } else if task.task.reason != nil && !doing {
+                } else if doing {
+                    // Under way: in progress, not a plan that slipped.
+                } else if held {
                     groups.waiting.append(task)
                 } else {
                     groups.slipped.append(task)
@@ -83,6 +88,29 @@ public enum TaskLists {
         groups.inProgress = TaskBoard.sortedOpen(groups.inProgress)
         groups.waiting = TaskBoard.sortedOpen(groups.waiting)
         return groups
+    }
+
+    /// Which part of Do today a task is in, for the mark before its text.
+    public enum DoToday: Sendable, Equatable {
+        /// A due day [days] before today: `3d late`, in red.
+        case overdue(days: Int)
+        case due
+        /// The purple half circle.
+        case inProgress
+
+        /// The words before the task's text: `3d late` for an overdue one.
+        public var mark: String? {
+            if case .overdue(let days) = self { return "\(days)d late" }
+            return nil
+        }
+    }
+
+    /// One who the tasks of Waiting wait on, and the tasks.
+    public struct Waiting: Sendable, Equatable, Identifiable {
+        /// The `waiting` value as shown, `Someone` for none.
+        public var who: String
+        public var tasks: [VaultTask]
+        public var id: String { who }
     }
 
     /// How many of a task's sub-tasks are done.
@@ -103,6 +131,13 @@ public enum TaskLists {
         /// a row of this list: what says where an orphan belongs.
         public var parent: String?
         public var id: String { task.id }
+
+        public init(task: VaultTask, children: [VaultTask] = [], progress: Progress? = nil, parent: String? = nil) {
+            self.task = task
+            self.children = children
+            self.progress = progress
+            self.parent = parent
+        }
     }
 
     /// The rows of one project of one note.
@@ -112,6 +147,12 @@ public enum TaskLists {
         public var project: String
         public var rows: [Row]
         public var id: String { path + "\u{1}" + project }
+
+        public init(path: String, project: String, rows: [Row]) {
+            self.path = path
+            self.project = project
+            self.rows = rows
+        }
         /// The tasks in it, sub-tasks counted.
         public var count: Int { rows.reduce(0) { $0 + 1 + $1.children.count } }
     }
@@ -509,6 +550,47 @@ public enum TaskText {
         return runs(text).compactMap { run in
             guard case .link(let label, let target) = run, seen.insert(target).inserted else { return nil }
             return (label, target)
+        }
+    }
+}
+
+extension TaskLists.Groups {
+    /// Do today (`docs/specs/redesign.md`, 7.2): the overdue, then the
+    /// day's own, then the ones under way, each task once, in the first
+    /// part it is in, with the mark of that part.
+    public func doToday(today: Day) -> [(task: VaultTask, part: TaskLists.DoToday)] {
+        var seen = Set<String>()
+        var out: [(task: VaultTask, part: TaskLists.DoToday)] = []
+        for task in overdue where seen.insert(task.id).inserted {
+            out.append((task, .overdue(days: task.task.due.flatMap(Day.init).map { $0.days(to: today) } ?? 0)))
+        }
+        for task in self.today where seen.insert(task.id).inserted { out.append((task, .due)) }
+        for task in inProgress where seen.insert(task.id).inserted { out.append((task, .inProgress)) }
+        return out
+    }
+
+    /// The tasks of Do today, in its order.
+    public func doTodayTasks(today: Day) -> [VaultTask] { doToday(today: today).map(\.task) }
+
+    /// The tasks under way that Do today shows as such: not overdue and not due today.
+    public var inProgressOnly: [VaultTask] {
+        let elsewhere = Set((overdue + today).map(\.id))
+        return inProgress.filter { !elsewhere.contains($0.id) }
+    }
+
+    /// Waiting by who it waits on (`WorkItems.waitingName`), as the Waiting
+    /// view groups it: by name in any case, `Someone` for none and last;
+    /// in a group the oldest `⏳` first, then by place.
+    public var waitingByWho: [TaskLists.Waiting] {
+        var groups: [String: TaskLists.Waiting] = [:]
+        for task in waiting {
+            let who = task.task.waiting.map(WorkItems.waitingName)
+            groups[who?.lowercased() ?? "\u{10FFFF}", default: TaskLists.Waiting(who: who ?? "Someone", tasks: [])].tasks.append(task)
+        }
+        return groups.sorted { $0.key < $1.key }.map { _, group in
+            var group = group
+            group.tasks.sort { ($0.task.scheduled ?? "9999", $0.path, $0.task.line) < ($1.task.scheduled ?? "9999", $1.path, $1.task.line) }
+            return group
         }
     }
 }

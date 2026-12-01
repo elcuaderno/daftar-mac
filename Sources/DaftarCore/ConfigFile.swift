@@ -407,11 +407,33 @@ public struct ConfigFile: Sendable, Equatable {
         # reason_max = 120
 
         # The sidebar's rows to hide, in the vault's .daftar.toml, by their ids:
-        # inbox, today, upcoming, tasks, job-search, review. A row's context
-        # menu has Hide from Sidebar, and its section's Show Hidden Places.
+        # inbox, today, upcoming, tasks, job-search, review, bookmarks,
+        # updates, files, tags, and an area as "area:<id>" ("area:none" is No
+        # area). A row's context menu has Hide from Sidebar, and its section's
+        # Show Hidden Places. tags_folded: the Tags section starts folded.
         # [sidebar]
         # hidden = []
         # tags_folded = true
+
+        # Today: "short" keeps the four parts read every day (the meetings and
+        # the timeline, Do today, the job search's next event, Slipped and
+        # waiting); "full" shows every section as before.
+        # [today]
+        # layout = "short"
+
+        # An area: a client, the job search or personal life, in the vault's
+        # .daftar.toml only. Its task notes and folders hold its notes; jobs =
+        # true gives it the job search's notes. The focus (⇧⌘A) shows one area
+        # at a time. color is red, orange, yellow, green, aqua, blue, purple,
+        # pink or grey; icon a Lucide name; order the place in lists.
+        # [areas.hatchup]
+        # name = "HatchUp"
+        # tasks = ["Tasks/HatchUp.md"]
+        # folders = ["Companies/Hatchup"]
+        # jobs = false
+        # icon = "rocket"
+        # color = "orange"
+        # order = 1
 
         [terminal]
         # Empty is the login shell in $SHELL.
@@ -419,8 +441,8 @@ public struct ConfigFile: Sendable, Equatable {
         font_size = 13
 
         [scratchpad]
-        # ⌥⌘S: the scratchpad, the vault's one inbox note, made empty when
-        # it is not there and opened in the editor. A path in the vault.
+        # The inbox note (Go to Inbox, ⌘1, and Open Scratchpad), made empty
+        # when it is not there. A path in the vault.
         note = "Scratchpad.md"
 
         [capture]
@@ -429,7 +451,7 @@ public struct ConfigFile: Sendable, Equatable {
         # a key (a letter, a digit, space, return, tab, an arrow, f1 to f20,
         # - = [ ] ; ' , . / \\ `), joined with "+". Empty turns it off.
         hotkey = "ctrl+opt+n"
-        # "daily" is the periodic note of today (as ⌘3 opens it, made from its
+        # "daily" is the periodic note of today (as ⌘L opens it, made from its
         # template when it is not there), or a note's path in the vault.
         target = "daily"
         # A heading to add the line under, at the end of its section, made at

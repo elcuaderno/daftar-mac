@@ -12,7 +12,7 @@ import Testing
 
     @Test func anEmptyDayIsTheCalmCardAndTheMeetingsNote() {
         let counts = TodayLayout.Counts()
-        #expect(TodayLayout.sections(counts) == [.calm, .meetings, .jobs, .review])
+        #expect(TodayLayout.sections(counts, layout: .full) == [.calm, .meetings, .jobs, .review])
         #expect(TodayLayout.chips(counts).map(\.text) == ["Nothing due"])
         #expect(TodayLayout.chips(counts)[0].target == nil)
         #expect(TodayLayout.next(TaskLists.Groups(), today: today) == "No task has a day in the next week.")
@@ -21,9 +21,9 @@ import Testing
     @Test func aVaultWithNoWeekNotesHasNoMeetingsCard() {
         var counts = TodayLayout.Counts()
         counts.calendar = false
-        #expect(TodayLayout.sections(counts) == [.calm, .jobs, .review])
+        #expect(TodayLayout.sections(counts, layout: .full) == [.calm, .jobs, .review])
         counts.today = 2
-        #expect(TodayLayout.sections(counts) == [.today, .jobs, .review])
+        #expect(TodayLayout.sections(counts, layout: .full) == [.today, .jobs, .review])
     }
 
     @Test func aDayOfMeetingsOnlyHasItsTimelineAndNoSecondListOfThem() {
@@ -31,12 +31,12 @@ import Testing
         counts.timeline = true
         counts.meetings = 3
         counts.free = "4h 30m"
-        #expect(TodayLayout.sections(counts) == [.timeline, .calm, .jobs, .review])
+        #expect(TodayLayout.sections(counts, layout: .full) == [.timeline, .calm, .jobs, .review])
         #expect(TodayLayout.chips(counts).map(\.text) == ["3 meetings", "free 4h 30m", "Nothing due"])
         #expect(TodayLayout.chips(counts)[0].target == .timeline)
         // A meeting that can still be joined brings the list back, under the tasks.
         counts.joinable = 1
-        #expect(TodayLayout.sections(counts) == [.timeline, .calm, .meetings, .jobs, .review])
+        #expect(TodayLayout.sections(counts, layout: .full) == [.timeline, .calm, .meetings, .jobs, .review])
         counts.meetings = 1
         #expect(TodayLayout.chips(counts)[0].text == "1 meeting")
     }
@@ -51,7 +51,7 @@ import Testing
             - [ ] blocked [reason:: the supplier]
             """)
         let counts = TodayLayout.Counts(groups)
-        #expect(TodayLayout.sections(counts) == [.overdue, .today, .inProgress, .meetings, .slipped, .waiting, .upcoming, .jobs, .review])
+        #expect(TodayLayout.sections(counts, layout: .full) == [.overdue, .today, .inProgress, .meetings, .slipped, .waiting, .upcoming, .jobs, .review])
         let chips = TodayLayout.chips(counts)
         #expect(chips.map(\.text) == ["1 due", "1 overdue", "1 slipped", "1 in progress"])
         #expect(chips.map(\.target) == [.today, .overdue, .slipped, .inProgress])
@@ -71,7 +71,7 @@ import Testing
         counts.joinable = 1
         counts.holidays = 5
         counts.cards = 4
-        #expect(TodayLayout.sections(counts) == [.timeline, .overdue, .today, .inProgress, .meetings, .slipped, .upcoming, .jobs, .review, .holidays])
+        #expect(TodayLayout.sections(counts, layout: .full) == [.timeline, .overdue, .today, .inProgress, .meetings, .slipped, .upcoming, .jobs, .review, .holidays])
         #expect(TodayLayout.chips(counts).map(\.kind) == [.meetings, .due, .overdue, .slipped, .inProgress, .done, .cards])
         #expect(TodayLayout.chips(counts).last?.text == "4 cards due")
     }
@@ -80,12 +80,12 @@ import Testing
         var counts = TodayLayout.Counts()
         counts.overdue = 2
         #expect(TodayLayout.chips(counts).map(\.text) == ["2 overdue"])
-        #expect(TodayLayout.sections(counts).first == .overdue)
+        #expect(TodayLayout.sections(counts, layout: .full).first == .overdue)
         // Only something under way: no deadline, so the chip still says nothing is due.
         counts = TodayLayout.Counts()
         counts.inProgress = 1
         #expect(TodayLayout.chips(counts).map(\.text) == ["Nothing due", "1 in progress"])
-        #expect(!TodayLayout.sections(counts).contains(.calm))
+        #expect(!TodayLayout.sections(counts, layout: .full).contains(.calm))
     }
 
     @Test func theCalmCardNamesWhatIsNext() {

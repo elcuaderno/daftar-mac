@@ -58,8 +58,9 @@ import Testing
         #expect(Destination.unknown("nope") == "No place is called “nope”.")
         #expect(Destination.updates.notBuilt(app: "macOS") == "Updates is not in Daftar for macOS yet")
         let table = try CommandTableTests.table()
-        // What the Mac has not built in wave 1 opens Today with a notice that names the app.
-        #expect(Destination.allCases.filter { !$0.isBuilt(on: .mac, table) } == [.updates])
+        // Wave 2 built every place on the Mac; one not built opens Today with a notice that names the app.
+        #expect(Destination.allCases.filter { !$0.isBuilt(on: .mac, table) }.isEmpty)
+        #expect(Destination.jobSearch.isBuilt(on: .linux, table) == false)
         #expect(Place(id: "Area:None") == .area(nil) && Place(id: "area:") == nil)
     }
 

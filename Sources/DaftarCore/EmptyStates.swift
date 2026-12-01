@@ -240,6 +240,24 @@ public enum EmptyStates {
         EmptyState(icon: "vault", title: "Choose a vault", line: "A vault is a folder of Markdown notes, usually a Git repository.", action: .openVault)
     }
 
+    /// Updates with no note changed since it was read.
+    public static func updates() -> EmptyState {
+        EmptyState(icon: "updates", title: "All read", line: "No note changed since you last read it.", action: nil)
+    }
+
+    /// A list the focus on [area] leaves empty, which would not be empty
+    /// without it; [icon] is the place's own.
+    public static func narrowed(_ area: String, icon: String) -> EmptyState {
+        EmptyState(icon: icon, title: "Nothing in \(area)", line: "The focus shows \(area) only.", action: .clearFocus)
+    }
+
+    /// Settings' search for [query] that matches no setting.
+    public static func settingsSearch(_ query: String) -> EmptyState {
+        EmptyState(
+            icon: "search", title: "No setting matches \(quoted(query))", line: "A key Daftar has no control for may still be set in .daftar.toml.",
+            action: .openDaftarToml)
+    }
+
     /// A vault, its folder named [name], whose index has no note.
     public static func noNotes(_ name: String) -> EmptyState {
         EmptyState(icon: "vault", title: "This vault has no notes yet", line: "\(name) holds no Markdown file.", action: .newNote(folder: ""))

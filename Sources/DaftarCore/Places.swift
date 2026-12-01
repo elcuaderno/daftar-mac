@@ -273,6 +273,10 @@ public struct PlaceCounts: Sendable, Equatable {
     public var reviewDot = false
     /// The notes changed since they were last read.
     public var updates = 0
+    /// Each area's open tasks, by id, whatever the focus.
+    public var areas: [String: Int] = [:]
+    /// The open tasks of the notes no area claims.
+    public var noArea = 0
 
     public init(inbox: Int = 0, today: Int = 0, tasks: Int = 0, waiting: Int = 0, jobSearch: Int = 0, review: Int = 0, reviewDot: Bool = false,
                 updates: Int = 0) {
@@ -303,6 +307,9 @@ public struct PlaceCounts: Sendable, Equatable {
             reviewDot: WeeklyReview.thisWeek(today: day, in: files) == nil,
             updates: updated)
     }
+
+    /// The open tasks the row of the area [id] counts; nil is No area.
+    public func area(_ id: String?) -> Int { id.map { areas[$0] ?? 0 } ?? noArea }
 
     /// The applications that need something from Parham: neither waiting on
     /// the company (`jobs.waiting`) nor closed (`jobs.closed`).

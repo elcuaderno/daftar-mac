@@ -47,6 +47,10 @@ public struct EditUndo: Equatable, Sendable {
         case added(note: String)
         /// Sort Tasks in the note titled [note].
         case sorted(note: String)
+        /// An epic moved to the column titled [status] of the Epics board.
+        case epicMove(epic: String, status: String)
+        /// An application moved to the column titled [stage] of the Job Search board.
+        case jobMove(company: String, stage: String)
     }
 
     /// The receipt of an edit that took [old] to [new]: the one run of
@@ -95,6 +99,8 @@ public struct EditUndo: Equatable, Sendable {
         switch what {
         case .added(let note): return ("Added the task to \(note).", "Add Task")
         case .sorted(let note): return ("Sorted the tasks of \(note).", "Sort Tasks")
+        case .epicMove(let epic, let status): return ("Moved \(epic) to \(status).", "Move Epic")
+        case .jobMove(let company, let stage): return ("Moved \(company) to \(stage).", "Move Application")
         case .tick, .status, .drop, .form: break
         }
         let was = before.lazy.compactMap { TaskLine.fields(clean($0)) }.first
@@ -134,6 +140,148 @@ public struct EditUndo: Equatable, Sendable {
         let text = text.trimmingCharacters(in: .whitespaces)
         guard text.count > longest else { return text }
         return text.prefix(longest - 1).trimmingCharacters(in: .whitespaces) + "…"
+    }
+}
+
+/// What a move or a rename of a note or a folder did, kept so it can be
+/// taken back (`docs/specs/redesign.md`, 13.3): where each file went, and
+/// the text before and after of every note whose links it rewrote. An
+/// undo moves each file back by a plain rename and writes the notes'
+/// texts back, only when every file is where the move left it, every old
+/// place is free, and every note it rewrote is as it left it.
+public struct MoveUndo: Equatable, Sendable {
+    /// Old path to new path: one for a note, many for a folder.
+    public var moves: [String: String]
+    /// The notes whose links followed, by their path after the move.
+    public var touched: [String: (before: String, after: String)]
+    /// The folder moved, old and new; nil for a file.
+    public var folder: (from: String, to: String)?
+    public var said: String
+    public var action: String
+
+    public init(moves: [String: String], touched: [String: (before: String, after: String)], folder: (from: String, to: String)?, said: String,
+                action: String) {
+        self.moves = moves
+        self.touched = touched
+        self.folder = folder
+        self.said = said
+        self.action = action
+    }
+
+    public static func == (a: MoveUndo, b: MoveUndo) -> Bool {
+        a.moves == b.moves && a.said == b.said && a.action == b.action && a.folder?.from == b.folder?.from && a.folder?.to == b.folder?.to
+            && a.touched.keys.sorted() == b.touched.keys.sorted()
+            && a.touched.allSatisfy { key, value in b.touched[key].map { $0.before == value.before && $0.after == value.after } ?? false }
+    }
+
+    /// The words of a move of [from] to [to]: a rename when the folder is
+    /// the same, a move else; [notes] is how many other notes' links followed.
+    public static func words(from: String, to: String, folder: Bool, notes: Int) -> (said: String, action: String) {
+        func name(_ path: String) -> String { Vault.isNote(path) ? Vault.title(of: path) : String(path.split(separator: "/").last ?? "") }
+        func parent(_ path: String) -> String { path.split(separator: "/").dropLast().joined(separator: "/") }
+        let follow = notes == 0 ? "" : notes == 1 ? " 1 note's links follow." : " \(notes) notes' links follow."
+        if parent(from) == parent(to) {
+            return ("Renamed \(name(from)) to \(name(to)).", folder ? "Rename Folder" : "Rename Note")
+        }
+        let into = parent(to).split(separator: "/").last.map(String.init) ?? "the vault"
+        return ("Moved \(name(to)) to \(into).\(follow)", folder ? "Move Folder" : "Move Note")
+    }
+
+    /// Why the move cannot go back, as the notice says it; nil when it can.
+    /// [exists] says whether a vault path is a file or a folder now, and
+    /// [text] what a note holds now.
+    public func refusal(exists: (String) -> Bool, text: (String) -> String?) -> String? {
+        for (old, new) in moves.sorted(by: { $0.key < $1.key }) {
+            if !exists(new) { return "\(Vault.title(of: new)) is not there any more; nothing was undone." }
+            if exists(old) { return "\(Vault.title(of: new)) could not go back: \(old) is taken; nothing was undone." }
+        }
+        for (path, texts) in touched.sorted(by: { $0.key < $1.key }) where text(path) != texts.after {
+            return "\(Vault.title(of: path)) changed since; nothing was undone."
+        }
+        return nil
+    }
+
+    /// The moves the other way: new path to old.
+    public var reversed: [String: String] { Dictionary(uniqueKeysWithValues: moves.map { ($0.value, $0.key) }) }
+}
+
+/// A note sent to the Trash, kept so it can be taken back
+/// (`docs/specs/redesign.md`, 13.3): its bytes, its path, its bookmark
+/// and its icon, read before the trash, and where the Trash put it.
+public struct TrashUndo: Equatable, Sendable {
+    public var path: String
+    public var bytes: Data
+    /// It was bookmarked.
+    public var bookmarked: Bool
+    /// Its own entry in the icons' file.
+    public var icon: Iconic.Icon?
+    /// Where the system's Trash put it, to move it back from.
+    public var trashed: URL?
+
+    public init(path: String, bytes: Data, bookmarked: Bool, icon: Iconic.Icon?, trashed: URL?) {
+        self.path = path
+        self.bytes = bytes
+        self.bookmarked = bookmarked
+        self.icon = icon
+        self.trashed = trashed
+    }
+
+    /// The largest note a trash keeps in memory to take back: a larger one asks first and has no Undo.
+    public static let largest = 16 * 1024 * 1024
+
+    public var said: String { "Moved \(Vault.title(of: path)) to the Trash." }
+    public var action: String { "Move to Trash" }
+
+    /// The words of a trash of [path] that [links] notes link to.
+    public static func words(_ path: String, links: Int) -> String {
+        "Moved \(Vault.title(of: path)) to the Trash." + (links > 0 ? " \(Spoken.count(links, "note")) link here; their links show as missing." : "")
+    }
+
+    /// Why it cannot come back, when a file is at its path again.
+    public static func refusal(_ path: String, taken: Bool) -> String? { taken ? "\(path) is there again; nothing was undone." : nil }
+}
+
+/// One edit made outside an editor that can be taken back: lines of a
+/// note, a move or a rename, or a note sent to the Trash.
+public enum Undoable: Equatable, Sendable {
+    case lines(EditUndo)
+    case move(MoveUndo)
+    case trash(TrashUndo)
+
+    /// What Edit › Undo names: "Complete Task", "Move Note".
+    public var action: String {
+        switch self {
+        case .lines(let edit): edit.action
+        case .move(let move): move.action
+        case .trash(let trash): trash.action
+        }
+    }
+
+    /// What the notice said of it: "Completed: Book the train".
+    public var said: String {
+        switch self {
+        case .lines(let edit): edit.said
+        case .move(let move): move.said
+        case .trash(let trash): trash.said
+        }
+    }
+
+    /// The note it is about: a line edit's, a moved note where it went, a trashed note's.
+    public var path: String {
+        switch self {
+        case .lines(let edit): edit.path
+        case .move(let move): move.folder?.to ?? move.moves.values.sorted().first ?? ""
+        case .trash(let trash): trash.path
+        }
+    }
+
+    /// The notes it is about, whose receipts a refusal drops.
+    public var paths: Set<String> {
+        switch self {
+        case .lines(let edit): [edit.path]
+        case .move(let move): Set(move.moves.values).union(move.touched.keys)
+        case .trash(let trash): [trash.path]
+        }
     }
 }
 

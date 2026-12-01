@@ -9,13 +9,13 @@ public struct TreeExpansion: Equatable, Sendable {
     public private(set) var open: Set<String>
     /// The Tags section is open.
     public var tags: Bool
-    /// "Updated since you read" is open.
-    public var updated: Bool
+    /// The Areas section is open.
+    public var areas: Bool
 
-    public init(open: Set<String> = [], tags: Bool = false, updated: Bool = true) {
+    public init(open: Set<String> = [], tags: Bool = false, areas: Bool = true) {
         self.open = open
         self.tags = tags
-        self.updated = updated
+        self.areas = areas
     }
 
     public func isOpen(_ folder: String) -> Bool { open.contains(folder) }
@@ -107,19 +107,19 @@ public struct TreeExpansion: Equatable, Sendable {
     private struct File: Codable {
         var open: [String]?
         var tags: Bool?
-        var updated: Bool?
+        var areas: Bool?
     }
 
-    /// `{"open": ["Notes", "Notes/Work"], "tags": false, "updated": true}`, the folders in order.
+    /// `{"areas": true, "open": ["Notes", "Notes/Work"], "tags": false}`, the folders in order.
     public var data: Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return (try? encoder.encode(File(open: open.sorted(), tags: tags, updated: updated))) ?? Data()
+        return (try? encoder.encode(File(open: open.sorted(), tags: tags, areas: areas))) ?? Data()
     }
 
     /// From a file; one that cannot be read, or lacks a key, gives the defaults for it.
     public init(data: Data) {
         let file = try? JSONDecoder().decode(File.self, from: data)
-        self.init(open: Set(file?.open ?? []), tags: file?.tags ?? false, updated: file?.updated ?? true)
+        self.init(open: Set(file?.open ?? []), tags: file?.tags ?? false, areas: file?.areas ?? true)
     }
 }

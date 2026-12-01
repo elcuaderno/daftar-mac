@@ -414,6 +414,35 @@ public struct WorkItems: Sendable {
         return groups
     }
 
+    /// Ready of the notes [within] keeps, a focus's area: what blocks a task
+    /// is still read from every note, so a task blocked from another area's
+    /// note is not ready.
+    public func ready(today: Day, within keep: (String) -> Bool) -> [ReadyGroup] {
+        ready(today: today).filter { keep($0.path) }
+    }
+
+    /// Waiting of the notes [within] keeps, a focus's area.
+    public func waiting(within keep: (String) -> Bool) -> [WaitingGroup] {
+        waiting().compactMap { group in
+            var group = group
+            group.tasks = group.tasks.filter { keep(tasks[$0].path) }
+            return group.tasks.isEmpty ? nil : group
+        }
+    }
+
+    /// The Epics board of the epics whose note [within] keeps, a focus's area.
+    public func board(within keep: (String) -> Bool) -> (columns: [EpicColumn], closed: [EpicColumn]) {
+        let all = board()
+        func kept(_ columns: [EpicColumn]) -> [EpicColumn] {
+            columns.map { column in
+                var column = column
+                column.cards = column.cards.filter { keep($0.epic.path) }
+                return column
+            }
+        }
+        return (kept(all.columns), kept(all.closed))
+    }
+
     /// The first day after [today] an open task that is not on hold starts
     /// or is scheduled on: when an empty Ready fills again.
     public func nextStart(today: Day) -> Day? {

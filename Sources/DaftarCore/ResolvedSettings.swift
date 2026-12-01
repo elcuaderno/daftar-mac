@@ -117,6 +117,8 @@ public struct ResolvedSettings: Sendable, Equatable {
         // `docs/specs/redesign.md`, section 2.6.
         "sidebar.hidden": .strings,
         "sidebar.tags_folded": .bool,
+        // Section 2.7.
+        "today.layout": .choice(["short", "full"]),
     ]
 
     /// The kind of [key] when a vault may set it on every platform: a key

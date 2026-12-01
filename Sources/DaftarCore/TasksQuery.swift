@@ -94,6 +94,13 @@ public struct QueryTask: Sendable, Equatable {
     public var waiting: String?
     /// The name of the epic note it belongs to; the vault's to say.
     public var epic: String?
+    /// Its note's area (`docs/specs/redesign.md`, 2.3): the id, nil for No
+    /// area; the vault's to say, through `TaskQueryAnswer`'s areas.
+    public var area: String?
+    /// The area's name, for `group by area`.
+    public var areaName: String?
+    /// The area's place among the areas, No area last.
+    public var areaRank = Int.max
 
     public var state: TaskState { status.type }
     public var category: TaskCategory? { status.category }
@@ -162,6 +169,8 @@ public struct TasksQuery: Sendable {
     private var filters: [Filter] = []
     private var sorts: [Comparison] = []
     private var groupers: [@Sendable (QueryTask) -> String] = []
+    /// What each grouper's groups are put in order by, when not by their names (`group by area`).
+    private var groupOrders: [(@Sendable (QueryTask) -> Int)?] = []
     public private(set) var limit: Int?
     /// The lines this could not read, as written.
     public private(set) var notUnderstood: [String] = []
@@ -183,9 +192,11 @@ public struct TasksQuery: Sendable {
             }
         }
         let groups = views.map { task in groupers.map { group in group(task) } }
+        let ranks = views.map { task in groupOrders.map { $0?(task) ?? 0 } }
         let order: [Comparison] = sorts + [Self.defaultOrder]
         let sorted = kept.indices.sorted { a, b in
-            for (x, y) in zip(groups[a], groups[b]) {
+            for (level, (x, y)) in zip(groups[a], groups[b]).enumerated() {
+                if ranks[a][level] != ranks[b][level] { return ranks[a][level] < ranks[b][level] }
                 let result = Self.compare(x, y)
                 if result != .orderedSame { return result == .orderedAscending }
             }
@@ -231,7 +242,14 @@ public struct TasksQuery: Sendable {
             }
             let low = expanded.lowercased()
             if low.hasPrefix("group by ") {
-                if let group = group(String(expanded.dropFirst("group by ".count))) { query.groupers.append(group) }
+                let spec = String(expanded.dropFirst("group by ".count))
+                if spec.trimmingCharacters(in: .whitespaces).lowercased() == "area" {
+                    query.groupers.append { $0.areaName ?? "No area" }
+                    query.groupOrders.append { $0.areaRank }
+                } else if let group = group(spec) {
+                    query.groupers.append(group)
+                    query.groupOrders.append(nil)
+                }
                 else { query.notUnderstood.append(line) }
             } else if low.hasPrefix("filter by function ") {
                 if let expression = TaskExpression.parse(String(expanded.dropFirst("filter by function ".count))) {
@@ -339,6 +357,16 @@ public struct TasksQuery: Sendable {
             let wanted = TaskCategory(rawValue: match.2.lowercased())
             let negate = match.1 != nil
             return { task, _ in (task.category == wanted) != negate }
+        }
+        if let match = text.wholeMatch(of: /(?i)area is( not)?\s+(.+)/) {
+            let negate = match.1 != nil
+            let wanted = match.2.trimmingCharacters(in: .whitespaces).lowercased()
+            return { task, _ in
+                let holds = wanted == "none" || wanted == "no area"
+                    ? task.area == nil
+                    : task.area == wanted || task.areaName?.lowercased() == wanted
+                return holds != negate
+            }
         }
         if let match = text.wholeMatch(of: /(?i)id (is|includes)\s+(.+)/) {
             let exact = match.1.lowercased() == "is"
@@ -717,12 +745,25 @@ public struct TaskQueryAnswer: Sendable {
     /// [work] is the vault's work items when they were worked out already;
     /// else they are worked out here, for a query that asks for what only
     /// they know (blocked, blocking, epic).
-    public init(_ source: String, in path: String, index: VaultIndex, today: Day, work: WorkItems? = nil) {
+    public init(_ source: String, in path: String, index: VaultIndex, today: Day, work: WorkItems? = nil, areas: Areas = Areas()) {
         let query = TasksQuery.parse(source, file: path)
         let statuses = index.statuses
         let lower = source.lowercased()
         let work = work ?? (lower.contains("block") || lower.contains("epic") ? WorkItems(index: index) : nil)
-        let view = { (task: VaultTask) in work?.queryView(task) ?? QueryTask(task, statuses: statuses) }
+        // A task's area is read only for a query that asks for it.
+        let jobs = !areas.isEmpty && lower.contains("area") ? JobNotes(index: index) : nil
+        var areaOf: [String: Area?] = [:]
+        let view = { (task: VaultTask) -> QueryTask in
+            var view = work?.queryView(task) ?? QueryTask(task, statuses: statuses)
+            if let jobs {
+                let area = areaOf[task.path] ?? areas.area(of: task.path, jobs: jobs)
+                areaOf[task.path] = .some(area)
+                view.area = area?.id
+                view.areaName = area?.name
+                view.areaRank = area.flatMap { area in areas.list.firstIndex { $0.id == area.id } } ?? Int.max
+            }
+            return view
+        }
         let found = query.run(index.tasksInOrder, today: today, view: view)
         notUnderstood = query.notUnderstood
         rows = found.map { task in
