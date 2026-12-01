@@ -170,6 +170,16 @@ public enum TodayLayout {
         return out
     }
 
+    /// What the page's summary line says already (section 7.4): the
+    /// meetings, the overdue, the due and the free time.
+    public static let saidBySummary: Set<Chip.Kind> = [.meetings, .free, .due, .overdue]
+
+    /// The full layout's chips under the summary: [chips] less what the
+    /// summary says, so no count is on the page twice.
+    public static func chipsBesideSummary(_ counts: Counts) -> [Chip] {
+        chips(counts).filter { !saidBySummary.contains($0.kind) }
+    }
+
     /// The one line of the calm card: what comes next, else what was done,
     /// else that the week is clear.
     public static func next(_ groups: TaskLists.Groups, today: Day) -> String {

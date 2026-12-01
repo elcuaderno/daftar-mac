@@ -167,9 +167,9 @@ struct TodayPage: View {
     }
 
     /// The chips under the summary: the short layout's (in progress,
-    /// slipped, waiting, cards due), or the full layout's.
+    /// slipped, waiting, cards due), or the full layout's less what the summary says.
     private func chips(_ facts: Facts) -> [TodayLayout.Chip] {
-        guard facts.layout == .short else { return TodayLayout.chips(facts.counts) }
+        guard facts.layout == .short else { return TodayLayout.chipsBesideSummary(facts.counts) }
         return TodayLayout.chips(
             inProgress: facts.groups.inProgressOnly.count, slipped: facts.groups.slipped.count, waiting: facts.groups.waiting.count,
             cards: facts.counts.cards)

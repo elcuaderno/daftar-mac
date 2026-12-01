@@ -74,6 +74,11 @@ import Testing
         #expect(TodayLayout.sections(counts, layout: .full) == [.timeline, .overdue, .today, .inProgress, .meetings, .slipped, .upcoming, .jobs, .review, .holidays])
         #expect(TodayLayout.chips(counts).map(\.kind) == [.meetings, .due, .overdue, .slipped, .inProgress, .done, .cards])
         #expect(TodayLayout.chips(counts).last?.text == "4 cards due")
+        // Beside the summary, which says the meetings, the overdue and the due, no chip says them again.
+        #expect(TodayLayout.chipsBesideSummary(counts).map(\.kind) == [.slipped, .inProgress, .done, .cards])
+        counts.free = "2h"
+        #expect(TodayLayout.chipsBesideSummary(counts).map(\.kind) == [.slipped, .inProgress, .done, .cards])
+        #expect(TodayLayout.chipsBesideSummary(TodayLayout.Counts()).map(\.text) == ["Nothing due"])
     }
 
     @Test func onlyOverdueTasksLeaveTheDueChipOut() {
