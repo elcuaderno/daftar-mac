@@ -713,13 +713,13 @@ extension TaskLine {
 
     /// [raw] with its task written from [fields]: the same indent, bullet
     /// and block id, the signifiers in the Tasks plugin's order. A field
-    /// in the text with the key of a field written (a second
-    /// `[waiting:: …]`, text when read) leaves the text, or it would come
-    /// first and be read back in place of the value written.
+    /// in the text with a waiting, reason or epic key (a second
+    /// `[waiting:: …]`, text when read) leaves the text: with its key
+    /// written it would come first and be read back in place of the value
+    /// written, and with its key cleared it would be read as the value.
     public static func edited(_ raw: String, _ fields: TaskFields) -> String? {
         guard let match = raw.wholeMatch(of: line) else { return nil }
-        let written = zip(InlineFields.keys, [fields.reason, fields.waiting, fields.epic]).filter { $0.1 != nil }.map(\.0)
-        var parts = [InlineFields.stripped(written, from: fields.text.trimmingCharacters(in: .whitespaces))]
+        var parts = [InlineFields.stripped(InlineFields.keys, from: fields.text.trimmingCharacters(in: .whitespaces))]
         parts += InlineFields(reason: fields.reason, waiting: fields.waiting, epic: fields.epic).written
         if let priority = fields.priority { parts.append(priority) }
         if let rule = fields.recurring?.trimmingCharacters(in: .whitespaces), !rule.isEmpty { parts.append("🔁 " + rule) }

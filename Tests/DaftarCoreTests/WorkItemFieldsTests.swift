@@ -66,9 +66,12 @@ import Testing
         var epic = try #require(TaskLine.fields(epics))
         epic.epic = "[[E]]"
         #expect(TaskLine.parse(try #require(TaskLine.edited(epics, epic)), line: 0, section: "")?.epic == "[[E]]")
-        // A field not written stays as it is, read back as before.
+        // A field cleared takes its later copies with it, or the next one
+        // would be read back as the value.
         epic.epic = nil
-        #expect(TaskLine.edited(epics, epic) == "- [ ] T U [epic:: [[Other]]]")
+        let cleared = try #require(TaskLine.edited(epics, epic))
+        #expect(cleared == "- [ ] T U")
+        #expect(TaskLine.parse(cleared, line: 0, section: "")?.epic == nil)
         // A status change takes every waiting and reason field out.
         #expect(TaskLine.toggled(raw, today: today.description, statuses: statuses) == ["- [x] A B ✅ 2026-12-01"])
         #expect(TaskLine.settingStatus(raw, to: "/", today: today, statuses: statuses) == ["- [/] A B"])
