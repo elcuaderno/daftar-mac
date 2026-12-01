@@ -232,20 +232,50 @@ struct WorkListView: View {
     @Bindable var model: WindowModel
     @Environment(VaultStore.self) private var store
 
+    /// A group of the list: a card with its tasks.
+    struct ListGroup {
+        var title: String
+        var subtitle: String?
+        var tasks: [VaultTask]
+    }
+
+    /// What the groups are made from: the vault's revision, the day and the focus.
+    struct GroupsKey: Equatable {
+        var revision: Int
+        var day: Day
+        var focus: AreaScope?
+        var areas: Areas
+    }
+
+    /// The groups, kept until the vault, the day or the focus changes: worked
+    /// out at each drawing, a list of 5,000 tasks cost 85 ms of the main thread
+    /// a time in a debug build.
+    @ViewState private var groupsMemo = Memo<GroupsKey, [ListGroup]>()
+
+    private func groups(_ work: WorkItems, today: Day) -> [ListGroup] {
+        let focus = model.focus
+        return groupsMemo.value(for: GroupsKey(revision: store.revision, day: today, focus: focus, areas: store.areas)) {
+            // The focus narrows the lists to its area's notes; what blocks a task is still read from every note.
+            let keep = { (path: String) in store.holds(path, in: focus) }
+            return switch kind {
+            case .ready:
+                work.ready(today: today, within: keep).map { ListGroup(title: Vault.title(of: $0.path), subtitle: $0.heading.isEmpty ? nil : $0.heading, tasks: $0.tasks.map { work.tasks[$0] }) }
+            case .waiting:
+                work.waiting(within: keep).map { ListGroup(title: $0.who, subtitle: nil, tasks: $0.tasks.map { work.tasks[$0] }) }
+            }
+        }
+    }
+
     var body: some View {
         let work = store.work
         let focus = model.focus
-        // The focus narrows the lists to its area's notes; what blocks a task is still read from every note.
-        let keep = { (path: String) in store.holds(path, in: focus) }
-        let groups: [(title: String, subtitle: String?, tasks: [VaultTask])] = switch kind {
-        case .ready:
-            work.ready(today: .today(), within: keep).map { (Vault.title(of: $0.path), $0.heading.isEmpty ? nil : $0.heading, $0.tasks.map { work.tasks[$0] }) }
-        case .waiting:
-            work.waiting(within: keep).map { ($0.who, nil, $0.tasks.map { work.tasks[$0] }) }
-        }
+        let today = Day.today()
+        let groups = groups(work, today: today)
         let count = groups.reduce(0) { $0 + $1.tasks.count }
         ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
+            // Lazy: a vault of 3,000 notes has 2,000 cards on Ready, and every
+            // one was made and laid out before the page showed (5 s in a debug build).
+            LazyVStack(alignment: .leading, spacing: Metrics.pageSpacing) {
                 PageHeaderView(
                     title: kind == .ready ? "Ready" : "Waiting",
                     summary: PageHeader.summary(kind == .ready
@@ -256,7 +286,7 @@ struct WorkListView: View {
                         : "The open tasks waiting on someone: on hold, or with a person to wait for",
                     focus: model)
                 if groups.isEmpty {
-                    let whole = kind == .ready ? !work.ready(today: .today()).isEmpty : !work.waiting().isEmpty
+                    let whole = kind == .ready ? !work.ready(today: today).isEmpty : !work.waiting().isEmpty
                     if let focus, whole {
                         EmptyStateView(state: EmptyStates.narrowed(store.name(of: focus), icon: kind == .ready ? "ready" : "waiting")) { model.run($0, store: store) }
                     } else {

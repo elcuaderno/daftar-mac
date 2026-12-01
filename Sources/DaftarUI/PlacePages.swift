@@ -20,11 +20,22 @@ struct InboxView: View {
 struct InboxPage: View {
     @Bindable var model: WindowModel
     @Environment(VaultStore.self) private var store
+    /// The inbox note's text and items, read again only when the vault
+    /// changed: read at each drawing, the note was read from the disk and
+    /// parsed each time the page drew.
+    @ViewState private var read = Memo<InboxKey, (text: String?, groups: [(heading: String?, items: [Inbox.Item])])>()
+
+    struct InboxKey: Equatable {
+        var revision: Int
+        var path: String
+    }
 
     var body: some View {
         let path = store.scratchpadPath
-        let text = store.index.files.contains(path) ? store.text(of: path) : nil
-        let groups = text.map(Inbox.grouped) ?? []
+        let (text, groups) = read.value(for: InboxKey(revision: store.revision, path: path)) {
+            let text = store.index.files.contains(path) ? store.text(of: path) : nil
+            return (text, text.map(Inbox.grouped) ?? [])
+        }
         let count = groups.reduce(0) { $0 + $1.items.count }
         let oldest = groups.compactMap { $0.heading.flatMap(Day.init) }.min()
         VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
