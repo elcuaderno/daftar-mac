@@ -584,16 +584,13 @@ struct EpicPanel: View {
                     withMotion(.snappy) { open = now }
                     if now { Self.folded.remove(path) } else { Self.folded.insert(path) }
                 })) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if tasks.isEmpty { Text("No open tasks.").foregroundStyle(.secondary) }
-                        ForEach(notes, id: \.key) { note, tasks in
-                            Text(Vault.title(of: note)).font(.caption.weight(.semibold)).foregroundStyle(Palette.aqua)
-                            ForEach(tasks) { task in
-                                TaskRow(task: task, showsEpic: false, openTask: openTask) { openTask(task) }
-                                    .contextMenu { TaskRowMenu(task: task, model: model) }
-                            }
-                        }
+                    // The panel is an inset over the reader: past [listHeight] its rows
+                    // scroll, so an epic with many tasks leaves the note room on screen.
+                    ViewThatFits(in: .vertical) {
+                        list(notes, empty: tasks.isEmpty)
+                        ScrollView { list(notes, empty: tasks.isEmpty) }
                     }
+                    .frame(maxHeight: Self.listHeight)
                     .padding(.top, 6)
                 } label: {
                     Label(card.summary, systemImage: "flag.2.crossed").font(.callout.weight(.semibold)).foregroundStyle(Palette.purple)
@@ -605,6 +602,23 @@ struct EpicPanel: View {
             .onAppear { open = !Self.folded.contains(path) }
             .onChange(of: path) { _, now in open = !Self.folded.contains(now) }
         }
+    }
+
+    /// The most height the open tasks take before they scroll.
+    static let listHeight: CGFloat = 240
+
+    private func list(_ notes: [(key: String, value: [VaultTask])], empty: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if empty { Text("No open tasks.").foregroundStyle(.secondary) }
+            ForEach(notes, id: \.key) { note, tasks in
+                Text(Vault.title(of: note)).font(.caption.weight(.semibold)).foregroundStyle(Palette.aqua)
+                ForEach(tasks) { task in
+                    TaskRow(task: task, showsEpic: false, openTask: openTask) { openTask(task) }
+                        .contextMenu { TaskRowMenu(task: task, model: model) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func openTask(_ task: VaultTask) { model.open(task.path, line: task.task.line, store: store) }

@@ -1,5 +1,6 @@
 import DaftarCore
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import DaftarUI
@@ -142,5 +143,31 @@ import Testing
         let work = store.work
         let task = try #require(work.tasks.firstIndex { $0.path == "Tasks/Work.md" })
         #expect(work.epic(task)?.path == "Epics/Clients/Pathinnova.md")
+    }
+}
+
+/// An epic's panel over the reader (`docs/specs/work-items.md` in
+/// notes-linux, 5.5): its open tasks scroll past a height, so the note
+/// keeps room under it.
+@MainActor
+@Suite struct EpicPanelTests {
+    func height(tasks count: Int) throws -> CGFloat {
+        let root = FileManager.default.temporaryDirectory.appending(path: "daftar-epic-panel-\(UUID().uuidString)").standardizedFileURL
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appending(path: "Epics"), withIntermediateDirectories: true)
+        let lines = (0..<count).map { "- [ ] Task \($0)" }.joined(separator: "\n")
+        try "---\ntype: epic\n---\n\(lines)\n".write(to: root.appending(path: "Epics/Bayat.md"), atomically: true, encoding: .utf8)
+        let store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
+        store.openSynchronously(root)
+        let view = NSHostingView(rootView: EpicPanel(path: "Epics/Bayat.md", model: WindowModel()).environment(store).frame(width: 600))
+        view.frame = CGRect(x: 0, y: 0, width: 600, height: 800)
+        view.layoutSubtreeIfNeeded()
+        return view.fittingSize.height
+    }
+
+    @Test func manyTasksScrollAndLeaveTheNoteRoom() throws {
+        let few = try height(tasks: 2), many = try height(tasks: 40)
+        #expect(few > 40 && few < EpicPanel.listHeight)
+        #expect(many <= EpicPanel.listHeight + 80)
     }
 }
