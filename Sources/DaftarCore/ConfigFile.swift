@@ -406,6 +406,13 @@ public struct ConfigFile: Sendable, Equatable {
         # epic_closed = ["done", "dropped"]
         # reason_max = 120
 
+        # The sidebar's rows to hide, in the vault's .daftar.toml, by their ids:
+        # inbox, today, upcoming, tasks, job-search, review. A row's context
+        # menu has Hide from Sidebar, and its section's Show Hidden Places.
+        # [sidebar]
+        # hidden = []
+        # tags_folded = true
+
         [terminal]
         # Empty is the login shell in $SHELL.
         shell = ""

@@ -114,6 +114,9 @@ public struct ResolvedSettings: Sendable, Equatable {
         "work.epic_statuses": .strings,
         "work.epic_closed": .strings,
         "work.reason_max": .int(1...10_000),
+        // `docs/specs/redesign.md`, section 2.6.
+        "sidebar.hidden": .strings,
+        "sidebar.tags_folded": .bool,
     ]
 
     /// The kind of [key] when a vault may set it on every platform: a key

@@ -414,6 +414,16 @@ public struct WorkItems: Sendable {
         return groups
     }
 
+    /// The first day after [today] an open task that is not on hold starts
+    /// or is scheduled on: when an empty Ready fills again.
+    public func nextStart(today: Day) -> Day? {
+        tasks.indices.filter { isOpen($0) && type($0) != .onHold }
+            .flatMap { [tasks[$0].task.start, tasks[$0].task.scheduled] }
+            .compactMap { $0.flatMap(Day.init) }
+            .filter { $0 > today }
+            .min()
+    }
+
     /// The tasks waiting on someone: open, and on hold or with a `waiting`
     /// field. By who (in any case, a wikilink by its text), `Someone` for
     /// none and last; in a group the oldest `⏳` first, then by place.

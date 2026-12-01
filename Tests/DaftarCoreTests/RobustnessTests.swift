@@ -45,6 +45,27 @@ import Testing
             + (0..<count).map { _ in text(&random, pieces: pieces) }
     }
 
+    /// The redesign's readers (`docs/specs/redesign.md`, 17.13): the inbox's
+    /// items, Upcoming and the `[sidebar]` table take any text, and an item
+    /// is lines of the note in order.
+    @Test func inboxUpcomingAndTheSidebarFromAnyText() {
+        let today = Day(year: 2026, month: 12, day: 1)
+        for text in Self.samples(800, seed: 41) {
+            let lines = text.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+            var after = 0
+            for item in Inbox.items(text) {
+                #expect(item.line >= after && item.line + item.lines.count <= lines.count)
+                #expect(Array(lines[item.line..<(item.line + item.lines.count)]) == item.lines)
+                after = item.line + item.lines.count
+            }
+            let tasks = NoteParser.parse(text).tasks.map { VaultTask(path: "T.md", task: $0) }
+            let upcoming = Upcoming(tasks, today: today)
+            #expect(upcoming.days.allSatisfy { $0.day > today && $0.day <= Upcoming.lastDay(today) && !$0.tasks.isEmpty })
+            let rows = SidebarRows(settings: .resolved(vault: "[sidebar]\nhidden = [\"\(text.prefix(40))\"]\n" + text, computer: ""))
+            #expect(rows.hidden.allSatisfy { Place(id: $0) != nil })
+        }
+    }
+
     @Test func notesParseWhateverTheyHold() {
         for text in Self.samples(1500, seed: 1) {
             let note = NoteParser.parse(text)
