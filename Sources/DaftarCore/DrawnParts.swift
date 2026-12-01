@@ -91,6 +91,7 @@ public struct TaskBox: Equatable, Sendable {
         case .inProgress: Drawing("square-dot", "accent")
         case .cancelled: Drawing("square-x", "done")
         case .nonTask: Drawing("square-dashed", "listMarker")
+        case .onHold: Drawing("calendar-clock", "blue")
         }
     }
 

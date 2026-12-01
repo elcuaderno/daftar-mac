@@ -4,17 +4,20 @@ import Foundation
 /// symbol and name.
 public enum TaskState: Sendable, Equatable, Hashable {
     case todo, inProgress, done, cancelled, nonTask
+    /// Waiting on someone: open, but not in progress (`docs/specs/work-items.md`).
+    case onHold
 
     /// The type of [status] among the four defaults.
     public init(status: Character) {
         self = TaskStatuses.defaults.type(status)
     }
 
-    /// The plugin's own word: `TODO`, `IN_PROGRESS`, `DONE`, `CANCELLED`, `NON_TASK`.
+    /// The plugin's own word: `TODO`, `IN_PROGRESS`, `ON_HOLD`, `DONE`, `CANCELLED`, `NON_TASK`.
     public init?(type: String) {
         switch type {
         case "TODO": self = .todo
         case "IN_PROGRESS": self = .inProgress
+        case "ON_HOLD": self = .onHold
         case "DONE": self = .done
         case "CANCELLED": self = .cancelled
         case "NON_TASK": self = .nonTask
@@ -32,6 +35,7 @@ public enum TaskState: Sendable, Equatable, Hashable {
         case .done: "DONE"
         case .cancelled: "CANCELLED"
         case .nonTask: "NON_TASK"
+        case .onHold: "ON_HOLD"
         }
     }
 
@@ -42,6 +46,7 @@ public enum TaskState: Sendable, Equatable, Hashable {
         case .done: "Done"
         case .cancelled: "Cancelled"
         case .nonTask: "Non-task"
+        case .onHold: "On Hold"
         }
     }
 
@@ -53,6 +58,7 @@ public enum TaskState: Sendable, Equatable, Hashable {
         case .done: "x"
         case .cancelled: "-"
         case .nonTask: "~"
+        case .onHold: "w"
         }
     }
 }
@@ -77,8 +83,20 @@ public struct QueryTask: Sendable, Equatable {
     public var cancelled: String?
     /// The priority's emoji, 🔺 ⏫ 🔼 🔽 or ⏬; nil for none.
     public var priority: String?
+    /// Its `🆔`, and the IDs of its `⛔`.
+    public var id: String?
+    public var dependsOn: [String] = []
+    /// Open and waiting on an open task; an open task waits on it
+    /// (`docs/specs/work-items.md`, 3.3). The vault's to say: see `WorkItems`.
+    public var blocked = false
+    public var blocking = false
+    /// Who owes the next step: its `[waiting:: …]` field.
+    public var waiting: String?
+    /// The name of the epic note it belongs to; the vault's to say.
+    public var epic: String?
 
     public var state: TaskState { status.type }
+    public var category: TaskCategory? { status.category }
 
     /// The earliest of the start, scheduled and due dates: the plugin's "happens".
     var happens: String? { [start, scheduled, due].compactMap { $0 }.min() }
@@ -97,6 +115,9 @@ public struct QueryTask: Sendable, Equatable {
         created = task.task.created
         cancelled = task.task.cancelled
         priority = task.task.priority
+        id = task.task.id
+        dependsOn = task.task.dependsOn
+        waiting = task.task.waiting
     }
 
     public init(text: String, state: TaskState, path: String, section: String = "", due: String? = nil,
@@ -237,10 +258,15 @@ public struct TasksQuery: Sendable {
     private static let namedGroups: [String: String] = [
         "filename": "task.file.filenameWithoutExtension", "path": "task.file.path", "folder": "task.file.folder",
         "heading": "task.heading", "status": "task.status.name", "status.name": "task.status.name",
-        "status.type": "task.status.type",
+        "status.type": "task.status.type", "status.category": "task.status.category",
     ]
 
     private static func group(_ spec: String) -> (@Sendable (QueryTask) -> String)? {
+        switch spec.trimmingCharacters(in: .whitespaces).lowercased() {
+        case "epic": return { $0.epic ?? "No epic" }
+        case "waiting": return { $0.waiting.map(WorkItems.waitingName) ?? "Someone" }
+        default: break
+        }
         let source: String
         if spec.lowercased().hasPrefix("function ") {
             source = String(spec.dropFirst("function ".count))
@@ -297,9 +323,38 @@ public struct TasksQuery: Sendable {
         case "is not recurring": return { task, _ in task.recurring == nil }
         case "has reason": return { task, _ in task.reason != nil }
         case "no reason": return { task, _ in task.reason == nil }
+        case "is blocked": return { task, _ in task.blocked }
+        case "is not blocked": return { task, _ in !task.blocked }
+        case "is blocking": return { task, _ in task.blocking }
+        case "is not blocking": return { task, _ in !task.blocking }
+        case "has id": return { task, _ in task.id != nil }
+        case "no id": return { task, _ in task.id == nil }
+        case "has waiting": return { task, _ in task.waiting != nil }
+        case "no waiting": return { task, _ in task.waiting == nil }
+        case "has epic": return { task, _ in task.epic != nil }
+        case "no epic": return { task, _ in task.epic == nil }
         default: break
         }
-        if let match = text.wholeMatch(of: /(?i)status\.type is( not)? (todo|in[_ ]progress|done|cancelled|non[_ ]task)/) {
+        if let match = text.wholeMatch(of: /(?i)status\.category is( not)? (backlog|unstarted|started|completed|canceled)/) {
+            let wanted = TaskCategory(rawValue: match.2.lowercased())
+            let negate = match.1 != nil
+            return { task, _ in (task.category == wanted) != negate }
+        }
+        if let match = text.wholeMatch(of: /(?i)id (is|includes)\s+(.+)/) {
+            let exact = match.1.lowercased() == "is"
+            let wanted = match.2.trimmingCharacters(in: .whitespaces).lowercased()
+            return { task, _ in
+                guard let id = task.id?.lowercased() else { return false }
+                return exact ? id == wanted : id.contains(wanted)
+            }
+        }
+        if let match = text.wholeMatch(of: /(?i)(waiting|epic) (includes|does not include)\s+(.+)/) {
+            let epic = match.1.lowercased() == "epic"
+            let negate = match.2.lowercased().hasPrefix("does not")
+            let value = String(match.3).trimmingCharacters(in: .whitespaces)
+            return { task, _ in ((epic ? task.epic : task.waiting) ?? "").localizedCaseInsensitiveContains(value) != negate }
+        }
+        if let match = text.wholeMatch(of: /(?i)status\.type is( not)? (todo|in[_ ]progress|on[_ ]hold|done|cancelled|non[_ ]task)/) {
             let wanted = TaskState(type: match.2.uppercased().replacingOccurrences(of: " ", with: "_")) ?? .todo
             let negate = match.1 != nil
             return { task, _ in (task.state == wanted) != negate }
@@ -646,27 +701,42 @@ public struct TaskQueryAnswer: Sendable {
         public var done: String?
         public var priority: String?
         public var recurring: String?
+        /// Who it waits for, the epic note's name, and what blocks it
+        /// (`WorkItems.blockedMark`), each shown after the reason.
+        public var waiting: String?
+        public var epic: String?
+        public var blocked: String?
     }
 
     public var rows: [Row] = []
     public var notUnderstood: [String] = []
     public var links: [String: String] = [:]
 
-    public init(_ source: String, in path: String, index: VaultIndex, today: Day) {
+    /// [work] is the vault's work items when they were worked out already;
+    /// else they are worked out here, for a query that asks for what only
+    /// they know (blocked, blocking, epic).
+    public init(_ source: String, in path: String, index: VaultIndex, today: Day, work: WorkItems? = nil) {
         let query = TasksQuery.parse(source, file: path)
         let statuses = index.statuses
-        let found = query.run(index.tasksInOrder, today: today) { QueryTask($0, statuses: statuses) }
+        let lower = source.lowercased()
+        let work = work ?? (lower.contains("block") || lower.contains("epic") ? WorkItems(index: index) : nil)
+        let view = { (task: VaultTask) in work?.queryView(task) ?? QueryTask(task, statuses: statuses) }
+        let found = query.run(index.tasksInOrder, today: today, view: view)
         notUnderstood = query.notUnderstood
         rows = found.map { task in
             for link in NoteParser.parse(task.task.text).links where links[link.target] == nil {
                 if let target = index.resolve(link, from: task.path) { links[link.target] = target }
             }
             let status = statuses.status(task.task.status)
+            let at = work?.find(task.path, line: task.task.line)
+            let groupedByEpic = lower.contains("group by epic")
             return Row(
                 path: task.path, line: task.task.line, status: task.task.status, text: task.task.text,
-                groups: query.groups(of: QueryTask(task, statuses: statuses)), closed: statuses.isClosed(task.task.status),
+                groups: query.groups(of: view(task)), closed: statuses.isClosed(task.task.status),
                 statusName: status.isDefault ? nil : status.name, reason: task.task.reason, due: task.task.due,
-                scheduled: task.task.scheduled, done: task.task.done, priority: task.task.priority, recurring: task.task.recurring)
+                scheduled: task.task.scheduled, done: task.task.done, priority: task.task.priority, recurring: task.task.recurring,
+                waiting: task.task.waiting,
+                epic: groupedByEpic ? nil : at.flatMap { work?.epic($0)?.name }, blocked: at.flatMap { work?.blockedMark($0) })
         }
     }
 }

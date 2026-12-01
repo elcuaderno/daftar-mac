@@ -152,6 +152,13 @@ import Testing
             let back = TaskLine.fields(edited)
             #expect(back?.reason == TaskReason.written(value), "\(value)")
             #expect(back?.text == "Task" && back?.due == "2026-10-26" && edited.hasSuffix(" ^abc"), "\(value)")
+            // So do who it waits for and its epic, beside it (`docs/specs/work-items.md`).
+            _ = InlineFields.split(Self.text(&random, pieces: 6) + " [waiting:: " + value + " [epic:: " + value)
+            fields.waiting = value
+            fields.epic = value
+            let all = TaskLine.fields(TaskLine.edited(raw, fields) ?? "")
+            #expect(all?.waiting == InlineFields.written(value) && all?.epic == InlineFields.written(value), "\(value)")
+            #expect(all?.text == "Task" && all?.reason == TaskReason.written(value), "\(value)")
         }
     }
 

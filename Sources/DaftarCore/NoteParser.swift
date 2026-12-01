@@ -50,6 +50,14 @@ public struct ParsedTask: Sendable, Equatable, Hashable {
     public var text: String
     /// Why it was cancelled or is waiting: the `[reason:: …]` field.
     public var reason: String?
+    /// Who owes the next step: the `[waiting:: …]` field.
+    public var waiting: String? = nil
+    /// The epic it is put in: the `[epic:: …]` field, as written.
+    public var epic: String? = nil
+    /// Its `🆔`, when that is an ID.
+    public var id: String? = nil
+    /// The IDs of its `⛔`: the tasks it waits to start on.
+    public var dependsOn: [String] = []
     /// The nearest heading above it, which in this vault is the project.
     public var section: String
     public var created: String?

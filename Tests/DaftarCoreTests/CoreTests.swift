@@ -1008,7 +1008,7 @@ import Testing
     }
 
     @Test func unknownLinesAreReported() {
-        let query = TasksQuery.parse("is blocked\nfilter by function task.urgency > 3\nfolder includes {{query.file.unknown}}", file: "A.md")
+        let query = TasksQuery.parse("is urgent\nfilter by function task.urgency > 3\nfolder includes {{query.file.unknown}}", file: "A.md")
         #expect(query.notUnderstood.count == 3)
         #expect(TasksQuery.parse("folder includes {{query.file.folder}}").notUnderstood.count == 1)
     }

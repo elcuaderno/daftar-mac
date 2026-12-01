@@ -109,7 +109,7 @@ public struct EditUndo: Equatable, Sendable {
             case .done: return (said("Completed"), "Complete Task")
             case .cancelled: return (said("Cancelled"), "Cancel Task")
             case .todo where statuses.isClosed(was.status): return (said("Reopened"), "Reopen Task")
-            case .todo, .inProgress, .nonTask:
+            case .todo, .inProgress, .onHold, .nonTask:
                 let name = status.isDefault && status.type == .todo ? "To Do" : status.name
                 return (said(name), "Change Status")
             }
@@ -122,7 +122,7 @@ public struct EditUndo: Equatable, Sendable {
             case .due(let day):
                 guard let day = day.flatMap(Day.init) else { return (said("No date"), "Move Task") }
                 return (said("Moved to \(RelativeDay.label(day, today: today))"), "Move Task")
-            case .status: break
+            case .status, .waiting: break
             }
         }
         return (said("Changed"), "Edit Task")

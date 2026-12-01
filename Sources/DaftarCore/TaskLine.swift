@@ -14,7 +14,9 @@ public enum TaskMetadata {
         public var value: String
     }
 
-    nonisolated(unsafe) private static let value = /^[0-9A-Za-z\/,:. -]{0,32}$/
+    nonisolated(unsafe) private static let value = /^[0-9A-Za-z_\/,:. -]{0,32}$/
+    /// A `⛔` list may name many tasks.
+    nonisolated(unsafe) private static let blockedValue = /^[0-9A-Za-z_\/,:. -]{0,512}$/
     nonisolated(unsafe) private static let dateValue = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/
     nonisolated(unsafe) private static let trailingTags = /(.*?)((?:\s*#[\p{L}\p{N}_\/-]+)+)/
     private static let dated: Set<String> = ["done", "created", "scheduled", "cancelled", "due", "start"]
@@ -25,7 +27,8 @@ public enum TaskMetadata {
         if value.isEmpty { return true }
         let kind = symbols[symbol] ?? ""
         if kind == "priority" { return false }
-        return value.wholeMatch(of: dated.contains(kind) ? Self.dateValue : Self.value) != nil
+        if dated.contains(kind) { return value.wholeMatch(of: Self.dateValue) != nil }
+        return value.wholeMatch(of: kind == "blocked" ? Self.blockedValue : Self.value) != nil
     }
 
     /// The sentence and its metadata, in the order written. From the right:
@@ -107,60 +110,125 @@ public enum TaskMetadata {
     }
 }
 
-/// The `[reason:: …]` field of a task: why it was cancelled, or why it is
-/// waiting. A Dataview inline field in the description, after the text and
-/// before the signifiers, which the Tasks plugin keeps as part of the text.
-/// The rules are Daftar's on Linux and Android.
-public enum TaskReason {
-    nonisolated(unsafe) private static let key = /(?i)reason[ \t]*::/
+/// A task's inline fields, Dataview's `[key:: value]` in its description,
+/// after the text and before the Tasks plugin's signifiers, which the plugin
+/// keeps as part of the description: `reason` (why it is in its status,
+/// cancelled or waiting), `waiting` (who owes the next step) and `epic` (the
+/// epic it is put in). The rules are Daftar's on Linux and Android
+/// (`docs/specs/task-reasons-and-statuses.md`, `docs/specs/work-items.md`).
+public struct InlineFields: Sendable, Hashable {
+    public var reason: String?
+    public var waiting: String?
+    public var epic: String?
 
-    /// The first field in [description]: where it is, and its value, nil
-    /// when empty. The value ends at the `]` that closes the field, so
-    /// `[[links]]` in it stay whole.
-    static func find(_ description: String) -> (range: Range<String.Index>, value: String?)? {
-        guard description.hasMark("::") else { return nil }
+    public init(reason: String? = nil, waiting: String? = nil, epic: String? = nil) {
+        self.reason = reason
+        self.waiting = waiting
+        self.epic = epic
+    }
+
+    /// The keys, in the order the fields are written.
+    public static let keys = ["reason", "waiting", "epic"]
+
+    /// The first field of each of [keys] in [description], in the text's
+    /// order: its key, where it is, and its value, nil when empty. The key
+    /// comes straight after the bracket, in any case, then `::`, and the
+    /// value ends at the `]` that closes the field, so `[[links]]` in it
+    /// stay whole. A later field with a key already found is text, and so
+    /// is a field that never closes.
+    static func find(_ description: String, keys: [String] = keys) -> [(key: String, range: Range<String.Index>, value: String?)] {
+        guard description.hasMark("::") else { return [] }
+        var found: [(key: String, range: Range<String.Index>, value: String?)] = []
         var from = description.startIndex
         while let open = description[from...].firstIndex(of: "[") {
             let after = description.index(after: open)
-            if let found = description[after...].prefixMatch(of: key) {
-                var depth = 1
-                var at = found.range.upperBound
-                while at < description.endIndex {
-                    let character = description[at]
-                    if character == "[" { depth += 1 }
-                    if character == "]" {
-                        depth -= 1
-                        if depth == 0 {
-                            let value = description[found.range.upperBound..<at].trimmingCharacters(in: .whitespaces)
-                            return (open..<description.index(after: at), value.isEmpty ? nil : value)
-                        }
-                    }
-                    at = description.index(after: at)
-                }
-            }
             from = after
+            guard let (key, valueStart) = Self.key(in: description, at: after, keys: keys) else { continue }
+            var depth = 1
+            var at = valueStart
+            while at < description.endIndex {
+                let character = description[at]
+                if character == "[" { depth += 1 }
+                if character == "]" {
+                    depth -= 1
+                    if depth == 0 { break }
+                }
+                at = description.index(after: at)
+            }
+            guard at < description.endIndex else { continue }
+            from = description.index(after: at)
+            guard !found.contains(where: { $0.key == key }) else { continue }
+            let value = description[valueStart..<at].trimmingCharacters(in: .whitespaces)
+            found.append((key, open..<from, value.isEmpty ? nil : value))
+        }
+        return found
+    }
+
+    /// The key of [keys] at [at] in [text], in any case, and where its
+    /// value starts: after the spaces and the `::` that follow it.
+    private static func key(in text: String, at: String.Index, keys: [String]) -> (String, String.Index)? {
+        for key in keys {
+            var index = at
+            var matched = true
+            for letter in key {
+                guard index < text.endIndex, text[index].lowercased() == String(letter) else {
+                    matched = false
+                    break
+                }
+                index = text.index(after: index)
+            }
+            guard matched else { continue }
+            while index < text.endIndex, text[index] == " " || text[index] == "\t" { index = text.index(after: index) }
+            guard text[index...].hasPrefix("::") else { continue }
+            return (key, text.index(index, offsetBy: 2))
         }
         return nil
     }
 
-    /// [description] as the apps show it, without the field (the spaces
-    /// around it folded into one), and the reason.
-    public static func split(_ description: String) -> (text: String, reason: String?) {
-        guard let found = find(description) else { return (description, nil) }
-        let text = joined(String(description[..<found.range.lowerBound]), String(description[found.range.upperBound...]))
-        return (text.trimmingCharacters(in: .whitespaces), found.value)
+    /// [description] as the apps show it, without its fields (the spaces
+    /// around each folded into one), and the fields.
+    public static func split(_ description: String) -> (text: String, fields: InlineFields) {
+        let found = find(description)
+        guard !found.isEmpty else { return (description, InlineFields()) }
+        var fields = InlineFields()
+        for field in found {
+            switch field.key {
+            case "reason": fields.reason = field.value
+            case "waiting": fields.waiting = field.value
+            default: fields.epic = field.value
+            }
+        }
+        return (removing(found.map(\.range), from: description).trimmingCharacters(in: .whitespaces), fields)
     }
 
-    /// A task's body with its field taken out, the signifiers as they were.
-    /// The description is a prefix of the body, so the field is found there
-    /// and cut from the body at the same place.
-    static func removed(from body: String) -> String {
+    /// [text] with [ranges] (in the text's order) taken out, the spaces
+    /// around each folded into one.
+    static func removing(_ ranges: [Range<String.Index>], from text: String) -> String {
+        var out = ""
+        var from = text.startIndex
+        for range in ranges {
+            out = joined(out, String(text[from..<range.lowerBound]))
+            from = range.upperBound
+        }
+        return joined(out, String(text[from...]))
+    }
+
+    /// A task's body with the fields of [keys] taken out, the signifiers as
+    /// they were. The description is a prefix of the body, so the fields
+    /// are found there and cut from the body at the same places.
+    static func removed(_ keys: [String], from body: String) -> String {
         let description = TaskMetadata.split(body).text
-        guard let found = find(description) else { return body }
-        let start = description.utf8.distance(from: description.startIndex, to: found.range.lowerBound)
-        let end = description.utf8.distance(from: description.startIndex, to: found.range.upperBound)
+        let found = find(description, keys: keys)
+        guard !found.isEmpty else { return body }
         let bytes = Array(body.utf8)
-        return joined(String(decoding: bytes[..<start], as: UTF8.self), String(decoding: bytes[end...], as: UTF8.self))
+        var out = ""
+        var from = 0
+        for field in found {
+            let start = description.utf8.distance(from: description.startIndex, to: field.range.lowerBound)
+            out = joined(out, String(decoding: bytes[from..<start], as: UTF8.self))
+            from = description.utf8.distance(from: description.startIndex, to: field.range.upperBound)
+        }
+        return joined(out, String(decoding: bytes[from...], as: UTF8.self))
     }
 
     private static func joined(_ before: String, _ after: String) -> String {
@@ -186,7 +254,28 @@ public enum TaskReason {
         return depth == 0 ? line : String(line.map { $0 == "[" ? "(" : $0 == "]" ? ")" : $0 })
     }
 
-    static func field(_ value: String) -> String { "[reason:: \(value)]" }
+    /// The field `[key:: value]` for [value], written as [written] says; nil for a blank one.
+    static func field(_ key: String, _ value: String?) -> String? {
+        written(value).map { "[\(key):: \($0)]" }
+    }
+
+    /// The fields of these values, in the order they are written.
+    var written: [String] {
+        [Self.field("reason", reason), Self.field("waiting", waiting), Self.field("epic", epic)].compactMap { $0 }
+    }
+}
+
+/// The `[reason:: …]` field alone: see `InlineFields`.
+public enum TaskReason {
+    /// [description] without its reason (the spaces around it folded into
+    /// one), and the reason; the other fields stay in the text.
+    public static func split(_ description: String) -> (text: String, reason: String?) {
+        guard let found = InlineFields.find(description, keys: ["reason"]).first else { return (description, nil) }
+        return (InlineFields.removing([found.range], from: description).trimmingCharacters(in: .whitespaces), found.value)
+    }
+
+    /// [value] as it is written: see `InlineFields.written`.
+    public static func written(_ value: String?) -> String? { InlineFields.written(value) }
 }
 
 /// One task as it is written in the file, and the edits the app makes to it.
@@ -203,6 +292,8 @@ public enum TaskLine {
     private static let done = "✅"
     private static let cancelledMark = "❌"
     private static let recur = "🔁"
+    static let idMark = "🆔"
+    static let blockedMark = "⛔"
     private static let moved = ["📅", "⏳", "🛫"]
 
     public static func isTask(_ raw: String) -> Bool {
@@ -213,7 +304,7 @@ public enum TaskLine {
         guard raw.hasMark("["), let match = raw.wholeMatch(of: pattern), let status = match.2.first else { return nil }
         let body = match.3.hasMark("^") ? String(match.3).replacing(blockId, with: "") : String(match.3)
         let split = TaskMetadata.split(body)
-        let described = TaskReason.split(split.text)
+        let described = InlineFields.split(split.text)
         func date(_ emoji: String) -> String? {
             split.meta.first { $0.emoji == emoji }?.value.nilIfEmpty
         }
@@ -224,7 +315,10 @@ public enum TaskLine {
             if indent.first == " " { indent = indent.dropFirst() }
         }
         return ParsedTask(
-            line: line, status: status, text: described.text, reason: described.reason, section: section,
+            line: line, status: status, text: described.text, reason: described.fields.reason,
+            waiting: described.fields.waiting, epic: described.fields.epic,
+            id: split.meta.first { $0.emoji == idMark }?.value.nilIfEmpty.flatMap { TaskIds.isID($0) ? $0 : nil },
+            dependsOn: split.meta.first { $0.emoji == blockedMark }.map { TaskIds.list($0.value) } ?? [], section: section,
             created: date("➕"), scheduled: date("⏳"), due: date("📅"), start: date("🛫"),
             done: date(done), cancelled: date(cancelledMark), recurring: date(recur),
             priority: split.meta.first { TaskMetadata.symbols[$0.emoji] == "priority" }?.emoji,
@@ -234,7 +328,8 @@ public enum TaskLine {
     /// The line after a click on its checkbox: an open task is completed, and
     /// a closed one is opened again without its done or cancelled date. More
     /// than one line when a repeating task leaves its next occurrence. The
-    /// reason went with the old status, so no line keeps it.
+    /// reason and who it waits for went with the old status, so no line
+    /// keeps them; the epic stays.
     public static func toggled(_ raw: String, today: String, statuses: TaskStatuses = .current) -> [String]? {
         guard let match = raw.wholeMatch(of: pattern), let status = match.2.first else { return nil }
         let prefix = String(match.1)
@@ -245,7 +340,7 @@ public enum TaskLine {
             id = " " + found.1
             body = String(body[..<found.range.lowerBound])
         }
-        body = TaskReason.removed(from: body)
+        body = InlineFields.removed(["reason", "waiting"], from: body)
         if statuses.isClosed(status) {
             // Only the done and cancelled fields go: "✅ 2026-01-01" in the sentence is the sentence's.
             return [prefix + "[ ] " + TaskMetadata.removing([done, cancelledMark], from: body) + id]
@@ -284,7 +379,14 @@ public enum TaskLine {
         }
         let rebuilt = ([trimmedEnd(split.text)] + next.map { trimmedEnd("\($0.emoji) \($0.value)") })
             .filter { !$0.isEmpty }.joined(separator: " ")
-        return [prefix + "[ ] " + rebuilt, prefix + "[x] " + trimmedEnd(body) + " \(done) \(today)"]
+        // The ID and the dependencies stay with the work still to do, so a
+        // link to the task points at it and the ID stays the vault's only one.
+        var finished = trimmedEnd(body)
+        if split.meta.contains(where: { $0.emoji == idMark || $0.emoji == blockedMark }) {
+            finished = ([trimmedEnd(split.text)] + split.meta.filter { $0.emoji != idMark && $0.emoji != blockedMark }
+                .map { trimmedEnd("\($0.emoji) \($0.value)") }).filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        return [prefix + "[ ] " + rebuilt, prefix + "[x] " + finished + " \(done) \(today)"]
     }
 
     private static func trimmedEnd(_ text: String) -> String {
@@ -506,6 +608,10 @@ public struct TaskFields: Sendable, Equatable {
     public var text = ""
     /// The `[reason:: …]` field's value; nil for none.
     public var reason: String?
+    /// The `[waiting:: …]` field's value: who owes the next step.
+    public var waiting: String?
+    /// The `[epic:: …]` field's value, as written.
+    public var epic: String?
     /// The priority's emoji, 🔺 ⏫ 🔼 🔽 or ⏬; nil for none.
     public var priority: String?
     public var recurring: String?
@@ -519,6 +625,14 @@ public struct TaskFields: Sendable, Equatable {
     public var other: [TaskMetadata.Meta] = []
 
     public init() {}
+
+    /// Its `🆔`, when that is an ID.
+    public var id: String? {
+        other.first { $0.emoji == TaskLine.idMark }.map(\.value).flatMap { TaskIds.isID($0) ? $0 : nil }
+    }
+
+    /// The IDs of its `⛔`.
+    public var dependsOn: [String] { other.first { $0.emoji == TaskLine.blockedMark }.map { TaskIds.list($0.value) } ?? [] }
 
     /// A new task's form on [today]: `➕` today, and `⏳` [scheduled] days
     /// later when that is more than 0 (`tasks.default_scheduled`,
@@ -540,9 +654,11 @@ extension TaskLine {
         let split = TaskMetadata.split(String(match.3))
         var fields = TaskFields()
         fields.status = status
-        let described = TaskReason.split(split.text)
+        let described = InlineFields.split(split.text)
         fields.text = described.text
-        fields.reason = described.reason
+        fields.reason = described.fields.reason
+        fields.waiting = described.fields.waiting
+        fields.epic = described.fields.epic
         for meta in split.meta {
             let value = meta.value.isEmpty ? nil : meta.value
             switch meta.emoji {
@@ -565,7 +681,7 @@ extension TaskLine {
     public static func edited(_ raw: String, _ fields: TaskFields) -> String? {
         guard let match = raw.wholeMatch(of: line) else { return nil }
         var parts = [fields.text.trimmingCharacters(in: .whitespaces)]
-        if let reason = TaskReason.written(fields.reason) { parts.append(TaskReason.field(reason)) }
+        parts += InlineFields(reason: fields.reason, waiting: fields.waiting, epic: fields.epic).written
         if let priority = fields.priority { parts.append(priority) }
         if let rule = fields.recurring?.trimmingCharacters(in: .whitespaces), !rule.isEmpty { parts.append("🔁 " + rule) }
         let afterRule = ["🏁", "⛔", "🆔"]
@@ -598,25 +714,30 @@ extension TaskLine {
     /// The lines [raw] becomes when its status is set to [status], from a
     /// status menu or a board column. To a done status from an open one it
     /// is the tick, recurrence and all; else the ✅ and ❌ dates follow the
-    /// new status's type. The old reason goes, unless [reason] gives a new
-    /// one. Nil when nothing changes.
-    public static func settingStatus(_ raw: String, to status: Character, reason: String? = nil, today: Day,
+    /// new status's type. The old reason and who it waits for go, unless
+    /// [reason] and [waiting] give new ones (an empty one gives none); the
+    /// epic stays. To the same status only the fields given change. Nil
+    /// when nothing changes.
+    public static func settingStatus(_ raw: String, to status: Character, reason: String? = nil, waiting: String? = nil, today: Day,
                                      statuses: TaskStatuses = .current) -> [String]? {
         guard var fields = TaskLine.fields(raw) else { return nil }
-        let reason = TaskReason.written(reason)
         if status == fields.status {
-            guard let reason, reason != fields.reason else { return nil }
-            fields.reason = reason
-            return edited(raw, fields).map { [$0] }
+            var changed = fields
+            if let reason { changed.reason = InlineFields.written(reason) }
+            if let waiting { changed.waiting = InlineFields.written(waiting) }
+            guard changed != fields else { return nil }
+            return edited(raw, changed).map { [$0] }
         }
+        let reason = InlineFields.written(reason), waiting = InlineFields.written(waiting)
         let was = statuses.type(fields.status), now = statuses.type(status)
         if now == .done, !was.isFinished {
             guard var lines = toggled(raw, today: today.description, statuses: statuses) else { return nil }
             // The completed copy is the last line; it takes the status chosen.
             let last = lines.count - 1
-            if status != "x" || reason != nil, var done = TaskLine.fields(lines[last]) {
+            if status != "x" || reason != nil || waiting != nil, var done = TaskLine.fields(lines[last]) {
                 done.status = status
                 done.reason = reason
+                done.waiting = waiting
                 lines[last] = edited(lines[last], done) ?? lines[last]
             }
             return lines
@@ -625,6 +746,96 @@ extension TaskLine {
         fields.done = now == .done ? (was == .done ? fields.done : today.description) : nil
         fields.cancelled = now == .cancelled ? (was == .cancelled ? fields.cancelled : today.description) : nil
         fields.reason = reason
+        fields.waiting = waiting
         return edited(raw, fields).map { [$0] }
+    }
+
+    /// [raw] with the ID [id] (`🆔`), among the signifiers after the rule;
+    /// nil when it is no task or has a `🆔` already.
+    public static func withID(_ raw: String, _ id: String) -> String? {
+        guard var fields = fields(raw), !fields.other.contains(where: { $0.emoji == idMark }) else { return nil }
+        fields.other.append(TaskMetadata.Meta(emoji: idMark, value: id))
+        return edited(raw, fields)
+    }
+
+    /// [raw] waiting on the task [id] too: [id] added to the end of its `⛔`
+    /// list, or a new `⛔`. Nil when it is no task, or waits on it already.
+    public static func withDependency(_ raw: String, _ id: String) -> String? {
+        guard var fields = fields(raw) else { return nil }
+        if let at = fields.other.firstIndex(where: { $0.emoji == blockedMark }) {
+            guard !TaskIds.list(fields.other[at].value).contains(id) else { return nil }
+            let value = fields.other[at].value.trimmingCharacters(in: .whitespaces)
+            fields.other[at].value = value.isEmpty ? id : value + "," + id
+        } else {
+            fields.other.append(TaskMetadata.Meta(emoji: blockedMark, value: id))
+        }
+        return edited(raw, fields)
+    }
+
+    /// [raw] no longer waiting on the task [id]: the `⛔` goes when its list
+    /// is left empty. Nil when it is no task, or does not wait on it.
+    public static func withoutDependency(_ raw: String, _ id: String) -> String? {
+        guard var fields = fields(raw), let at = fields.other.firstIndex(where: { $0.emoji == blockedMark }) else { return nil }
+        let list = TaskIds.list(fields.other[at].value)
+        guard list.contains(id) else { return nil }
+        let kept = list.filter { $0 != id }
+        if kept.isEmpty { fields.other.remove(at: at) } else { fields.other[at].value = kept.joined(separator: ",") }
+        return edited(raw, fields)
+    }
+
+    /// How far [line] is indented, in columns (a tab is 4), inside its
+    /// quote or callout: the columns after its last leading `>`.
+    static func depth(_ line: String) -> Int {
+        var depth = 0
+        for character in line {
+            switch character {
+            case " ": depth += 1
+            case "\t": depth += 4
+            case ">": depth = 0
+            default: return depth
+            }
+        }
+        return depth
+    }
+}
+
+/// A task's ID, `🆔`, and the IDs of its `⛔`: letters, digits, `-` and
+/// `_`. A new one is drawn at random (`docs/specs/work-items.md`, 3.2).
+public enum TaskIds {
+    /// The characters a new ID is drawn from: no `0 1 i l o`.
+    public static let alphabet = Array("23456789abcdefghjkmnpqrstuvwxyz")
+
+    public static func isID(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") }
+    }
+
+    /// The IDs of a `⛔` value: separated by commas, the spaces around them
+    /// left out, an empty one skipped.
+    public static func list(_ value: String) -> [String] {
+        value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// The prefix of a new ID in a note with [properties]: its `prefix`, in
+    /// small letters, with only `a–z` and `0–9` kept; nil when nothing is left.
+    public static func prefix(_ properties: [(key: String, values: [String])]) -> String? {
+        guard let first = properties.first(where: { $0.key.trimmingCharacters(in: .whitespaces).lowercased() == "prefix" })?.values.first
+        else { return nil }
+        let prefix = String(first.lowercased().unicodeScalars.filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) })
+        return prefix.isEmpty ? nil : prefix
+    }
+
+    /// A new ID: `<prefix>-` and 4 characters, or 6 with no prefix, drawn
+    /// again while [taken] says a task has it. [random] gives a number under
+    /// the one it is passed; after a thousand draws taken, each draw is a
+    /// character longer.
+    public static func draw(prefix: String?, taken: (String) -> Bool, random: (Int) -> Int = { Int.random(in: 0..<$0) }) -> String {
+        var draws = 0
+        while true {
+            let length = (prefix == nil ? 6 : 4) + draws / 1000
+            let drawn = String((0..<length).map { _ in alphabet[((random(alphabet.count) % alphabet.count) + alphabet.count) % alphabet.count] })
+            let id = prefix.map { "\($0)-\(drawn)" } ?? drawn
+            if !taken(id) { return id }
+            draws += 1
+        }
     }
 }

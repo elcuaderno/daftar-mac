@@ -391,6 +391,21 @@ public struct ConfigFile: Sendable, Equatable {
         waiting = ["applied"]
         closed = ["rejected", "withdrawn", "declined", "closed"]
 
+        # Epics, IDs, dependencies and the archive of closed work, in the vault's
+        # .daftar.toml: `daftar-cli tasks archive` moves the closed trees older
+        # than archive_after_days (0 to 36500) from the notes right in
+        # tasks_folder to archive_folder (both paths in the vault); an epic
+        # note's `status` is one of epic_statuses, and closed with one of
+        # epic_closed; the audit warns of a reason or a waiting field longer
+        # than reason_max (1 to 10000).
+        # [work]
+        # archive_folder = "Tasks/Archive"
+        # archive_after_days = 90
+        # tasks_folder = "Tasks"
+        # epic_statuses = ["backlog", "planned", "active", "done", "dropped"]
+        # epic_closed = ["done", "dropped"]
+        # reason_max = 120
+
         [terminal]
         # Empty is the login shell in $SHELL.
         shell = ""

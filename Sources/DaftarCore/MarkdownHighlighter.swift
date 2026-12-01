@@ -21,7 +21,7 @@ public enum MarkdownHighlighter {
         case taskOpen, taskDone, taskCancelled, taskOther
         /// What a task's box is drawn in place of (`TaskBox.cover`), once its mark is complete.
         case taskBox
-        /// A date of a task, drawn as a pill, and a task's `[reason:: …]` field.
+        /// A date of a task, drawn as a pill, and a task's `[reason:: …]`, `[waiting:: …]` and `[epic:: …]` fields.
         case dateChip(DateChip.Kind)
         case taskReason
         case listMarker
@@ -334,10 +334,10 @@ public enum MarkdownHighlighter {
             for chip in DateChip.chips(in: ns, from: task.text, status: task.status, today: today) where free(chip.range) {
                 out.append(Span(kind: .dateChip(chip.kind), range: at(chip.range), owner: at(chip.range)))
             }
-            if line.utf8.contains(UInt8(ascii: ":")), let reason = Patterns.reason.firstMatch(in: line, range: NSRange(location: task.text, length: ns.length - task.text)),
-                free(reason.range)
-            {
-                out.append(Span(kind: .taskReason, range: at(reason.range)))
+            if line.utf8.contains(UInt8(ascii: ":")) {
+                for field in Patterns.reason.matches(in: line, range: NSRange(location: task.text, length: ns.length - task.text)) where free(field.range) {
+                    out.append(Span(kind: .taskReason, range: at(field.range)))
+                }
             }
         }
 
@@ -411,7 +411,8 @@ public enum MarkdownHighlighter {
         nonisolated(unsafe) static let task = make(#"\G([ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+)(\[([^\]])\])(?=\s|$)"#)
         nonisolated(unsafe) static let list = make(#"\G([ \t]*(?:[-*+]|\d+[.)]))[ \t]+"#)
         nonisolated(unsafe) static let taskMetadata = make(#"(?:✅|➕|⏳|❌|📅|🔁|⛔|🛫|🆔|🔺|⏫|🔼|🔽|⏬)(?:[ \t]*[0-9A-Za-z/,:.-]+(?:[ \t]+[a-z]+)*)?"#)
-        nonisolated(unsafe) static let reason = make(#"\[(?i:reason)[ \t]*::[^\]\n]*\]"#)
+        /// A task's inline field: `[reason:: …]`, `[waiting:: …]` or `[epic:: …]`, a `[[link]]` in it whole.
+        nonisolated(unsafe) static let reason = make(#"\[(?i:reason|waiting|epic)[ \t]*::(?:[^\[\]\n]|\[\[[^\]\n]*\]\])*\]"#)
         nonisolated(unsafe) static let inlineCode = make(#"(`+)(?:(?!\1).)+?\1"#)
         nonisolated(unsafe) static let comment = make(#"%%.*?%%"#)
         nonisolated(unsafe) static let wikilink = make(#"(!?)\[\[([^\]\n]+?)\]\]"#)

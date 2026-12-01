@@ -70,6 +70,7 @@ struct TaskEditSheet: View {
         case .done: ("checkmark.square.fill", Palette.green)
         case .cancelled: ("xmark.square.fill", Palette.red)
         case .nonTask: ("minus.square", Palette.muted)
+        case .onHold: ("pause.circle", Palette.yellow)
         }
     }
     private static let priorities: [(String?, String, String, Color)] = [

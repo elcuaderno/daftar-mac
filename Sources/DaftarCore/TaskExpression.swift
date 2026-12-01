@@ -53,6 +53,13 @@ public struct TaskExpression: Sendable {
         case "status.name": { .string($0.status.name) }
         case "status.symbol": { .string(String($0.status.symbol)) }
         case "reason": { $0.reason.map(Value.string) ?? .null }
+        case "status.category": { .string($0.category?.rawValue ?? "") }
+        case "id": { $0.id.map(Value.string) ?? .null }
+        case "dependsOn": { .list($0.dependsOn.map(Value.string)) }
+        case "isBlocked": { .bool($0.blocked) }
+        case "isBlocking": { .bool($0.blocking) }
+        case "waiting": { $0.waiting.map(Value.string) ?? .null }
+        case "epic": { $0.epic.map(Value.string) ?? .null }
         case "description": { .string($0.text) }
         case "heading": { $0.section.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string($0.section) }
         case "hasHeading": { .bool(!$0.section.trimmingCharacters(in: .whitespaces).isEmpty) }

@@ -13,6 +13,11 @@ public enum VaultEdits {
         /// The vault is a read-only clone (`daftar.readonly` in its git
         /// config): the app writes no file of it.
         case readOnly
+        /// A dependency of a task on itself.
+        case blocksItself
+        /// The task's `🆔` holds this, which is no ID: it is mended by
+        /// hand, never written over.
+        case notAnID(String)
     }
 
     /// Whether the vault at [root] is a read-only clone. Asked before every
@@ -50,7 +55,7 @@ public enum VaultEdits {
     /// The task on [line] of [text] written from [fields]. [before] is the
     /// task the form was opened on, which the line must still hold. A new
     /// status is set as a status menu sets it (`TaskLine.settingStatus`),
-    /// with the form's reason.
+    /// with the form's reason and who it waits for.
     public static func editTask(in text: String, line: Int, before: TaskFields, fields: TaskFields, today: Day = .today(),
                                 statuses: TaskStatuses = .current) throws -> String {
         var lines = text.components(separatedBy: "\n")
@@ -63,7 +68,8 @@ public enum VaultEdits {
         guard TaskLine.fields(clean) == before, let written = TaskLine.edited(clean, kept) else { throw Failure.taskMoved }
         var replacement = [written]
         if fields.status != before.status,
-            let changed = TaskLine.settingStatus(written, to: fields.status, reason: fields.reason, today: today, statuses: statuses)
+            let changed = TaskLine.settingStatus(written, to: fields.status, reason: fields.reason, waiting: fields.waiting, today: today,
+                                                 statuses: statuses)
         {
             replacement = changed
         }
@@ -91,6 +97,103 @@ public enum VaultEdits {
             if below { return line + distance }
         }
         return nil
+    }
+
+    /// [text] with the task on [line] changed by [change], once the line
+    /// still holds the task whose text is [expected]; the text as it is
+    /// when [change] changes nothing.
+    public static func editLine(in text: String, line: Int, expected: String, _ change: (String) -> String?) throws -> String {
+        var lines = text.components(separatedBy: "\n")
+        guard line >= 0, line < lines.count else { throw Failure.taskMoved }
+        let raw = lines[line]
+        let crlf = raw.hasSuffix("\r")
+        let clean = crlf ? String(raw.dropLast()) : raw
+        guard let task = TaskLine.parse(clean, line: line, section: ""), task.text == expected else { throw Failure.taskMoved }
+        guard let changed = change(clean) else { return text }
+        lines[line] = crlf ? changed + "\r" : changed
+        return lines.joined(separator: "\n")
+    }
+
+    /// A task as it was read: its note, its line (from 0) and its text,
+    /// which the line must still hold when it is written.
+    public struct TaskAt: Sendable, Hashable {
+        public var path: String
+        public var line: Int
+        public var text: String
+
+        public init(path: String, line: Int, text: String) {
+            self.path = path
+            self.line = line
+            self.text = text
+        }
+    }
+
+    /// The task [task] as its note has it now; refused when its line no
+    /// longer holds it.
+    private static func taskNow(_ task: TaskAt, in root: URL) throws -> ParsedTask {
+        guard let data = try? Data(contentsOf: root.appending(path: task.path)), let text = String(data: data, encoding: .utf8) else {
+            throw Failure.unreadable
+        }
+        let lines = text.components(separatedBy: "\n")
+        guard task.line >= 0, task.line < lines.count else { throw Failure.taskMoved }
+        var raw = lines[task.line]
+        if raw.hasSuffix("\r") { raw.removeLast() }
+        guard let now = TaskLine.parse(raw, line: task.line, section: ""), now.text == task.text else { throw Failure.taskMoved }
+        return now
+    }
+
+    /// [text] with [task]'s line given the ID [id]; refused when the line
+    /// has a `🆔` already that is no ID, which is never written over.
+    private static func giveID(_ text: String, _ task: TaskAt, _ id: String) throws -> String {
+        var kept: String?
+        let given = try editLine(in: text, line: task.line, expected: task.text) { raw in
+            let given = TaskLine.withID(raw, id)
+            if given == nil { kept = TaskLine.fields(raw)?.other.first { $0.emoji == TaskLine.idMark }?.value }
+            return given
+        }
+        if let kept { throw Failure.notAnID(kept) }
+        return given
+    }
+
+    /// Gives [task] an ID (`🆔`) drawn by [newID], or keeps the one it has,
+    /// and answers it (`docs/specs/work-items.md`, 3.2).
+    public static func addTaskID(_ task: TaskAt, in root: URL, newID: () -> String) throws -> String {
+        try refuseReadOnly(root)
+        if let id = try taskNow(task, in: root).id { return id }
+        let id = newID()
+        try apply(task.path, in: root) { try giveID($0, task, id) }
+        return id
+    }
+
+    /// Makes [blocked] wait on [blocker] (`docs/specs/work-items.md`, 3.3):
+    /// the blocker gets an ID drawn by [newID] when it has none, and the
+    /// blocked task gets that ID in its `⛔`, each line refused when it
+    /// moved. Answers the blocker's ID.
+    public static func linkTasks(blocked: TaskAt, blocker: TaskAt, in root: URL, newID: () -> String) throws -> String {
+        try refuseReadOnly(root)
+        guard blocked.path != blocker.path || blocked.line != blocker.line else { throw Failure.blocksItself }
+        let has = try taskNow(blocker, in: root).id
+        _ = try taskNow(blocked, in: root)
+        let id = has ?? newID()
+        let give: (String) throws -> String = { text in has == nil ? try giveID(text, blocker, id) : text }
+        let wait: (String) throws -> String = { text in
+            try editLine(in: text, line: blocked.line, expected: blocked.text) { TaskLine.withDependency($0, id) }
+        }
+        if blocked.path == blocker.path {
+            try apply(blocked.path, in: root) { try wait(give($0)) }
+        } else {
+            try apply(blocker.path, in: root, give)
+            try apply(blocked.path, in: root, wait)
+        }
+        return id
+    }
+
+    /// Takes [id] out of [blocked]'s `⛔`, and the `⛔` with it when the
+    /// list is left empty; the blocker keeps its ID.
+    public static func unlinkTasks(blocked: TaskAt, id: String, in root: URL) throws {
+        try apply(blocked.path, in: root) { text in
+            try editLine(in: text, line: blocked.line, expected: blocked.text) { TaskLine.withoutDependency($0, id) }
+        }
     }
 
     /// Applies [edit] to the file at [path] in [root], written in place.
@@ -137,6 +240,8 @@ extension VaultEdits.Failure: LocalizedError {
         case .textMoved: "The note changed since it was shown."
         case .unreadable: "The note could not be read."
         case .readOnly: "This vault is read-only."
+        case .blocksItself: "A task cannot block itself."
+        case .notAnID(let value): "Its 🆔 is “\(value)”, which is not an ID (letters, digits, - and _): mend it by hand."
         }
     }
 }

@@ -1,5 +1,38 @@
 import Foundation
 
+/// How far along a status is, as Linear and Plane count it
+/// (`docs/specs/work-items.md`, 2.2): the views and counts that need it
+/// read the category, never the symbol.
+public enum TaskCategory: String, Sendable, Hashable, CaseIterable {
+    case backlog, unstarted, started, completed, canceled
+
+    /// The category of a status of [type] that names none; nil for a
+    /// status that is no task.
+    public init?(of type: TaskState) {
+        switch type {
+        case .todo: self = .unstarted
+        case .inProgress, .onHold: self = .started
+        case .done: self = .completed
+        case .cancelled: self = .canceled
+        case .nonTask: return nil
+        }
+    }
+
+    /// [given] when it fits [type], else the type's own: an open type takes
+    /// only backlog, unstarted or started, done only completed, cancelled
+    /// only canceled.
+    public static func fitting(_ type: TaskState, _ given: TaskCategory?) -> TaskCategory? {
+        let fits: Bool = switch (type, given) {
+        case (.todo, .backlog?), (.todo, .unstarted?), (.todo, .started?),
+             (.inProgress, .backlog?), (.inProgress, .unstarted?), (.inProgress, .started?),
+             (.onHold, .backlog?), (.onHold, .unstarted?), (.onHold, .started?),
+             (.done, .completed?), (.cancelled, .canceled?): true
+        default: false
+        }
+        return fits ? given : TaskCategory(of: type)
+    }
+}
+
 /// One status a task can have, as the Tasks plugin's settings name it.
 public struct TaskStatus: Sendable, Hashable {
     public var symbol: Character
@@ -7,12 +40,16 @@ public struct TaskStatus: Sendable, Hashable {
     /// The status a click in Obsidian moves it to.
     public var next: Character
     public var type: TaskState
+    /// How far along it is; nil for a status that is no task.
+    public var category: TaskCategory?
 
-    public init(symbol: Character, name: String, next: Character, type: TaskState) {
+    /// A status of [type], with [category] when it fits the type, else the type's own.
+    public init(symbol: Character, name: String, next: Character, type: TaskState, category: TaskCategory? = nil) {
         self.symbol = symbol
         self.name = name
         self.next = next
         self.type = type
+        self.category = TaskCategory.fitting(type, category)
     }
 
     /// Done, cancelled, or not a task at all: nothing left to do.
@@ -44,13 +81,15 @@ public struct TaskStatuses: Sendable, Equatable {
         let object = json.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         let settings = object?["statusSettings"] as? [String: Any]
         let items = ["coreStatuses", "customStatuses"].flatMap { settings?[$0] as? [[String: Any]] ?? [] }
-        self.init(items: items.map { ($0["symbol"], $0["name"], $0["nextStatusSymbol"], $0["type"]) })
+        self.init(items: items.map { ($0["symbol"], $0["name"], $0["nextStatusSymbol"], $0["type"], nil) })
     }
 
     /// The statuses of a vault's `[tasks.statuses.<id>]` sections
     /// (`docs/specs/no-obsidian-folder.md`), in the file's order; nil when
     /// it has none. A section with one of the four defaults' symbols may
     /// leave its type out, and changes that status's name or next symbol.
+    /// A `category` (`docs/specs/work-items.md`, 2.2) that does not fit the
+    /// type is the type's own.
     public init?(settings: ConfigFile) {
         var ids: [String] = []
         for key in settings.keys where key.hasPrefix("tasks.statuses.") {
@@ -63,7 +102,7 @@ public struct TaskStatuses: Sendable, Equatable {
         self.init(
             items: ids.filter { $0.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" } }.map { id in
                 let value = { (name: String) in settings.string("tasks.statuses.\(id).\(name)") }
-                return (value("symbol"), value("name"), value("next"), value("type"))
+                return (value("symbol"), value("name"), value("next"), value("type"), value("category"))
             })
     }
 
@@ -71,7 +110,7 @@ public struct TaskStatuses: Sendable, Equatable {
     /// the settings write them. A symbol listed twice is the first one, one that
     /// is not a single character is left out, and the four defaults are put
     /// in wherever the items leave one out.
-    init(items: [(symbol: Any?, name: Any?, next: Any?, type: Any?)]) {
+    init(items: [(symbol: Any?, name: Any?, next: Any?, type: Any?, category: Any?)]) {
         var all: [TaskStatus] = []
         let defaults = Self.four
         for item in items {
@@ -79,7 +118,8 @@ public struct TaskStatuses: Sendable, Equatable {
             let standard = defaults.first { $0.symbol == symbol }
             guard let type = (item.type as? String).flatMap(TaskState.init(type:)) ?? standard?.type else { continue }
             let name = (item.name as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } ?? standard?.name ?? "[\(symbol)]"
-            all.append(TaskStatus(symbol: symbol, name: name, next: Self.one(item.next) ?? standard?.next ?? " ", type: type))
+            let category = (item.category as? String).flatMap { TaskCategory(rawValue: $0.trimmingCharacters(in: .whitespaces).lowercased()) }
+            all.append(TaskStatus(symbol: symbol, name: name, next: Self.one(item.next) ?? standard?.next ?? " ", type: type, category: category))
         }
         for (at, status) in defaults.enumerated() where !all.contains(where: { $0.symbol == status.symbol }) {
             all.insert(status, at: min(at, all.count))
@@ -116,6 +156,11 @@ public struct TaskStatuses: Sendable, Equatable {
     }
 
     public func type(_ symbol: Character) -> TaskState { status(symbol).type }
+    public func category(_ symbol: Character) -> TaskCategory? { status(symbol).category }
+
+    /// The vault's first status of [type], in the settings' order: the
+    /// one a board column of that type sets.
+    public func first(_ type: TaskState) -> TaskStatus? { all.first { $0.type == type } }
     public func isClosed(_ symbol: Character) -> Bool { type(symbol).isFinished }
 
     /// The statuses of the vault open now, for the rules that are given only

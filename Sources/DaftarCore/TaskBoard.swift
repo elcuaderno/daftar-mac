@@ -14,6 +14,9 @@ public enum TaskBoard {
         /// The status, and the reason it is given with: a card dropped on
         /// Cancelled is asked for one first.
         case status(Character, reason: String? = nil)
+        /// An `ON_HOLD` status, and who the task waits for, asked at the
+        /// drop; nil for no one (`docs/specs/work-items.md`, 4.3).
+        case waiting(Character, who: String? = nil)
         /// The day the card is filed by, its due date or else its scheduled
         /// one, set to this; nil takes both away. A task with no date gets a due one.
         case due(String?)
@@ -60,6 +63,7 @@ public enum TaskBoard {
     /// goes to the column of its type, but a status under way that the
     /// vault named itself has a column of its own after In Progress, so
     /// `[r]` "In Review" is seen apart from `[/]`; a non-task is on no column.
+    /// A Waiting column stands before Done when the vault has an `ON_HOLD` status.
     public static func columns(_ tasks: [VaultTask], by grouping: Grouping, today: Day, closedWithin: Int? = 14,
                                statuses: TaskStatuses = .current) -> [Column] {
         switch grouping {
@@ -69,7 +73,7 @@ public enum TaskBoard {
                 guard let since else { return true }
                 return date.flatMap(Day.init).map { $0 >= since } ?? false
             }
-            var todo: [VaultTask] = [], doing: [VaultTask] = [], done: [VaultTask] = [], cancelled: [VaultTask] = []
+            var todo: [VaultTask] = [], doing: [VaultTask] = [], waiting: [VaultTask] = [], done: [VaultTask] = [], cancelled: [VaultTask] = []
             // The vault's own statuses under way, in the order it lists them.
             let own = statuses.all.filter { $0.type == .inProgress && !$0.isDefault }
             var named: [Character: [VaultTask]] = [:]
@@ -80,18 +84,22 @@ public enum TaskBoard {
                 case .done: if recent(task.task.done) { done.append(task) }
                 case .cancelled: if recent(task.task.cancelled) { cancelled.append(task) }
                 case .nonTask: break
+                case .onHold: waiting.append(task)
                 case .todo: todo.append(task)
                 }
             }
-            return [
+            var columns = [
                 Column(id: "todo", title: "To Do", tasks: sortedOpen(todo), drop: .status(" ")),
                 Column(id: "doing", title: "In Progress", tasks: sortedOpen(doing), drop: .status("/")),
             ] + own.map {
                 Column(id: "status:\($0.symbol)", title: $0.name, tasks: sortedOpen(named[$0.symbol] ?? []), drop: .status($0.symbol))
-            } + [
-                Column(id: "done", title: "Done", tasks: sortedClosed(done, by: \.done), drop: .status("x")),
-                Column(id: "cancelled", title: "Cancelled", tasks: sortedClosed(cancelled, by: \.cancelled), drop: .status("-")),
-            ]
+            }
+            if let onHold = statuses.first(.onHold) {
+                columns.append(Column(id: "waiting", title: "Waiting", tasks: sortedOpen(waiting), drop: .waiting(onHold.symbol)))
+            }
+            columns.append(Column(id: "done", title: "Done", tasks: sortedClosed(done, by: \.done), drop: .status("x")))
+            columns.append(Column(id: "cancelled", title: "Cancelled", tasks: sortedClosed(cancelled, by: \.cancelled), drop: .status("-")))
+            return columns
         case .day:
             let tomorrow = today.adding(days: 1), week = today.adding(days: 7)
             var columns: [String: [VaultTask]] = [:]
@@ -249,6 +257,9 @@ public enum TaskBoard {
             let type = statuses.type(status)
             let target = type == statuses.type(fields.status) && type != .inProgress ? fields.status : status
             return TaskLine.settingStatus(raw, to: target, reason: reason, today: today, statuses: statuses)
+        case .waiting(let status, let who):
+            let target = statuses.type(status) == statuses.type(fields.status) ? fields.status : status
+            return TaskLine.settingStatus(raw, to: target, waiting: who ?? "", today: today, statuses: statuses)
         case .due(let day):
             // A card is filed by its due date, else its scheduled one (`ParsedTask.day`): the
             // column moves that date. A task with neither gets a due date; No Date takes both.
@@ -282,12 +293,12 @@ extension VaultEdits {
     }
 
     /// The task on [line] of [text] set to [status], from a status menu:
-    /// exactly that symbol, with [reason] or none. [task] is what the menu
-    /// was opened on.
+    /// exactly that symbol, with [reason] and who it is [waiting] for, or
+    /// none. [task] is what the menu was opened on.
     public static func setTaskStatus(in text: String, line: Int, task: ParsedTask, to status: Character, reason: String? = nil,
-                                     today: Day, statuses: TaskStatuses = .current) throws -> String {
+                                     waiting: String? = nil, today: Day, statuses: TaskStatuses = .current) throws -> String {
         try changeTask(in: text, line: line, task: task) {
-            TaskLine.settingStatus($0, to: status, reason: reason, today: today, statuses: statuses)
+            TaskLine.settingStatus($0, to: status, reason: reason, waiting: waiting, today: today, statuses: statuses)
         }
     }
 

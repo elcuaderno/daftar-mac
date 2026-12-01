@@ -107,6 +107,13 @@ public struct ResolvedSettings: Sendable, Equatable {
         "notifications.digest_filter": .strings,
         "jobs.waiting": .strings,
         "jobs.closed": .strings,
+        // `docs/specs/work-items.md`.
+        "work.archive_folder": .path,
+        "work.archive_after_days": .int(0...36_500),
+        "work.tasks_folder": .path,
+        "work.epic_statuses": .strings,
+        "work.epic_closed": .strings,
+        "work.reason_max": .int(1...10_000),
     ]
 
     /// The kind of [key] when a vault may set it on every platform: a key
@@ -117,7 +124,7 @@ public struct ResolvedSettings: Sendable, Equatable {
         if let kind = allowed[key] { return kind }
         if let (_, name) = NotificationRule.split(key) { return NotificationRule.kinds[name] }
         // A status's section, `[tasks.statuses.<id>]`.
-        if key.hasPrefix("tasks.statuses."), let dot = key.lastIndex(of: "."), ["symbol", "name", "next", "type"].contains(String(key[key.index(after: dot)...])) {
+        if key.hasPrefix("tasks.statuses."), let dot = key.lastIndex(of: "."), ["symbol", "name", "next", "type", "category"].contains(String(key[key.index(after: dot)...])) {
             let id = key[key.index(key.startIndex, offsetBy: "tasks.statuses.".count)..<dot]
             return !id.isEmpty && id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) ? .text : nil
         }
