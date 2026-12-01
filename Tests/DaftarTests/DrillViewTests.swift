@@ -95,4 +95,18 @@ import Testing
         window.orderOut(nil)
         #expect(String(DrillView.inline("Q1. What is **`go`**?").characters) == "Q1. What is go?")
     }
+
+    /// The page has the one header (section 12): its title as a heading,
+    /// and during a session the card on screen of the session's.
+    @Test func thePageHasTheOneHeader() async throws {
+        try await ready()
+        let model = WindowModel()
+        model.showsDrill = true
+        let views = try AccessibilityTests()
+        let found = try await views.elements(DrillView(model: model).environment(store), size: CGSize(width: 1000, height: 700))
+        let words = found.map { $0.name.isEmpty ? $0.value : $0.name }
+        #expect(words.contains("Review Cards") && words.contains("1 of 3"), "\(words)")
+        #expect(found.contains { $0.name == "Progress: Card 1 of 3" }, "\(found.map { "\($0.name)=\($0.value)" })")
+        _ = try await OffScreen.draw(DrillView(model: model).environment(store), size: CGSize(width: 1000, height: 600), wait: 800, named: "review-cards")
+    }
 }

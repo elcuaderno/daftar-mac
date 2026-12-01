@@ -266,8 +266,8 @@ struct DrillView: View {
             ProgressView(value: Double(session.rated), total: Double(max(session.total, 1)))
                 .tint(Palette.green)
                 .motionAnimation(.easeOut(duration: 0.25), value: session.rated)
-                .accessibilityLabel("Progress")
-                .accessibilityValue(said)
+                // A progress bar's value is its number: the words go in its name.
+                .accessibilityLabel("Progress: \(said)")
         }
     }
 
