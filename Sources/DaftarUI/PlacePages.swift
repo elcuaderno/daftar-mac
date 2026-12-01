@@ -43,7 +43,7 @@ struct InboxPage: View {
                                 Text(item.shown).lineLimit(1).truncationMode(.tail)
                                 Spacer(minLength: 8)
                                 if let heading = item.heading {
-                                    Text(heading).font(.caption).foregroundStyle(.secondary)
+                                    Text(heading).font(.caption).subdued()
                                 }
                             }
                             .contentShape(Rectangle())
@@ -82,7 +82,7 @@ struct ReviewView: View {
                 Card(title: "This week's review", symbol: "calendar.badge.checkmark", color: Palette.blue) {
                     Text(TodayLayout.reviewLink(from: span.from, to: span.to)).font(.callout)
                     Text(written == nil ? "Not in the vault yet: Open shows a preview of what daftar-cli writes." : "In \(written!).")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).subdued()
                     Button(CommandTable.mac("go.weekly-review").title) { model.openWeeklyReview(store: store) }
                         .disabled(store.root == nil)
                 }
@@ -126,7 +126,7 @@ struct UpdatesView: View {
                             Spacer()
                             if let modified = entry.modified {
                                 Text(modified, format: .relative(presentation: .named, unitsStyle: .narrow))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).subdued()
                             }
                             Button("Mark as Read") { store.places.markRead(entry.path) }
                                 .controlSize(.small)

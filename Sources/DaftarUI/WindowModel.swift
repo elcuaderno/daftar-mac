@@ -770,6 +770,13 @@ enum Palette {
     static let chartreuse = color(dark: 0xA0FF40, light: 0x5A7A00)
     static let background = color(dark: 0x323232, light: 0xFAF9F5)
     static let panel = color(dark: 0x282826, light: 0xEFEDE6)
+    /// Secondary text: the muted grey, a tone darker on light, so it reads
+    /// at 4.5:1 or more on the paper, the panels and the window
+    /// (`ContrastTests`); the system's `.secondary` was 3.9:1 on light.
+    static let secondaryText = Color(nsColor: NSPalette.secondaryText)
+    /// A hint that may fade (a key's legend, a folder beside a name): 3:1 or
+    /// more, where the system's `.tertiary` was under 2:1.
+    static let faintText = Color(nsColor: NSPalette.faintText)
 
     static let aqua = color(dark: 0x80E5FF, light: 0x00707A)
 
@@ -790,6 +797,8 @@ enum NSPalette {
     /// A closed task's text and box, the reader's `--done-color`.
     static let done = dynamic(dark: 0x707080, light: 0x6A6A62)
     static let muted = dynamic(dark: 0xA8A8A0, light: 0x6A6A62)
+    static let secondaryText = dynamic(dark: 0xA8A8A0, light: 0x64645D)
+    static let faintText = dynamic(dark: 0x8E8E9C, light: 0x7E7E76)
     static let background = dynamic(dark: 0x323232, light: 0xFAF9F5)
     static let panel = dynamic(dark: 0x282826, light: 0xEFEDE6)
     static let accent = dynamic(dark: 0xFFB040, light: 0xA85200)

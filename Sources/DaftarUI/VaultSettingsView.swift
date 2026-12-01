@@ -25,7 +25,7 @@ struct CloneSettingsRows: View {
                 if part == "git.read_only" { readOnly(clone) } else { git(clone) }
             } else {
                 LabeledContent(part == "git.read_only" ? "Read-only" : "Address") {
-                    Text(store.isRepository ? "Reading…" : "Not a Git repository").foregroundStyle(.secondary)
+                    Text(store.isRepository ? "Reading…" : "Not a Git repository").subdued()
                 }
             }
         }
@@ -84,10 +84,10 @@ struct CloneSettingsRows: View {
         LabeledContent("SSH key") {
             HStack {
                 if foreign {
-                    Text(clone.ssh).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Text(clone.ssh).font(.callout.monospaced()).subdued().lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 } else {
                     Text(written.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "This Mac's own keys")
-                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        .subdued().lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
                 Button("Choose…") { choose() }.disabled(foreign)
@@ -161,7 +161,7 @@ struct VaultRow: View {
             }
             Spacer(minLength: 0)
             if vault.inUse {
-                Text("In use").font(.callout).foregroundStyle(.secondary)
+                Text("In use").font(.callout).subdued()
             } else {
                 Button("Switch") { store.open(URL(filePath: vault.path)) }
                     .disabled(vault.missing || store.changing)
@@ -254,13 +254,13 @@ private struct FromVault: ViewModifier {
             content.disabled(fromVault && !settings.vaultWritable)
             if SettingsPanes.isDeviceOnly(key) {
                 Label(SettingsPanes.Mark.deviceOnly.words, systemImage: "laptopcomputer")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).subdued()
             } else if fromVault {
                 Label(SettingsPanes.Mark.fromVault.words, systemImage: "books.vertical")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).subdued()
             } else if kept, settings.followsVault {
                 Label("Kept on this device", systemImage: "laptopcomputer")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).subdued()
             }
         }
         .help(help(fromVault: fromVault, kept: kept))

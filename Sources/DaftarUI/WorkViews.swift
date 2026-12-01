@@ -29,7 +29,7 @@ struct TaskWorkMarks: View {
             HStack(spacing: 8) {
                 if let waiting = task.task.waiting {
                     Label { Text(TaskRow.plain(waiting)) } icon: { Image(systemName: "person").accessibilityHidden(true) }
-                        .foregroundStyle(.secondary)
+                        .subdued()
                         .accessibilityLabel("Waiting for \(TaskRow.plain(waiting))")
                 }
                 if let mark {
@@ -49,7 +49,7 @@ struct TaskWorkMarks: View {
                     Text(epic.name)
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Palette.muted.opacity(0.14), in: Capsule())
-                        .foregroundStyle(.secondary)
+                        .subdued()
                         .accessibilityLabel("Epic \(epic.name)")
                 }
             }
@@ -111,7 +111,7 @@ struct WaitingForSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Waiting for").font(.title3.weight(.semibold))
-            Text(TaskRow.plain(request.task.task.text)).foregroundStyle(.secondary).lineLimit(2)
+            Text(TaskRow.plain(request.task.task.text)).subdued().lineLimit(2)
             TextField("Who? (optional)", text: $who)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
@@ -154,7 +154,7 @@ struct BlockerPickerSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Blocked by").font(.title3.weight(.semibold))
-            Text(TaskRow.plain(request.task.task.text)).foregroundStyle(.secondary).lineLimit(2)
+            Text(TaskRow.plain(request.task.task.text)).subdued().lineLimit(2)
             BlockerList(excluding: request.task.id) { blocker in
                 withMotion(.snappy) { _ = store.linkTasks(blocked: request.task, blocker: blocker) }
                 dismiss()
@@ -195,7 +195,7 @@ struct BlockerList: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(TaskRow.plain(task.task.text)).lineLimit(2)
                         Text(Vault.title(of: task.path) + (task.task.section.isEmpty ? "" : " › \(task.task.section)"))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).subdued()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -398,7 +398,7 @@ struct EpicsBoardView: View {
                     Text("Closed").font(.subheadline.weight(.semibold))
                     Spacer()
                     Text("\(count)").font(.caption.monospacedDigit().weight(.semibold))
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).subdued().accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
             }
@@ -413,7 +413,7 @@ struct EpicsBoardView: View {
                 HStack {
                     Text(column.status.capitalized)
                     Spacer()
-                    Text("\(column.cards.count)").monospacedDigit().foregroundStyle(.secondary)
+                    Text("\(column.cards.count)").monospacedDigit().subdued()
                 }
                 .font(.callout)
                 .padding(.horizontal, 12).padding(.vertical, 7)
@@ -518,7 +518,7 @@ struct EpicCardView: View {
                     Text(epic.name).font(.headline).lineLimit(2)
                     if !epic.context.isEmpty || epic.tag != nil {
                         Text([epic.context, epic.tag].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.caption).subdued().lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -531,7 +531,7 @@ struct EpicCardView: View {
             if let ratio = progress.ratio {
                 HStack(spacing: 6) {
                     ProgressView(value: ratio).tint(color)
-                    Text("\(progress.done)/\(progress.total)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(progress.done)/\(progress.total)").font(.caption.monospacedDigit()).subdued()
                 }
             }
             if progress.blocked > 0 || progress.waiting > 0 {
@@ -617,7 +617,7 @@ struct EpicPanel: View {
 
     private func list(_ notes: [(key: String, value: [VaultTask])], empty: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if empty { Text("No open tasks.").foregroundStyle(.secondary) }
+            if empty { Text("No open tasks.").subdued() }
             ForEach(notes, id: \.key) { note, tasks in
                 Text(Vault.title(of: note)).font(.caption.weight(.semibold)).foregroundStyle(Palette.aqua)
                 ForEach(tasks) { task in

@@ -55,7 +55,7 @@ struct WelcomeView: View {
                     .frame(maxWidth: 420)
             } else {
                 Text(EmptyStates.firstRun().line)
-                    .multilineTextAlignment(.center).frame(maxWidth: 380).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).frame(maxWidth: 380).subdued()
             }
             Button(EmptyAction.openVault.label) { chooseVault(store) }
                 .keyboardShortcut(.defaultAction)
@@ -63,7 +63,7 @@ struct WelcomeView: View {
             if !vaults.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Recent vaults")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.semibold)).subdued()
                         .padding(.horizontal, 8).padding(.bottom, 4)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(vaults) { vault in
@@ -74,7 +74,7 @@ struct WelcomeView: View {
                 .padding(.top, 8)
             }
             Text("Any folder of Markdown notes works. With Git, Daftar also syncs it. You can drop a folder here.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).subdued()
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
         }
@@ -109,7 +109,7 @@ struct WelcomeVaultRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: vault.missing ? "questionmark.folder" : "folder")
-                    .foregroundStyle(.secondary).frame(width: 20).accessibilityHidden(true)
+                    .subdued().frame(width: 20).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(vault.name)
                     Text(vault.missing ? "\(vault.folder) · missing" : vault.folder)

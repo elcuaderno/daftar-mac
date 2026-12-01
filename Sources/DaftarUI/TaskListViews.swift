@@ -165,15 +165,15 @@ struct TaskRow: View {
         return HStack(spacing: 5) {
             if showsPlace {
                 Text(Vault.title(of: task.path)).foregroundStyle(Palette.aqua)
-                if !task.task.group.isEmpty { Text("› \(task.task.group)").foregroundStyle(.secondary) }
+                if !task.task.group.isEmpty { Text("› \(task.task.group)").subdued() }
             }
             // The heading under the project, which the project's own heading does not say.
             if task.task.section != task.task.group, !task.task.section.isEmpty {
-                Text("› \(task.task.section)").foregroundStyle(.secondary)
+                Text("› \(task.task.section)").subdued()
             }
             if let parent = row?.parent {
                 Label(Self.plain(parent), systemImage: "arrow.turn.down.right")
-                    .foregroundStyle(.secondary)
+                    .subdued()
                     .help("A sub-task of: \(Self.plain(parent))")
             }
             if let progress = row?.progress {
@@ -189,7 +189,7 @@ struct TaskRow: View {
                 Button { store.todayFolds.flipWhole(task.id) } label: {
                     Image(systemName: whole ? "chevron.up" : "ellipsis")
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .buttonStyle(.plain).subdued()
                 .help(whole ? "Show less" : "Show the whole task")
                 .accessibilityLabel(whole ? "Show less" : "Show the whole task")
             }
@@ -332,7 +332,7 @@ struct TaskListCard: View {
             // The folds are the store's, kept for the vault: this view goes each time a note is opened.
             let kept = store.todayFolds.folds
             Card(title: title, symbol: symbol, color: color, count: tasks.count) {
-                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if let note { Text(note).font(.caption).subdued() }
                 // Lazy: only the rows on screen are made. Two hundred overdue
                 // tasks made the page 135 MB the first time it showed.
                 LazyVStack(alignment: .leading, spacing: 12) {
@@ -362,9 +362,9 @@ struct TaskListCard: View {
         return Button { flip(fold) } label: {
             HStack(spacing: 6) {
                 Image(systemName: open ? "chevron.down" : "chevron.right")
-                    .font(.caption2.weight(.bold)).foregroundStyle(.secondary).frame(width: 12)
+                    .font(.caption2.weight(.bold)).subdued().frame(width: 12)
                 Text(Vault.title(of: section.path)).foregroundStyle(Palette.aqua)
-                if !section.project.isEmpty { Text("› \(section.project)").foregroundStyle(.secondary) }
+                if !section.project.isEmpty { Text("› \(section.project)").subdued() }
                 Text("\(section.count)")
                     .font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
                     .padding(.horizontal, 6).padding(.vertical, 1)
@@ -433,7 +433,7 @@ struct TaskListCard: View {
             let open = store.todayFolds.folds.showsSubTasks(card: cardID, row: row.id, children: row.children.count)
             Button { flip(id) } label: {
                 Label(Spoken.count(row.children.count, "sub-task"), systemImage: open ? "chevron.down" : "chevron.right")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).subdued()
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

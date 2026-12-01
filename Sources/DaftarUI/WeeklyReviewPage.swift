@@ -64,7 +64,7 @@ struct WeeklyReviewPage: View {
                 }
                 if written == nil {
                     Text("A preview of \(path), not in the vault yet.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).subdued()
                 }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")

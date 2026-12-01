@@ -593,7 +593,7 @@ struct SearchResults: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(Vault.title(of: path)).font(.headline).lineLimit(1)
                                     Text(path.split(separator: "/").dropLast().joined(separator: " › "))
-                                        .font(.caption).faint().lineLimit(1)
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -620,7 +620,7 @@ struct SearchResults: View {
                                 Text(highlighted(hit.snippet)).font(.callout).foregroundStyle(.secondary).lineLimit(3)
                             }
                             Text(hit.path.split(separator: "/").dropLast().joined(separator: " › "))
-                                .font(.caption).faint().lineLimit(1)
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .padding(.vertical, 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1125,7 +1125,7 @@ struct LinkRow: View {
                 Text(Vault.isNote(path) ? Vault.title(of: path) : String(path.split(separator: "/").last ?? "")).lineLimit(1)
                 let folder = path.split(separator: "/").dropLast().joined(separator: " › ")
                 if !folder.isEmpty {
-                    Text(folder).font(.caption).faint().lineLimit(1)
+                    Text(folder).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }

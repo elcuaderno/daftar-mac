@@ -153,7 +153,7 @@ struct BoardHeader: View {
             .accessibilityValue(file.map(Vault.title(of:)) ?? "All Notes")
             if file != nil {
                 Button { file = nil } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).padding(.trailing, 7).contentShape(Rectangle())
+                    Image(systemName: "xmark.circle.fill").subdued().padding(.trailing, 7).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Show all notes")
@@ -201,7 +201,7 @@ struct BoardHeader: View {
 
     private var filter: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").subdued().accessibilityHidden(true)
             TextField("Filter", text: $query).textFieldStyle(.plain).frame(minWidth: 110, idealWidth: 150, maxWidth: 220)
                 .accessibilityLabel("Filter tasks")
                 .focused(filterFocus)
@@ -210,7 +210,7 @@ struct BoardHeader: View {
                     onEscape()
                 }
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").subdued() }
                     .buttonStyle(.plain)
                     .help("Clear the filter")
                     .accessibilityLabel("Clear the filter")

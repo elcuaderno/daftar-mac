@@ -50,7 +50,7 @@ struct PageHeaderView<Controls: View>: View {
             HStack(spacing: 8) {
                 Text(summary)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .subdued()
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(summary)
@@ -115,14 +115,14 @@ struct EmptyStateView: View {
                 if !compact {
                     Image(systemName: Self.symbol(state.icon))
                         .font(.system(size: 48, weight: .regular))
-                        .foregroundStyle(.secondary)
+                        .subdued()
                         .padding(.bottom, 4)
                 }
                 Text(state.title)
                     .font(compact ? .headline : .title2.bold())
                 Text(LocalizedStringKey(state.line))
                     .font(compact ? .callout : .body)
-                    .foregroundStyle(.secondary)
+                    .subdued()
                     .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.center)

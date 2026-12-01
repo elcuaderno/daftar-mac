@@ -80,7 +80,7 @@ struct JobBoardView: View {
             Text("Booked in the next \(Self.eventDays) days").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.green)
                 .accessibilityAddTraits(.isHeader)
             if events.isEmpty {
-                Text("Nothing is booked in the next \(Self.eventDays) days.").font(.callout).foregroundStyle(.secondary)
+                Text("Nothing is booked in the next \(Self.eventDays) days.").font(.callout).subdued()
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 10) {
@@ -141,7 +141,7 @@ struct JobBoardView: View {
                     Text("Closed").font(.subheadline.weight(.semibold))
                     Spacer()
                     Text("\(count)").font(.caption.monospacedDigit().weight(.semibold))
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).subdued().accessibilityHidden(true)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .contentShape(Rectangle())
@@ -159,7 +159,7 @@ struct JobBoardView: View {
                     Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
                     Text(JobSearch.title(column.stage))
                     Spacer()
-                    Text("\(column.applications.count)").monospacedDigit().foregroundStyle(.secondary)
+                    Text("\(column.applications.count)").monospacedDigit().subdued()
                 }
                 .font(.callout)
                 .padding(.horizontal, 12).padding(.vertical, 7)
@@ -261,7 +261,7 @@ struct JobCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(application.company).font(.headline).lineLimit(1)
                     if let role = JobText.role(application) {
-                        Text(role).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(role).font(.caption).subdued().lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)
@@ -287,7 +287,7 @@ struct JobCard: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(passed ? Palette.red : Palette.green)
                     if let step = application.nextStep {
-                        Text(step).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(step).font(.caption).subdued().lineLimit(2)
                     }
                     if let prep = application.prep {
                         Button { model.open(prep, store: store) } label: { Label("Preparation", systemImage: "doc.text.magnifyingglass") }
@@ -340,7 +340,7 @@ struct JobEventTile: View {
                 Text(JobText.when(application) ?? "").font(.caption.weight(.bold)).foregroundStyle(Palette.green)
                 Text(application.company).font(.callout.weight(.semibold)).lineLimit(1)
                 if let step = application.nextStep {
-                    Text(step).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(step).font(.caption).subdued().lineLimit(2)
                 }
                 if let prep = application.prep {
                     Button { model.open(prep, store: store) } label: { Label("Preparation", systemImage: "doc.text.magnifyingglass") }
@@ -389,7 +389,7 @@ struct NextJobEventCard: View {
             case .nothingBooked? where saysNothingBooked:
                 Card(title: "Next in the job search", symbol: "briefcase.fill", color: Palette.green) {
                     HStack {
-                        Text("Nothing booked").foregroundStyle(.secondary)
+                        Text("Nothing booked").subdued()
                         Button("Job Search") { model.page = .jobs }.buttonStyle(.link)
                     }
                     .font(.callout)
@@ -416,7 +416,7 @@ private struct ChannelsTable: View {
                 Text("Past applied").gridColumnAlignment(.trailing)
                 Text("Rate").gridColumnAlignment(.trailing)
             }
-            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .font(.caption.weight(.semibold)).subdued()
             Divider()
             ForEach(channels, id: \.channel) { channel in
                 GridRow {

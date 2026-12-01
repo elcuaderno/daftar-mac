@@ -109,7 +109,7 @@ struct VaultSettingsHeader: View {
         Section {
             HStack(alignment: .firstTextBaseline) {
                 Text(SettingsPanes.vaultHeader(name: store.name, readOnly: store.readOnly, hasFile: file))
-                    .foregroundStyle(.secondary)
+                    .subdued()
                 Spacer()
                 if file {
                     Button(EmptyAction.openDaftarToml.label) { openDaftarToml(store: store) }
@@ -185,7 +185,7 @@ struct ListedSetting: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(values.isEmpty ? "Not set in the vault" : values.joined(separator: "\n"))
                     .font(values.isEmpty ? .callout : .callout.monospaced())
-                    .foregroundStyle(.secondary)
+                    .subdued()
                     .multilineTextAlignment(.trailing)
                     .textSelection(.enabled)
                 Button(EmptyAction.openDaftarToml.label) { openDaftarToml(store: store, key: row.key) }
@@ -212,7 +212,7 @@ struct OtherSetting: View {
             LabeledContent("This Mac's settings") {
                 HStack {
                     Text(store.settings.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        .foregroundStyle(.secondary).font(.callout.monospaced())
+                        .subdued().font(.callout.monospaced())
                     Button("Show in Finder") { store.settings.revealFile() }
                 }
             }
@@ -444,7 +444,7 @@ struct SettingControl: View {
         case "vaults":
             VStack(alignment: .leading, spacing: 8) {
                 let others = store.listedVaults.filter { !$0.inUse }
-                if others.isEmpty { Text("No other vault").foregroundStyle(.secondary) }
+                if others.isEmpty { Text("No other vault").subdued() }
                 ForEach(others) { VaultRow(vault: $0) }
             }
             .fromVault(key, settings)
@@ -531,7 +531,7 @@ struct SettingControl: View {
                 .help("okf.actor: Mark as Verified signs a concept as human:<this name>")
                 .fromVault(key, settings)
         default:
-            Text(key).foregroundStyle(.secondary)
+            Text(key).subdued()
         }
     }
 
@@ -546,7 +546,7 @@ struct SettingControl: View {
     }
 
     static func keys(_ keys: [String]) -> some View {
-        Text(keys.joined(separator: ", ")).font(.callout.monospaced()).foregroundStyle(.secondary)
+        Text(keys.joined(separator: ", ")).font(.callout.monospaced()).subdued()
             .multilineTextAlignment(.trailing).textSelection(.enabled)
     }
 
@@ -665,7 +665,7 @@ struct HomePictureControl: View {
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(settings.homeImage.isEmpty ? "None" : settings.homeImage)
-                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        .subdued().lineLimit(1).truncationMode(.middle)
                     if missing { Text("Not found").font(.caption).foregroundStyle(Palette.red) }
                 }
                 Spacer(minLength: 0)

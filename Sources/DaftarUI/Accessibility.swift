@@ -27,12 +27,21 @@ private struct MotionAnimation<Value: Equatable>: ViewModifier {
     }
 }
 
-/// The third level of grey, a step darker with Increase Contrast.
+/// The faint grey of a hint, the secondary grey with Increase Contrast.
 private struct Faint: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        if contrast == .increased { content.foregroundStyle(.secondary) } else { content.foregroundStyle(.tertiary) }
+        content.foregroundStyle(contrast == .increased ? Palette.secondaryText : Palette.faintText)
+    }
+}
+
+/// Secondary text on a page, the text's own colour with Increase Contrast.
+private struct Subdued: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(contrast == .increased ? Color.primary : Palette.secondaryText)
     }
 }
 
@@ -41,8 +50,15 @@ extension View {
         modifier(MotionAnimation(animation: animation, value: value))
     }
 
-    /// `.foregroundStyle(.tertiary)`, readable with Increase Contrast.
+    /// A hint's grey (`Palette.faintText`), darker with Increase Contrast.
+    /// Not for a row of a list that selects: a fixed colour does not turn
+    /// white on the selection, so a sidebar row keeps `.secondary`.
     func faint() -> some View { modifier(Faint()) }
+
+    /// Secondary text that reads (`Palette.secondaryText`), in place of
+    /// `.foregroundStyle(.secondary)` on pages, cards and Settings; not on a
+    /// row of a list that selects, which keeps `.secondary`.
+    func subdued() -> some View { modifier(Subdued()) }
 
     /// A row of an icon-free list that acts as a button: one element with
     /// [label], the button trait, selected when [selected], and [action]

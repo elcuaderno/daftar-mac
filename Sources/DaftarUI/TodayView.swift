@@ -210,10 +210,10 @@ struct TodayPage: View {
                     if let modified = store.index.notes[CalendarWeek.path(for: facts.today)]?.modified,
                         let written = EmptyStates.written(Day(date: modified, in: .current), today: facts.today)
                     {
-                        Text(written).font(.caption).foregroundStyle(.secondary)
+                        Text(written).font(.caption).subdued()
                     }
                     if day.meetings.isEmpty {
-                        Text("No meetings today.").foregroundStyle(.secondary)
+                        Text("No meetings today.").subdued()
                     }
                     ForEach(day.meetings) { MeetingRow(meeting: $0) }
                 } else {
@@ -221,7 +221,7 @@ struct TodayPage: View {
                 }
                 if let tomorrow = facts.tomorrow {
                     Divider()
-                    Text(tomorrow).font(.callout).foregroundStyle(.secondary)
+                    Text(tomorrow).font(.callout).subdued()
                 }
             }
         case .slipped:
@@ -349,7 +349,7 @@ struct HolidaysCard: View {
             if coming.count > TodayLayout.holidaysShown {
                 Button { withMotion(.snappy) { whole.toggle() } } label: {
                     Label(whole ? "Show fewer" : "Show all \(coming.count)", systemImage: whole ? "chevron.up" : "chevron.down")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).subdued()
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -495,7 +495,7 @@ struct TimelineCard: View {
                     ForEach(joinable) { MeetingRow(meeting: $0) }
                 }
                 if let footnote {
-                    Text(footnote).font(.callout).foregroundStyle(.secondary)
+                    Text(footnote).font(.callout).subdued()
                 }
             }
         }
@@ -788,10 +788,10 @@ struct EventRow: View {
                 .background(color.opacity(0.14), in: Capsule())
             Text(event.title).foregroundStyle(note == nil ? Color.primary : Palette.link)
             if event.local != event.title {
-                Text(event.local).foregroundStyle(.secondary)
+                Text(event.local).subdued()
             }
             Spacer()
-            Text(Self.short(happening.day)).font(.caption).foregroundStyle(.secondary)
+            Text(Self.short(happening.day)).font(.caption).subdued()
         }
         .lineLimit(1)
         .contentShape(Rectangle())
@@ -865,7 +865,7 @@ struct SlippedWaitingCard: View {
                     ForEach(waiting) { who in
                         let rows = who.tasks.filter { ids.contains($0.id) }
                         if !rows.isEmpty {
-                            Text(who.who).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                            Text(who.who).font(.caption.weight(.semibold)).subdued().padding(.top, 4)
                                 .accessibilityAddTraits(.isHeader)
                             ForEach(rows) { row($0, color: Palette.muted) }
                         }
@@ -884,7 +884,7 @@ struct SlippedWaitingCard: View {
             Button { withMotion(.snappy) { store.todayFolds.flip(fold) } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.caption2.weight(.bold)).foregroundStyle(.secondary).frame(width: 12)
+                        .font(.caption2.weight(.bold)).subdued().frame(width: 12)
                     Text(title).foregroundStyle(color)
                     Text("\(tasks.count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
                         .padding(.horizontal, 6).padding(.vertical, 1)

@@ -279,7 +279,7 @@ struct DrillView: View {
             HStack(spacing: 8) {
                 Text(context)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .subdued()
                     .lineLimit(2)
                 if again {
                     Chip(text: "Again", symbol: "arrow.counterclockwise", color: Palette.red)
