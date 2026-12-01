@@ -1152,13 +1152,22 @@ final class VaultStore {
             return
         }
         do {
-            for (old, new) in move.moves.sorted(by: { $0.key < $1.key }) {
-                let source = root.appending(path: new), destination = root.appending(path: old)
+            // A folder goes back whole, by one rename: its empty folders and the files the index
+            // does not list go with it. Its files are then where the move found them, but for a
+            // folder note renamed with its folder.
+            var moved = move.moves
+            if let folder = move.folder {
+                let destination = root.appending(path: folder.from)
                 try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try manager.moveItem(at: source, to: destination)
+                try VaultMoves.move(root.appending(path: folder.to), to: destination)
+                moved = moved.mapValues { folder.from + $0.dropFirst(folder.to.count) }.filter { $0.key != $0.value }
             }
-            // A folder that moved is gone from its new place once its files are back.
-            if let folder = move.folder { Self.removeEmptyFolders(root.appending(path: folder.to)) }
+            // A change of case only goes through a free name, for a disk that folds case.
+            for (old, new) in moved.sorted(by: { $0.key < $1.key }) {
+                let destination = root.appending(path: old)
+                try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try VaultMoves.move(root.appending(path: new), to: destination)
+            }
             let back = move.reversed
             for (path, texts) in move.touched {
                 try Data(texts.before.utf8).write(to: root.appending(path: back[path] ?? path), options: .atomic)
@@ -1168,16 +1177,6 @@ final class VaultStore {
             report("Undid \(move.action)", .info)
         } catch {
             report("\(error.localizedDescription); nothing more was undone.", .failure)
-        }
-    }
-
-    /// [folder] and the folders in it, when they hold no file.
-    private static func removeEmptyFolders(_ folder: URL) {
-        let manager = FileManager.default
-        guard let items = try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) else { return }
-        for item in items where (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { removeEmptyFolders(item) }
-        if (try? manager.contentsOfDirectory(atPath: folder.path))?.allSatisfy({ $0 == ".DS_Store" }) == true {
-            try? manager.removeItem(at: folder)
         }
     }
 

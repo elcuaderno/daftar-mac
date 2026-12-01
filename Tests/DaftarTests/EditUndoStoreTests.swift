@@ -165,6 +165,41 @@ private let noticePicture = ProcessInfo.processInfo.environment["DAFTAR_NOTICE_P
         #expect(try String(contentsOf: a, encoding: .utf8) == "# New A\n")
     }
 
+    /// A folder goes back whole, with its empty folders and its renamed
+    /// folder note; a change of case only goes back too.
+    @Test func aFolderAndACaseChangeAreTakenBack() async throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: root.appending(path: "Trip/Empty"), withIntermediateDirectories: true)
+        try "# Trip\n".write(to: root.appending(path: "Trip/Trip.md"), atomically: true, encoding: .utf8)
+        try "# Day\n".write(to: root.appending(path: "Trip/Day.md"), atomically: true, encoding: .utf8)
+        try manager.createDirectory(at: root.appending(path: "Alone"), withIntermediateDirectories: true)
+        store.openSynchronously(root)
+        func undone(_ path: String) async throws {
+            #expect(store.undoLastEdit())
+            for _ in 0..<100 where !manager.fileExists(atPath: root.appending(path: path).path) { try await Task.sleep(for: .milliseconds(20)) }
+            for _ in 0..<100 where store.notice?.hasPrefix("Undid") != true { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        _ = try await store.move("Trip", to: "Notes/Journey")
+        #expect(manager.fileExists(atPath: root.appending(path: "Notes/Journey/Journey.md").path))
+        try await undone("Trip/Trip.md")
+        #expect(store.notice == "Undid Rename Folder" || store.notice == "Undid Move Folder")
+        for path in ["Trip/Trip.md", "Trip/Day.md", "Trip/Empty"] { #expect(manager.fileExists(atPath: root.appending(path: path).path), "\(path)") }
+        #expect(!manager.fileExists(atPath: root.appending(path: "Notes/Journey").path))
+        // An empty folder moved and taken back is still a folder.
+        _ = try await store.move("Alone", to: "Notes/Alone")
+        try await undone("Alone")
+        #expect(!manager.fileExists(atPath: root.appending(path: "Notes/Alone").path))
+        // A change of case only.
+        _ = try await store.move("Trip/Day.md", to: "Trip/day.md")
+        #expect(try manager.contentsOfDirectory(atPath: root.appending(path: "Trip").path).contains("day.md"))
+        #expect(store.undoLastEdit())
+        for _ in 0..<100 where store.notice?.hasPrefix("Undid") != true && store.notice?.hasSuffix("nothing was undone.") != true {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(store.notice == "Undid Rename Note")
+        #expect(try manager.contentsOfDirectory(atPath: root.appending(path: "Trip").path).contains("Day.md"))
+    }
+
     /// The spec's tests 53 and 56: a single note goes to the Trash with no
     /// question, and its Undo brings it back with its bookmark and its icon.
     @Test func aTrashIsTakenBack() async throws {

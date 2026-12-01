@@ -365,6 +365,14 @@ import Testing
         files.insert("A.md")
         #expect(move.refusal(exists: files.contains, text: { texts[$0] }) == "A could not go back: A.md is taken; nothing was undone.")
         #expect(move.reversed == ["Folder/A.md": "A.md"])
+        // A change of case only: on a disk that folds case the old name is the file itself.
+        let renamed = MoveUndo(moves: ["a.md": "A.md"], touched: [:], folder: nil, said: "", action: "Rename Note")
+        #expect(renamed.refusal(exists: { $0.lowercased() == "a.md" }, text: { _ in nil }) == nil)
+        // A folder: gone from its new place, or its old place taken.
+        let folder = MoveUndo(moves: ["Old/x.md": "New/x.md"], touched: [:], folder: ("Old", "New"), said: "", action: "Rename Folder")
+        #expect(folder.refusal(exists: ["New", "New/x.md"].contains, text: { _ in nil }) == nil)
+        #expect(folder.refusal(exists: ["New/x.md"].contains, text: { _ in nil }) == "New is not there any more; nothing was undone.")
+        #expect(folder.refusal(exists: ["Old", "New", "New/x.md"].contains, text: { _ in nil }) == "New could not go back: Old is taken; nothing was undone.")
     }
 
     // MARK: Settings by group

@@ -281,7 +281,7 @@ public enum VaultMoves {
     }
 
     /// A change of case only goes through a free name, for a disk that folds case.
-    private static func move(_ from: URL, to: URL) throws {
+    public static func move(_ from: URL, to: URL) throws {
         let manager = FileManager.default
         if Slugs.fold(from.path) == Slugs.fold(to.path) {
             let step = to.deletingLastPathComponent().appending(path: to.lastPathComponent + ".daftar-\(UUID().uuidString.prefix(8))")

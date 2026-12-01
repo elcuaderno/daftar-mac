@@ -190,10 +190,18 @@ public struct MoveUndo: Equatable, Sendable {
     /// Why the move cannot go back, as the notice says it; nil when it can.
     /// [exists] says whether a vault path is a file or a folder now, and
     /// [text] what a note holds now.
+    /// An old place that differs from the new one only by case is the
+    /// file itself on a disk that folds case, not a file in the way.
     public func refusal(exists: (String) -> Bool, text: (String) -> String?) -> String? {
+        func taken(_ old: String, _ new: String) -> Bool { exists(old) && Slugs.fold(old) != Slugs.fold(new) }
+        if let folder {
+            let name = String(folder.to.split(separator: "/").last ?? "")
+            if !exists(folder.to) { return "\(name) is not there any more; nothing was undone." }
+            if taken(folder.from, folder.to) { return "\(name) could not go back: \(folder.from) is taken; nothing was undone." }
+        }
         for (old, new) in moves.sorted(by: { $0.key < $1.key }) {
             if !exists(new) { return "\(Vault.title(of: new)) is not there any more; nothing was undone." }
-            if exists(old) { return "\(Vault.title(of: new)) could not go back: \(old) is taken; nothing was undone." }
+            if taken(old, new) { return "\(Vault.title(of: new)) could not go back: \(old) is taken; nothing was undone." }
         }
         for (path, texts) in touched.sorted(by: { $0.key < $1.key }) where text(path) != texts.after {
             return "\(Vault.title(of: path)) changed since; nothing was undone."
