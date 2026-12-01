@@ -16,8 +16,7 @@ let viewsPicture = ProcessInfo.processInfo.environment["DAFTAR_VIEWS_PICTURE"]
 /// the screen locked, the close never ends: each window a test ordered out
 /// kept a thread. Seventy windows into a full run the pool was empty, the
 /// full-text search's fill never started and the main thread waited for it
-/// for ever, and before that Neovim's replies waited for a thread, so
-/// `theViewScrollsWithNeovimsWindow` gave up after five seconds.
+/// for ever.
 final class TestWindow: NSWindow {
     override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool) {
         super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)

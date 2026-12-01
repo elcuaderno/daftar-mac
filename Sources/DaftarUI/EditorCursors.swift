@@ -36,6 +36,9 @@ final class EditorExtras {
     /// A line to put in the middle once the view has a height: the editor
     /// opened at a line before its window laid it out (`center`).
     var pendingCenter: Int?
+    /// A scroll with Neovim (a jump, `zz`) asked for before the view had a
+    /// height: it runs at the first layout that gives it one (`scroll`).
+    var pendingScroll = false
     /// The letter under Neovim's block, in the background's colour, and
     /// the length of the text then.
     var invertedLetter: (NSRange, Int)?

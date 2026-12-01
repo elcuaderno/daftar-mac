@@ -220,6 +220,10 @@ final class EditorContainer: NSView {
             scroll.layoutSubtreeIfNeeded()
             view.center(offset)
         }
+        if let view = scroll.documentView as? NoteTextView, view.extras.pendingScroll, scroll.contentView.bounds.height >= 1 {
+            scroll.layoutSubtreeIfNeeded()
+            view.scrollAfterLayout()
+        }
         onLayout?()
     }
 

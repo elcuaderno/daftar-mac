@@ -144,6 +144,35 @@ let hasNeovim = NeovimClient.locate() != nil
         await session.stop()
     }
 
+    /// A jump asked for before the view has a height is not lost: on a busy
+    /// machine the keys came before the window's first layout, the scroll
+    /// went to a view 0 points high, and the layout put it back at the top
+    /// of the note (`theViewScrollsWithNeovimsWindow` failed in a full run).
+    @Test func aJumpBeforeTheFirstLayoutWaitsForIt() async throws {
+        let long = (1...400).map { "line \($0)" }.joined(separator: "\n") + "\n"
+        try long.write(to: root.appending(path: "Long.md"), atomically: true, encoding: .utf8)
+        controller.load("Long.md")
+        let session = try #require(controller.session)
+        #expect(await eventually { session.state == .running })
+        let clip = try #require(view.enclosingScrollView?.contentView)
+        // The window gives the view no height yet.
+        window.setContentSize(NSSize(width: 800, height: 0))
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(clip.bounds.height < 1)
+        for key in ["3", "0", "0", "G", "z", "z"] { press(key) }
+        let line = (view.string as NSString).range(of: "line 300\n").location
+        #expect(await eventually { view.selectedRange().location == line })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(view.extras.pendingScroll)
+        // Its first layout with a height: the line in the middle.
+        window.setContentSize(NSSize(width: 800, height: 600))
+        window.contentView?.layoutSubtreeIfNeeded()
+        let rect = try #require(view.lineRect(at: line))
+        #expect(abs(rect.midY - clip.bounds.midY) < clip.bounds.height / 4, "line at \(rect.midY), view \(clip.bounds)")
+        #expect(!view.extras.pendingScroll)
+        await session.stop()
+    }
+
     /// An edit and its undo keep the view where it is, with the cursor in
     /// sight. On screen the view jumped after them -- to Neovim's window, or
     /// where TextKit's layout scrolled it; a window off screen does neither,

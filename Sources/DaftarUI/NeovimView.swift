@@ -201,6 +201,12 @@ extension NoteTextView {
     /// frame: on the main queue, a frame was drawn in between, with the
     /// cursor at its new place and the view at its old one, and after `G`
     /// or `gg` that frame laid out and drew a screen nobody saw for 20 ms.
+    /// The scroll that waited for the view's first height, now it has one.
+    func scrollAfterLayout() {
+        guard extras.pendingScroll else { return }
+        scroll()
+    }
+
     private func scrollSoon() {
         guard !scrollPending else { return }
         scrollPending = true
@@ -224,6 +230,14 @@ extension NoteTextView {
         guard let scroll = enclosingScrollView else { return }
         let clip = scroll.contentView
         let height = clip.bounds.height
+        // Not laid out yet: a view 0 points high takes the line to its top,
+        // and the first layout put it back at the top of the note, the jump
+        // lost. The scroll waits for that layout, its place and Neovim's top kept.
+        guard height >= 1 else {
+            extras.pendingScroll = true
+            return
+        }
+        extras.pendingScroll = false
         // A line far off the screen is where TextKit guesses, from what it
         // guesses of the lines above: a code block or a heading is another
         // height, and once laid out the line was hundreds of points away,
