@@ -159,7 +159,10 @@ public enum NoteParser {
         var section = ""
         var project = ""
         // The tasks a following line may be a sub-task of, the outermost first.
+        // They are all in one quote: a line in another (more or fewer `>`)
+        // is under none of them.
         var above: [(indent: Int, line: Int)] = []
+        var openQuote = 0
         for index in front.lineCount..<lines.count {
             let raw = lines[index]
             // Each pattern runs only on a line that has the marks it needs:
@@ -198,6 +201,11 @@ public enum NoteParser {
             }
             for match in code.mayHoldTag ? code.matches(of: tag) : [] where !match.1.allSatisfy({ $0.isNumber || $0 == "/" || $0 == "-" }) {
                 note.tags.append(String(match.1))
+            }
+            let quote = line.utf8.prefix { $0 == 0x20 || $0 == 0x09 || $0 == 0x3E }.reduce(0) { $0 + ($1 == 0x3E ? 1 : 0) }
+            if quote != openQuote {
+                above.removeAll(keepingCapacity: true)
+                openQuote = quote
             }
             if var task = TaskLine.parse(line, line: index, section: section) {
                 task.project = project

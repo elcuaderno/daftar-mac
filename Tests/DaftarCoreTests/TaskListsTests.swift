@@ -107,6 +107,21 @@ import Testing
         #expect(parsed.map(\.indent) == [0, 4, 4, 8, 0, 4, 4])
     }
 
+    /// A task in a quote or a callout is no sub-task of a task outside it,
+    /// and a task after the quote is no sub-task of one inside it.
+    @Test func aTaskInAQuoteIsNoSubTaskOfOneOutside() {
+        let parsed = NoteParser.parse("""
+            - [x] Ship ✅ 2026-11-01
+            >     - [ ] Quoted under nothing
+            > - [ ] Write the post
+            >     - [ ] Draft
+                - [ ] After the quote
+            - [ ] After
+                - [ ] Under
+            """).tasks
+        #expect(parsed.map(\.parent) == [nil, nil, nil, 2, nil, nil, 5])
+    }
+
     @Test func sectionsCutAListByProjectAndFoldSubTasksUnderTheirParents() {
         let note = """
             ## Kit
