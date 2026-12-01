@@ -54,7 +54,7 @@ import Testing
         #expect(redrawn.on)
         #expect(facts.counts.places.today == 2)
         // Midnight: what is due today is overdue tomorrow, and still counts.
-        #expect(await SidebarFacts.counts(store, day: today.adding(days: 1)).places.today == 2)
+        #expect(await SidebarFacts.counts(store, day: today.adding(days: 1), updated: 0).places.today == 2)
     }
 
     @Test func theBoardsNotesAreSortedByTitlesMadeBeforeTheSort() {

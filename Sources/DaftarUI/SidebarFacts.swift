@@ -44,7 +44,10 @@ final class SidebarFacts {
     private func follow() {
         guard let store else { return }
         withObservationTracking {
-            _ = (store.index.files, store.excluded, store.places.reads, store.settings.scratchpadNote, store.settings.jobKeys)
+            _ = (
+                store.index.files, store.excluded, store.places.reads, store.settings.scratchpadNote, store.settings.jobKeys,
+                store.settings.workSettings, store.settings.taskFolders
+            )
         } onChange: { [weak self] in
             Task { @MainActor in self?.follow() }
         }
@@ -64,31 +67,58 @@ final class SidebarFacts {
         }
         if index.tagTree != tagTree { tagTree = index.tagTree }
         if index.tags.count != tagCount { tagCount = index.tags.count }
-        recount(store, day: .today())
+        recount(store, day: .today(), updated: updated.count)
     }
 
     /// The counts being read; the newest asked is the one kept.
     @ObservationIgnored private var counting: Task<Void, Never>?
+    /// What the counts being read, or read last, were made from.
+    @ObservationIgnored private var basis: Basis?
 
-    /// Reads the places' counts again, off the main thread, from the index as it is now.
-    func recount(_ store: VaultStore, day: Day) {
+    /// What the counts are made from: the store's [VaultStore.revision] says
+    /// whether the index or the hidden files changed, without comparing them.
+    private struct Basis: Equatable {
+        var revision: Int
+        var root: URL?
+        var day: Day
+        var inbox: String
+        var folders: [String]
+        var work: WorkSettings
+        var jobs: JobKeys
+        var updated: Int
+    }
+
+    /// Reads the places' counts again, off the main thread, from the index as
+    /// it is now; nothing when nothing they are made from changed (a note
+    /// opened and marked read, a tag folded). [updated] is how many notes
+    /// changed since they were read, the sidebar's own list.
+    func recount(_ store: VaultStore, day: Day, updated: Int? = nil) {
+        let settings = store.settings
+        let basis = Basis(
+            revision: store.revision, root: store.root, day: day, inbox: store.scratchpadPath, folders: settings.taskFolders,
+            work: settings.workSettings, jobs: settings.jobKeys, updated: updated ?? self.updated.count)
+        guard basis != self.basis else { return }
+        self.basis = basis
         counting?.cancel()
         counting = Task { [weak self] in
-            let counts = await Self.counts(store, day: day)
+            let counts = await Self.counts(store, day: day, updated: basis.updated)
             guard !Task.isCancelled, let self, counts != self.counts else { return }
             self.counts = counts
         }
     }
 
-    /// The counts for [day], from the store.
-    static func counts(_ store: VaultStore, day: Day) async -> Counts {
-        let index = store.index, excluded = store.excluded, folders = store.settings.taskFolders, keys = store.settings.jobKeys
-        let work = store.work
-        let inbox = index.files.first { Slugs.fold($0) == Slugs.fold(store.scratchpadPath) }.flatMap { store.text(of: $0) }
-        let updated = store.updatedSinceRead.count
+    /// The counts for [day], from the store; every walk of the vault, and the
+    /// read of the inbox note, off the main thread.
+    static func counts(_ store: VaultStore, day: Day, updated: Int) async -> Counts {
+        let index = store.index, excluded = store.excluded, root = store.root, inboxPath = Slugs.fold(store.scratchpadPath)
+        let settings = store.settings, folders = settings.taskFolders, keys = settings.jobKeys, workSettings = settings.workSettings
         return await Task.detached(priority: .utility) {
             let groups = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders)
+            let work = WorkItems(index: index, settings: workSettings) { !excluded.contains($0) }
             let jobs = JobSearch(index: index, keys: keys) { !excluded.contains($0) }
+            let inbox = root.flatMap { root in
+                index.files.first { Slugs.fold($0) == inboxPath }.flatMap { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
+            }
             let places = PlaceCounts(
                 today: day, inbox: inbox, groups: groups, work: work, jobs: jobs, keys: keys, cardsDue: 0, files: index.files, updated: updated)
             return Counts(day: day, places: places)
