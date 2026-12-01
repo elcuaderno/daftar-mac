@@ -7,52 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-
-const css = readFileSync(new URL("../src/reader.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-
-/** The rules of [text], each `{ selector, body, media }`, with those inside an at-rule under its prelude. */
-function rules(text, media = "") {
-  const out = [];
-  let at = 0;
-  while (at < text.length) {
-    const open = text.indexOf("{", at);
-    if (open < 0) break;
-    let depth = 1;
-    let close = open + 1;
-    while (close < text.length && depth > 0) {
-      if (text[close] === "{") depth++;
-      else if (text[close] === "}") depth--;
-      close++;
-    }
-    const selector = text.slice(at, open).trim();
-    const body = text.slice(open + 1, close - 1);
-    if (selector.startsWith("@media")) out.push(...rules(body, selector));
-    else if (!selector.startsWith("@")) out.push({ selector, body, media });
-    at = close;
-  }
-  return out;
-}
-
-const all = rules(css);
-
-/** The declarations of a rule's body, by property; the last of a property wins. */
-function declarations(body) {
-  const out = {};
-  for (const part of body.split(";")) {
-    const colon = part.indexOf(":");
-    if (colon > 0) out[part.slice(0, colon).trim()] = part.slice(colon + 1).trim();
-  }
-  return out;
-}
-
-const variables = (wanted) =>
-  Object.assign({}, ...all.filter(wanted).map((rule) => Object.fromEntries(Object.entries(declarations(rule.body)).filter(([name]) => name.startsWith("--")))));
-const dark = (rule) => rule.media.includes("prefers-color-scheme: dark");
-const daylight = variables((rule) => rule.selector === ":root" && !rule.media);
-const naz = { ...daylight, ...variables((rule) => rule.selector === ":root" && dark(rule)) };
-const soft = { ...naz, ...variables((rule) => rule.selector === ':root[data-palette="soft"]' && dark(rule)) };
-const palettes = { Daylight: daylight, naz, "naz soft": soft };
+import { all, declarations, palettes, daylight, naz, soft, contrast } from "./css.mjs";
 
 /** The colour the page gives [selector]: the last screen rule that names it, outside any media query. */
 function colorOf(selector) {
@@ -69,16 +24,6 @@ function hex(value, palette) {
   const resolved = name ? palette[name] : value;
   assert.match(resolved ?? "", /^#[0-9a-f]{6}$/i, `${value} is not a plain colour of the palette: the contrast test cannot read it`);
   return resolved;
-}
-
-function luminance(color) {
-  const [r, g, b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-export function contrast(a, b) {
-  const [light, darkest] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (light + 0.05) / (darkest + 0.05);
 }
 
 // Each rule that draws words, and the ground its words stand on.

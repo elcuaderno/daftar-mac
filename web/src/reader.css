@@ -26,6 +26,13 @@
      --table-header-color are the phone's, kept with the copy; the page does
      not use them: the accent is for what can be clicked or must be seen.) */
   --quiet-bar: color-mix(in oklch, var(--text-muted) 45%, var(--background));
+  /* The muted grey on a tinted box (a callout), a third of the way to the
+     text: on the tint the palette's own grey falls under 4.5:1. */
+  --muted-on-tint: color-mix(in srgb, var(--text-muted) 70%, var(--text));
+  --strong-on-tint: color-mix(in srgb, var(--strong-color) 85%, var(--text));
+  /* How strong a highlight's colour is under its words. Under naz's light
+     words a bright tint takes their contrast away, so it is weaker there. */
+  --mark-strength: 32%;
 
   /* Daylight */
   --background: #faf9f5;
@@ -74,7 +81,8 @@
 
   --code-text: #2a2a28;
   --code-keyword: #00707a;
-  --code-string: #5a7a00;
+  /* Chartreuse made darker, to read on the code's ground (it was 4.3:1). */
+  --code-string: #527000;
   --code-literal: #8040a0;
   --code-comment: #6a6a62;
   --code-key: #a85200;
@@ -85,6 +93,7 @@
 @media screen and (prefers-color-scheme: dark) {
   :root {
     /* naz */
+    --mark-strength: 24%;
     --background: #323232;
     --panel: #3a3a35;
     --text: #f5f5f0;
@@ -267,19 +276,19 @@ h5, h6 { font-size: 0.82em; }
 strong { font-weight: 650; color: var(--strong-color); }
 
 p, ul, ol, table, pre, blockquote, .callout { margin: 0 0 1em; }
-mark { background: color-mix(in oklch, var(--highlight-bg) 32%, transparent); color: inherit; border-radius: 3px; padding: 0.05em 0.15em; }
+mark { background: color-mix(in oklch, var(--highlight-bg) var(--mark-strength), transparent); color: inherit; border-radius: 3px; padding: 0.05em 0.15em; }
 hr { height: 1px; border: none; background: var(--rule-color); margin: 2em 0; }
 del { color: var(--strike-color); }
 
 a { color: var(--link-external-color); text-decoration: none; }
 a:hover { text-decoration: underline; }
 a.internal-link { color: var(--link-color); }
-a.internal-link.is-unresolved, span.internal-link.is-unresolved { color: var(--link-color); opacity: 0.6; text-decoration: underline dotted; }
 
 code {
   font-family: var(--font-mono);
   font-size: 0.88em;
-  color: var(--code-inline);
+  /* A little toward the text: Daylight's yellow alone is 4.3:1 on the code's ground. */
+  color: color-mix(in srgb, var(--code-inline) 85%, var(--text));
   background: var(--code-background);
   border-radius: 4px;
   padding: 0.1em 0.3em;
@@ -321,14 +330,14 @@ input.task-list-item-checkbox:hover { transform: scale(1.12); }
 input.task-list-item-checkbox:disabled { cursor: default; opacity: 0.7; }
 li.task-list-item > input, li.task-list-item > p > input { margin-inline: -1.55em 0.5em; }
 /* A closed task of any status is muted and struck on its own line: the tasks under it keep their own look. */
-li.task-list-item.is-checked > .task-line, li.task-list-item.is-checked > p > .task-line, li.task-list-item.is-checked > .query-text { color: var(--done-color); text-decoration: line-through; text-decoration-color: var(--text-faint); }
+li.task-list-item.is-checked > .task-line, li.task-list-item.is-checked > p > .task-line, li.task-list-item.is-checked > .query-text { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--text-faint); }
 /* How many of the tasks under it are closed. */
 .task-progress { display: inline-block; font-size: 0.8em; font-variant-numeric: tabular-nums; color: var(--text-muted); border: 1px solid color-mix(in oklch, var(--text-muted) 35%, transparent); border-radius: 1em; padding: 0 0.5em; text-decoration: none; vertical-align: 0.08em; }
 .task-progress.is-complete { color: var(--spring-green); border-color: color-mix(in oklch, var(--spring-green) 45%, transparent); }
 /* A task's reason and who it waits for, after its text: muted, never struck through. */
 .task-reason, .task-waiting { color: var(--text-muted); font-size: 0.9em; display: inline-block; text-decoration: none; }
 /* Its epic, a small muted chip. */
-.task-epic { color: var(--text-muted); font-size: 0.8em; display: inline-block; text-decoration: none; padding: 0 0.5em; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+.task-epic { color: var(--muted-on-tint); font-size: 0.8em; display: inline-block; text-decoration: none; padding: 0 0.5em; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
 /* What blocks it, in the warning colour: a button that opens the blocker. */
 .task-blocked { font: inherit; font-size: 0.9em; color: var(--orange); background: none; border: 0; padding: 0; cursor: pointer; display: inline-block; text-decoration: none; }
 .task-blocked:hover { text-decoration: underline; }
@@ -365,15 +374,24 @@ img { max-width: 100%; border-radius: 6px; border: 1px solid var(--img-border); 
   --callout-color: var(--blue);
   border-inline-start: 3px solid color-mix(in oklch, var(--callout-color) 35%, transparent);
   background-color: color-mix(in oklch, var(--callout-color) 10%, transparent);
+  /* Muted and bold words (a footnote, a date, a done task) on the tint. */
+  --text-muted: var(--muted-on-tint);
+  --strong-color: var(--strong-on-tint);
   border-radius: 8px;
   padding: 0.7em 1em;
 }
-.callout-title { color: var(--callout-color); font-weight: 650; display: flex; gap: 0.4em; align-items: baseline; }
+/* The title is the kind's colour taken a little toward the text, so it reads
+   on the kind's own tint in every palette (naz's red and warm grey did not);
+   the icon keeps the pure colour. */
+.callout-title { color: color-mix(in srgb, var(--callout-color) 70%, var(--text)); font-weight: 650; display: flex; gap: 0.4em; align-items: baseline; }
 summary.callout-title { cursor: pointer; list-style: none; }
 summary.callout-title::-webkit-details-marker { display: none; }
 summary.callout-title::after { content: "›"; margin-inline-start: auto; transition: transform 0.15s; }
 details[open] > summary.callout-title::after { transform: rotate(90deg); }
 .callout-content { margin-top: 0.4em; }
+/* Inline code on a callout's tint stands on the page's ground: its own box
+   is the tint's colour in Daylight, and showed no box at all. */
+.callout :not(pre) > code { background: var(--background); }
 .callout-content > :last-child { margin-bottom: 0; }
 .callout:not(:has(.callout-content > *)) .callout-content { display: none; }
 /* Daftar's kind-to-accent table (`Blocks.kt`, `CalloutKind.accent`), with
@@ -567,20 +585,24 @@ a.internal-link:not(.attachment) {
   transition: background 0.12s, text-decoration-color 0.12s;
 }
 a.internal-link:hover { text-decoration-color: var(--link-color); background: color-mix(in oklch, var(--link-color) 12%, transparent); }
+/* A link to no note yet: muted words over a dotted line in the link's
+   colour. Never faded: at 60% its words fell to 2.6:1 on Daylight. */
+a.internal-link.is-unresolved, span.internal-link.is-unresolved { color: var(--text-muted); text-decoration: underline dotted; text-decoration-color: var(--link-color); }
 #note a:not(.internal-link):not(.tag):not(.footnote-backref):not([href^="#"])::after {
   content: "↗"; font-size: 0.72em; margin-inline-start: 0.12em; vertical-align: 0.25em; opacity: 0.7;
 }
 a.tag {
   --tag-color: var(--accent);
-  color: var(--tag-color);
-  background: color-mix(in oklch, var(--tag-color) 14%, transparent);
+  /* A chip's words are its colour a little toward the text, to read on its own tint. */
+  color: color-mix(in srgb, var(--tag-color) 70%, var(--text));
+  background: color-mix(in oklch, var(--tag-color) 11%, transparent);
   border-radius: 6px;
   padding: 0.05em 0.5em;
   font-size: 0.9em;
   font-weight: 500;
   transition: background 0.12s;
 }
-a.tag:hover { text-decoration: none; background: color-mix(in oklch, var(--tag-color) 26%, transparent); }
+a.tag:hover { text-decoration: none; background: color-mix(in oklch, var(--tag-color) 20%, transparent); }
 
 code { border-radius: 5px; }
 
@@ -616,7 +638,7 @@ code { border-radius: 5px; }
 }
 .code-lang {
   font-family: var(--font-mono); font-size: 0.72em; font-weight: 600; text-transform: lowercase;
-  color: var(--lang-color); padding: 0 0.45em; order: 1;
+  color: color-mix(in srgb, var(--lang-color) 85%, var(--text)); padding: 0 0.45em; order: 1;
 }
 .code-copy, .code-wrap {
   display: inline-flex; align-items: center; gap: 0.35em;
@@ -770,7 +792,7 @@ iframe.media-pdf { width: 100%; height: 75vh; border: 1px solid var(--table-hair
 .query-group.level-2 { background: none; }
 .query-dates { display: inline-flex; gap: 0.3em; flex-wrap: wrap; vertical-align: 0.05em; }
 /* A date is quiet: its icon and its words, muted. Only what needs the eye has a colour and a ground. */
-.query-date { --date-color: var(--text-muted); color: var(--date-color); border-radius: 1em; font-size: 0.86em; }
+.query-date { --date-color: var(--text-muted); color: color-mix(in srgb, var(--date-color) 70%, var(--text)); border-radius: 1em; font-size: 0.86em; }
 /* A date reads left to right in a Persian line too. */
 .query-date { unicode-bidi: isolate; direction: ltr; }
 /* A chip is one piece: it never breaks between its icon and its day, and a done task's strike does not cross it. */
@@ -778,7 +800,7 @@ iframe.media-pdf { width: 100%; height: 75vh; border: 1px solid var(--table-hair
 .query-date::before { content: ""; display: inline-block; width: 0.95em; height: 0.95em; margin-inline-end: 0.28em; vertical-align: -0.12em; background-color: currentColor; -webkit-mask: var(--chip-icon) center / contain no-repeat; mask: var(--chip-icon) center / contain no-repeat; opacity: 0.85; }
 .query-date + .query-date { margin-inline-start: 0.6em; }
 .query-date.is-due { --date-color: var(--orange); }
-.query-date.is-late, .query-date.is-today, .query-date.is-slipped { background: color-mix(in oklch, var(--date-color) 14%, transparent); padding: 0 0.55em; font-weight: 600; }
+.query-date.is-late, .query-date.is-today, .query-date.is-slipped { background: color-mix(in oklch, var(--date-color) 12%, transparent); padding: 0 0.55em; font-weight: 600; }
 .query-date.is-late { --date-color: var(--red); }
 .query-date.is-today { --date-color: var(--orange); }
 .query-date.is-slipped { --date-color: var(--orange); font-weight: 500; }
@@ -818,7 +840,7 @@ li.task-list-item.is-checked > p > .task-line > :is(.query-date:not(.is-done, .i
   display: inline-block; min-width: 1.3em; text-align: center; font-weight: 700; font-size: 0.85em;
   border-radius: 0.4em; padding: 0 0.25em; margin-inline: 0.45em 0;
   --priority-color: var(--accent);
-  color: var(--priority-color); background: color-mix(in oklch, var(--priority-color) 16%, transparent);
+  color: color-mix(in srgb, var(--priority-color) 70%, var(--text)); background: color-mix(in oklch, var(--priority-color) 12%, transparent);
 }
 .task-priority.is-highest, .task-priority.is-high { --priority-color: var(--red); }
 .task-priority.is-medium { --priority-color: var(--orange); }

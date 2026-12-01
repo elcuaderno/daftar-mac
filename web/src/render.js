@@ -24,7 +24,7 @@ export function isClosed(status) {
 }
 
 /** A colour of the palette for each tag, the same one every time. */
-const TAG_COLORS = ["--orange", "--aqua", "--pink", "--purple", "--chartreuse", "--blue", "--spring-green", "--vivid-yellow", "--red"];
+export const TAG_COLORS = ["--orange", "--aqua", "--pink", "--purple", "--chartreuse", "--blue", "--spring-green", "--vivid-yellow", "--red"];
 
 export function hue(text) {
   let hash = 0;
