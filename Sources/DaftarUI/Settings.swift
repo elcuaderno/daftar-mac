@@ -110,6 +110,8 @@ final class AppSettings {
     private(set) var taskFolders: [String] = []
     /// The job search's stages, `jobs.waiting` and `jobs.closed`.
     private(set) var jobKeys = JobKeys()
+    /// The `[work]` table: the epics' statuses and the archive's rules (`docs/specs/work-items.md`).
+    private(set) var workSettings = WorkSettings()
     /// `[folders."<folder>"]`: a note's direction, folding and template by its folder.
     private(set) var folderRules = FolderRules()
     var shell: String { didSet { write("terminal.shell", .string(shell)) } }
@@ -362,6 +364,8 @@ final class AppSettings {
         if taskFolders != self.taskFolders { self.taskFolders = taskFolders }
         let keys = JobKeys(settings: resolved)
         if keys != jobKeys { jobKeys = keys }
+        let work = WorkSettings(settings: resolved)
+        if work != workSettings { workSettings = work }
         let folders = FolderRules(resolved)
         if folders != folderRules { folderRules = folders }
         shell = resolved.string("terminal.shell") ?? ""

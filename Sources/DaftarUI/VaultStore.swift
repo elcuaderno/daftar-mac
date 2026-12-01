@@ -1173,19 +1173,20 @@ final class VaultStore {
     }
 
     /// Sets [task]'s status to [status] from a status menu, with [reason]
-    /// or none. False when its line no longer holds the task the menu showed.
+    /// and who it is [waiting] for, or none. False when its line no longer
+    /// holds the task the menu showed.
     @discardableResult
-    func setTaskStatus(_ task: VaultTask, to status: Character, reason: String? = nil) -> Bool {
-        afterEditors { self.setTaskStatusNow(task, to: status, reason: reason) }
+    func setTaskStatus(_ task: VaultTask, to status: Character, reason: String? = nil, waiting: String? = nil) -> Bool {
+        afterEditors { self.setTaskStatusNow(task, to: status, reason: reason, waiting: waiting) }
     }
 
-    private func setTaskStatusNow(_ task: VaultTask, to status: Character, reason: String?) -> Bool {
+    private func setTaskStatusNow(_ task: VaultTask, to status: Character, reason: String?, waiting: String?) -> Bool {
         guard let root, url(of: task.path) != nil, index.files.contains(task.path) else { return false }
         let statuses = index.statuses
         do {
             try ownEdit(task.path, in: root, undo: .status) { text in
                 try VaultEdits.setTaskStatus(in: text, line: task.task.line, task: task.task, to: status, reason: reason,
-                                             today: .today(), statuses: statuses)
+                                             waiting: waiting, today: .today(), statuses: statuses)
             }
             changed([task.path])
             requestSync()
@@ -1195,6 +1196,126 @@ final class VaultStore {
             changed([task.path])
             return false
         }
+    }
+
+    // MARK: Work items
+
+    /// The vault's work items (`docs/specs/work-items.md`): epics,
+    /// dependencies, who each task waits for. Worked out again only when
+    /// the index or the `[work]` settings changed.
+    var work: WorkItems {
+        let key = WorkKey(revision: revision, root: root, settings: settings.workSettings)
+        if let cached = workCache, cached.key == key { return cached.items }
+        let excluded = excluded
+        let items = WorkItems(index: index, settings: settings.workSettings) { !excluded.contains($0) }
+        workCache = (key, items)
+        return items
+    }
+
+    private struct WorkKey: Equatable {
+        var revision: Int
+        var root: URL?
+        var settings: WorkSettings
+    }
+
+    @ObservationIgnored private var workCache: (key: WorkKey, items: WorkItems)?
+
+    /// Gives [task] an ID, after the editors save; nothing when it has one.
+    /// False when the line no longer holds the task, or its `🆔` is no ID.
+    @discardableResult
+    func addTaskID(_ task: VaultTask) -> Bool {
+        afterEditors { self.addTaskIDNow(task) != nil }
+    }
+
+    private func addTaskIDNow(_ task: VaultTask) -> String? {
+        guard let root, index.files.contains(task.path) else { return nil }
+        let index = index
+        do {
+            let id = try VaultEdits.addTaskID(VaultEdits.TaskAt(path: task.path, line: task.task.line, text: task.task.text), in: root) {
+                WorkItems.newID(index: index, path: task.path)
+            }
+            places.markRead(task.path)
+            changed([task.path])
+            requestSync()
+            return id
+        } catch {
+            notice = "No ID was added to \(TaskRow.plain(task.task.text)): \(error.localizedDescription)"
+            changed([task.path])
+            return nil
+        }
+    }
+
+    /// Makes [blocked] wait on [blocker], giving the blocker an ID when it has
+    /// none (`docs/specs/work-items.md`, 3.3), after the editors save.
+    @discardableResult
+    func linkTasks(blocked: VaultTask, blocker: VaultTask) -> Bool {
+        afterEditors { self.linkTasksNow(blocked: blocked, blocker: blocker) }
+    }
+
+    private func linkTasksNow(blocked: VaultTask, blocker: VaultTask) -> Bool {
+        guard let root, index.files.contains(blocked.path), index.files.contains(blocker.path) else { return false }
+        let index = index
+        let at = { (task: VaultTask) in VaultEdits.TaskAt(path: task.path, line: task.task.line, text: task.task.text) }
+        do {
+            _ = try VaultEdits.linkTasks(blocked: at(blocked), blocker: at(blocker), in: root) {
+                WorkItems.newID(index: index, path: blocker.path)
+            }
+            for path in Set([blocked.path, blocker.path]) { places.markRead(path) }
+            changed(Set([blocked.path, blocker.path]))
+            requestSync()
+            return true
+        } catch {
+            notice = "\(TaskRow.plain(blocked.task.text)) was not made to wait: \(error.localizedDescription)"
+            changed(Set([blocked.path, blocker.path]))
+            return false
+        }
+    }
+
+    /// Takes the ID [id] out of [blocked]'s `⛔`; the blocker keeps its ID.
+    @discardableResult
+    func unlinkTasks(blocked: VaultTask, id: String) -> Bool {
+        afterEditors { self.unlinkTasksNow(blocked: blocked, id: id) }
+    }
+
+    private func unlinkTasksNow(blocked: VaultTask, id: String) -> Bool {
+        guard let root, index.files.contains(blocked.path) else { return false }
+        do {
+            try VaultEdits.unlinkTasks(blocked: VaultEdits.TaskAt(path: blocked.path, line: blocked.task.line, text: blocked.task.text), id: id, in: root)
+            places.markRead(blocked.path)
+            changed([blocked.path])
+            requestSync()
+            return true
+        } catch {
+            notice = "\(TaskRow.plain(blocked.task.text)) changed in its note. Nothing was written."
+            changed([blocked.path])
+            return false
+        }
+    }
+
+    /// Sets the `status` of [epic]'s note to [status], a card dropped on the
+    /// Epics board: only that property's line is written, with the
+    /// properties form's writer (`docs/specs/work-items.md`, 5.4). False when
+    /// the note's status is no longer the one the card showed.
+    @discardableResult
+    func setEpicStatus(_ epic: Epic, to status: String) -> Bool {
+        afterEditors { self.setEpicStatusNow(epic, to: status) }
+    }
+
+    private func setEpicStatusNow(_ epic: Epic, to status: String) -> Bool {
+        guard let root, url(of: epic.path) != nil, index.files.contains(epic.path) else { return false }
+        let settings = settings.workSettings
+        do {
+            try ownEdit(epic.path, in: root) { try Epic.moved($0, from: epic.status, to: status, settings: settings) }
+            changed([epic.path])
+            requestSync()
+            return true
+        } catch Epic.MoveFailure.unwritable(let reason) {
+            notice = "\(epic.name)'s properties are YAML the form cannot write back the same, so its status was not changed. \(reason)"
+        } catch {
+            notice = "\(epic.name)'s status changed in its note before the drop. Nothing was written."
+            changed([epic.path])
+        }
+        return false
     }
 
     /// Writes the task on [line] of [path] from [fields]. False when the
