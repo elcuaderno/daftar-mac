@@ -15,8 +15,12 @@ public enum TaskMetadata {
     }
 
     nonisolated(unsafe) private static let value = /^[0-9A-Za-z_\/,:. -]{0,32}$/
-    /// A `⛔` list may name many tasks.
-    nonisolated(unsafe) private static let blockedValue = /^[0-9A-Za-z_\/,:. -]{0,512}$/
+    /// A `⛔` list may name many tasks, but only IDs (`docs/specs/work-items.md`,
+    /// 3.3): separated by commas, with spaces around them and empty
+    /// entries, so a sentence after a `⛔` stays the task's text.
+    nonisolated(unsafe) private static let blockedValue = /^[0-9A-Za-z_-]*(?:[ ]*,[ ]*[0-9A-Za-z_-]*)*$/
+    /// The longest `⛔` list.
+    private static let longest = 512
     nonisolated(unsafe) private static let dateValue = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/
     nonisolated(unsafe) private static let trailingTags = /(.*?)((?:\s*#[\p{L}\p{N}_\/-]+)+)/
     private static let dated: Set<String> = ["done", "created", "scheduled", "cancelled", "due", "start"]
@@ -28,7 +32,8 @@ public enum TaskMetadata {
         let kind = symbols[symbol] ?? ""
         if kind == "priority" { return false }
         if dated.contains(kind) { return value.wholeMatch(of: Self.dateValue) != nil }
-        return value.wholeMatch(of: kind == "blocked" ? Self.blockedValue : Self.value) != nil
+        if kind == "blocked" { return value.utf8.count <= Self.longest && value.wholeMatch(of: Self.blockedValue) != nil }
+        return value.wholeMatch(of: Self.value) != nil
     }
 
     /// The sentence and its metadata, in the order written. From the right:

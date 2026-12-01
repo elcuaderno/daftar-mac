@@ -149,6 +149,20 @@ import Testing
         #expect(TaskLine.parse("- [ ] T 🆔 a.b", line: 0, section: "")?.id == nil)
     }
 
+    /// A `⛔` takes a list of IDs (3.3): a sentence after one is the task's
+    /// text, not its dependencies.
+    @Test func aBlockedListTakesOnlyIds() throws {
+        let prose = try #require(TaskLine.parse(
+            "- [ ] Talk to legal ⛔ the contract is stuck with their lawyers, ask again next week", line: 0, section: ""))
+        #expect(prose.text == "Talk to legal ⛔ the contract is stuck with their lawyers, ask again next week")
+        #expect(prose.dependsOn.isEmpty)
+        #expect(TaskLine.withDependency("- [ ] Talk ⛔ ask again next week", "hu-k3f9") == "- [ ] Talk ⛔ ask again next week ⛔ hu-k3f9")
+        let list = try #require(TaskLine.parse("- [ ] T ⛔ a1 , ,b_2, 📅 2026-12-05", line: 0, section: ""))
+        #expect(list.text == "T" && list.dependsOn == ["a1", "b_2"] && list.due == "2026-12-05")
+        let many = (0..<60).map { "hu-k\($0)" }.joined(separator: ",")
+        #expect(TaskLine.parse("- [ ] T ⛔ \(many)", line: 0, section: "")?.dependsOn.count == 60)
+    }
+
     @Test func blockedAndBlocking() throws {
         let root = try Self.vault(["T.md": "- [ ] A 🆔 a1\n- [ ] B ⛔ a1, zz\n- [x] C 🆔 c1\n- [ ] D ⛔ c1\n"])
         defer { try? FileManager.default.removeItem(at: root) }
