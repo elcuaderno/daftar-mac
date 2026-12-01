@@ -242,7 +242,8 @@ import WebKit
         let found = try await elements(DrillView(model: model))
         expectNamedButtons(found)
         #expect(found.contains { $0.name.hasPrefix("Question: Q1. What is a goroutine?. From Go › Part 1") })
-        #expect(found.contains { $0.name == "Review Cards, Card 1 of 1" })
+        // The page's heading, then the progress in words.
+        #expect(found.contains { $0.name == "Review Cards" } && found.contains { $0.name == "Progress: Card 1 of 1" })
         #expect(found.contains { $0.name == "Show Answer" })
         // The answer is not read out before it is shown.
         #expect(!found.contains { $0.value.contains("A function run on its own") || $0.name.contains("A function run on its own") })
