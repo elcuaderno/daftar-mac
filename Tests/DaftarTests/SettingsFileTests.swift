@@ -61,7 +61,7 @@ import Testing
         let url = folder.appending(path: "config.toml")
         let settings = AppSettings(url: url)
         #expect(settings.textWidth == 35 && settings.blockWidth == 60 && settings.readingLine == 18)
-        #expect(ReadingSettings.textWidthTitle(settings.textWidth) == "Text width: 35 em")
+        #expect(SettingControl.textWidthTitle(settings.textWidth) == "Text width: 35 em")
         // The window's steppers: off, then a range.
         settings.textWidth = SettingsPanes.stepped(20, up: false, lowest: 20, highest: 60)
         settings.blockWidth = SettingsPanes.stepped(settings.blockWidth, up: true, lowest: 40, highest: 120, step: 5)
@@ -70,9 +70,9 @@ import Testing
         #expect(text.contains("\ntext_width = 0\n"))
         #expect(text.contains("\nblock_width = 65\n"))
         #expect(text.contains("\nreading_line = 24\n"))
-        #expect(ReadingSettings.textWidthTitle(settings.textWidth) == "Text width: the whole window")
-        #expect(ReadingSettings.blockWidthTitle(0) == "Wide blocks: as wide as the text")
-        #expect(ReadingSettings.readingLineTitle(0) == "Reading line: off")
+        #expect(SettingControl.textWidthTitle(settings.textWidth) == "Text width: the whole window")
+        #expect(SettingControl.blockWidthTitle(0) == "Wide blocks: as wide as the text")
+        #expect(SettingControl.readingLineTitle(0) == "Reading line: off")
         // Each on its own line: the comments above them are the person's still.
         #expect(text.contains("# of the text size: 35 is about 70 letters in SF Pro. 0 is the whole window."))
         // A value written by hand out of range is read as the nearest the app takes.

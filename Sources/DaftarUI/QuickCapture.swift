@@ -252,39 +252,6 @@ struct CaptureView: View {
     }
 }
 
-/// Settings › Capture: the shortcut, the note and the heading.
-struct CaptureSettings: View {
-    @Environment(VaultStore.self) private var store
-
-    var body: some View {
-        @Bindable var settings = store.settings
-        let spec = HotKeySpec.parse(settings.captureHotkey)
-        let problem = QuickCaptureController.shared.model.hotKeyProblem
-        Form {
-            Section {
-                TextField("Shortcut", text: $settings.captureHotkey, prompt: Text("Off"))
-                    .fromVault("capture.hotkey", settings)
-                LabeledContent("Keys") {
-                    Text(spec?.symbols ?? "Off").foregroundStyle(problem == nil ? .secondary : Palette.red)
-                }
-                TextField("Note", text: $settings.captureTarget, prompt: Text("daily"))
-                    .fromVault("capture.target", settings)
-                TextField("Under the heading", text: $settings.captureHeading, prompt: Text("The end of the note"))
-                    .fromVault("capture.heading", settings)
-            } footer: {
-                Text(problem ?? "The shortcut opens the capture panel from any app; it is written as ctrl+opt+n, cmd+shift+space or f13, and empty turns it off. “daily” is today's note, as ⌘3 opens it; a path such as Inbox.md names one note. The heading may hold the day, ## {{date:YYYY-MM-DD}}, so one note gets a section for each day. Return adds the line, ⌘↩ adds it as a task.")
-            }
-            Section {
-                TextField("Scratchpad note", text: $settings.scratchpadNote, prompt: Text("Scratchpad.md"))
-                    .fromVault("scratchpad.note", settings)
-            } footer: {
-                Text("Go to Inbox (\(CommandTable.mac("go.inbox").key)) opens the scratchpad, one inbox note, in the editor, and makes it empty when it is not there yet. To capture into it, name it as the note above.")
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
-
 extension VaultStore {
     /// The note a capture goes to now, before it is made.
     var captureTargetPath: String {

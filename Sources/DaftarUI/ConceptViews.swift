@@ -152,7 +152,7 @@ extension VaultStore {
             return false
         }
         guard let actor = await verifier() else {
-            notice = "Set who you are first: okf.actor in the settings file (Settings › Vault), or user.email in the vault's git config."
+            notice = "Set who you are first: okf.actor in the settings file (Settings › This Vault › Concepts), or user.email in the vault's git config."
             return false
         }
         await flushEditors()

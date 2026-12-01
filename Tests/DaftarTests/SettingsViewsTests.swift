@@ -14,28 +14,40 @@ import Testing
 
     init() throws { views = try AccessibilityTests() }
 
-    func words(_ pane: SettingsPanes.Pane) async throws -> [String] {
-        let found = try await views.elements(SettingsView.content(of: pane), size: CGSize(width: 660, height: 1400))
+    func words(_ page: SettingsPanes.Page) async throws -> [String] {
+        let found = try await views.elements(SettingsView.content(of: page), size: CGSize(width: 660, height: 1400))
         return found.flatMap { [$0.name, $0.value] }.filter { !$0.isEmpty }
     }
 
-    @Test func readingHasTheThreeMeasures() async throws {
-        let words = try await words(.reading)
+    @Test func appearanceHasTheThreeMeasures() async throws {
+        let words = try await words(.appearance)
         #expect(words.contains { $0.contains("Text width: 35 em") }, "\(words)")
         #expect(words.contains { $0.contains("Wide blocks: up to 60 em") })
         #expect(words.contains { $0.contains("Reading line: 18%") })
-        // Under headers, with what belongs to reading and nothing of the app's.
-        for header in SettingsPanes.sections(of: .reading) { #expect(words.contains { $0.caseInsensitiveCompare(header) == .orderedSame }, "\(header)") }
+        // Under headers, with what belongs to the page and nothing of another's.
+        for header in SettingsPanes.sections(of: .appearance) { #expect(words.contains { $0.caseInsensitiveCompare(header) == .orderedSame }, "\(header)") }
         #expect(!words.contains { $0.contains("Dock icon") })
     }
 
-    @Test func everyPaneDrawsItsSections() async throws {
-        for pane in [SettingsPanes.Pane.general, .editor, .files, .git, .notifications, .terminal] {
-            let words = try await words(pane)
-            for header in SettingsPanes.sections(of: pane) {
-                #expect(words.contains { $0.caseInsensitiveCompare(header) == .orderedSame }, "\(pane): \(header) in \(words)")
+    @Test func everyPageDrawsItsSections() async throws {
+        for page in [SettingsPanes.Page.general, .reading, .editor, .notifications, .terminal, .sync, .tasks, .files, .home] {
+            let words = try await words(page)
+            for header in SettingsPanes.sections(of: page) {
+                #expect(words.contains { $0.caseInsensitiveCompare(header) == .orderedSame }, "\(page): \(header) in \(words)")
             }
         }
+    }
+
+    /// The spec's test 57: searching `zoom` finds one row, the text size, under Appearance › Text.
+    @Test func searchingZoomFindsTheTextSize() async throws {
+        let found = try await views.elements(SettingsSearchResults(query: "zoom") { _ in }, size: CGSize(width: 660, height: 800))
+        let words = found.flatMap { [$0.name, $0.value] }.filter { !$0.isEmpty }
+        #expect(words.contains("Appearance › Text"), "\(words)")
+        #expect(words.contains { $0.hasPrefix("Text size: ") })
+        #expect(!words.contains { $0.contains("Font size") })
+        let none = try await views.elements(SettingsSearchResults(query: "zzz") { _ in }, size: CGSize(width: 660, height: 800))
+        // The Settings search's empty state, with Open .daftar.toml.
+        #expect(none.contains { $0.value == "No setting matches “zzz”" } && none.contains { $0.name == "Open .daftar.toml" })
     }
 
     /// The check boxes of [view], in order, each with whether it can be pressed.
@@ -74,10 +86,10 @@ import Testing
     @Test func neovimsRowsAreOffUntilNeovimIsOn() async throws {
         // Six of Writing, two of Modes, then Neovim's: its switch, the slide, the trail and the blur.
         views.store.settings.vimMode = false
-        let off = try await boxes(EditorSettings())
+        let off = try await boxes(SettingsView.content(of: .editor))
         #expect(off == Array(repeating: true, count: 9) + [false, false, false], "\(off)")
         views.store.settings.vimMode = true
-        let on = try await boxes(EditorSettings())
+        let on = try await boxes(SettingsView.content(of: .editor))
         #expect(on == Array(repeating: true, count: 12), "\(on)")
     }
 }

@@ -169,8 +169,18 @@ final class AppSettings {
     var showHidden: Bool { didSet { write("files.show_hidden", .bool(showHidden)) } }
     /// `sidebar.hidden`: the places' rows the sidebar leaves out, by id (`SidebarRows`).
     var sidebarHidden: [String] { didSet { write("sidebar.hidden", .strings(sidebarHidden)) } }
-    /// The `[sidebar]` table read: the rows hidden.
-    var sidebarRows: SidebarRows { SidebarRows(hidden: sidebarHidden) }
+    /// `sidebar.tags_folded`: the Tags section starts folded.
+    var tagsFolded: Bool { didSet { write("sidebar.tags_folded", .bool(tagsFolded)) } }
+    /// The `[sidebar]` table read: the rows hidden, and whether Tags starts folded.
+    var sidebarRows: SidebarRows { SidebarRows(hidden: sidebarHidden, tagsFolded: tagsFolded) }
+    /// `[today] layout`: the short Today, or every section (`TodayLayout.Layout`).
+    var todayLayout: TodayLayout.Layout { didSet { write("today.layout", .string(todayLayout.rawValue)) } }
+    /// The vault's areas, `[areas.<id>]` of its `.daftar.toml`'s shared
+    /// section (`docs/specs/redesign.md`, 2.1): read when the vault opens
+    /// and whenever the file changes, whatever this Mac follows of the vault.
+    private(set) var areas = Areas()
+    /// The open vault's `.daftar.toml` as it is now, for the rows Settings lists.
+    var vaultFile: String { vaultText }
 
     /// Who Mark as Verified signs an OKF concept as (`human:<actor>`); empty is the git email's name.
     var okfActor: String { didSet { write("okf.actor", .string(okfActor)) } }
@@ -283,6 +293,8 @@ final class AppSettings {
         hiddenNames = Self.defaultHiddenNames
         showHidden = false
         sidebarHidden = []
+        tagsFolded = true
+        todayLayout = .short
         okfActor = ""
         load()
         watch()
@@ -404,8 +416,13 @@ final class AppSettings {
         restoreTabs = resolved.bool("window.restore_tabs") ?? true
         hiddenNames = resolved.strings("files.hidden") ?? Self.defaultHiddenNames
         showHidden = resolved.bool("files.show_hidden") ?? false
-        let sidebar = SidebarRows(settings: resolved).hidden
-        if sidebar != sidebarHidden { sidebarHidden = sidebar }
+        let sidebar = SidebarRows(settings: resolved)
+        if sidebar.hidden != sidebarHidden { sidebarHidden = sidebar.hidden }
+        if sidebar.tagsFolded != tagsFolded { tagsFolded = sidebar.tagsFolded }
+        let layout = TodayLayout.Layout(setting: resolved.string("today.layout"))
+        if layout != todayLayout { todayLayout = layout }
+        let areas = Areas(vault: vaultText)
+        if areas != self.areas { self.areas = areas }
         // The computer's own: a vault does not say who its reader is.
         okfActor = file.string("okf.actor") ?? ""
     }

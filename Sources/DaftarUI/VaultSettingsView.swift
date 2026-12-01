@@ -2,13 +2,15 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// Settings › Vault: what this clone is, in its own git config (read-only,
-/// its address, its author and its SSH key), and the app's settings the
-/// vault carries in its `.daftar.toml`. The rules are
-/// `docs/specs/read-only-vault.md` and `vault-config.md` in notes-linux.
-struct VaultSettingsTab: View {
+/// Settings › This Vault › Vaults › This clone: what this clone is, in its
+/// own git config (read-only, its address, its author and its SSH key),
+/// never committed. The rules are `docs/specs/read-only-vault.md` and
+/// `vault-config.md` in notes-linux. [part] is the row of the table it is:
+/// `git.read_only` draws the switch, `git.address` the rest.
+struct CloneSettingsRows: View {
+    var part: String
     @Environment(VaultStore.self) private var store
-    /// The clone's own git config, read when the tab shows and after each change.
+    /// The clone's own git config, read when the row shows and after each change.
     @ViewState private var clone: VaultStore.CloneSettings?
     /// Grows with each read, so the fields take the values git has now.
     @ViewState private var read = 0
@@ -18,64 +20,31 @@ struct VaultSettingsTab: View {
     @ViewState private var generating = false
 
     var body: some View {
-        @Bindable var settings = store.settings
-        Form {
-            Section {
-                ForEach(store.listedVaults) { vault in
-                    VaultRow(vault: vault)
-                }
-                Button("Open Vault…") { chooseVault(store) }
-                    .help("Opens a folder as the vault in use, and adds it to this list")
-            } header: {
-                Text("Vaults")
-            } footer: {
-                Text("One vault is open at a time. Switch changes to another in the running app: the notes you are editing are saved first, and each vault keeps its tabs and reading places. Forget takes a vault out of this list and touches no file.")
-            }
+        VStack(alignment: .leading, spacing: 10) {
             if store.isRepository, let clone {
-                git(clone)
-            }
-            Section {
-                TextField("Verify as", text: $settings.okfActor, prompt: Text("The name of your git email"))
-                    .help("okf.actor: Mark as Verified signs a concept as human:<this name>")
-            } header: {
-                Text("Concepts")
-            } footer: {
-                Text("A note with a type in its properties is a concept, as the Open Knowledge Format has it: the inspector shows who confirmed it and whether it is stale, and Mark as Verified adds your name and the time.")
-            }
-            Section {
-                Toggle("Use the settings the vault carries", isOn: $settings.followsVault)
-                    .help("vault_settings in the settings file. Off, no setting of the app is read from any vault.")
-                if !settings.declinedKeys.isEmpty {
-                    LabeledContent("Declined here") { keys(settings.declinedKeys) }
+                if part == "git.read_only" { readOnly(clone) } else { git(clone) }
+            } else {
+                LabeledContent(part == "git.read_only" ? "Read-only" : "Address") {
+                    Text(store.isRepository ? "Reading…" : "Not a Git repository").foregroundStyle(.secondary)
                 }
-                if !settings.fromVault.isEmpty {
-                    LabeledContent("From the vault") { keys(settings.fromVault.sorted()) }
-                }
-                if !settings.refusedByVault.isEmpty {
-                    LabeledContent("Not taken") { keys(settings.refusedByVault) }
-                        .help("A vault never sets a key that names a program, a file outside the vault, or what leaves this Mac.")
-                }
-            } header: {
-                Text("From the vault")
-            } footer: {
-                Text("A vault may carry settings of the app in the .daftar.toml at its root, and its value wins over this Mac's. Such a setting shows “From the vault” and is changed in that file. To keep this Mac's own value for one, name its key in vault_settings in the settings file.")
             }
         }
-        .formStyle(.grouped)
         .task(id: store.root) { await load() }
         .onChange(of: store.readOnly) { Task { await load() } }
         .onChange(of: store.isRepository) { Task { await load() } }
     }
 
+    private func readOnly(_ clone: VaultStore.CloneSettings) -> some View {
+        Toggle("Read-only", isOn: Binding { clone.readOnly } set: { on in
+            Task {
+                await store.setReadOnly(on)
+                await load()
+            }
+        })
+        .help("Daftar pulls and never writes: no file of the vault changes and no commit is made. For a computer whose key cannot push.")
+    }
+
     @ViewBuilder private func git(_ clone: VaultStore.CloneSettings) -> some View {
-        Section {
-            Toggle("Read-only", isOn: Binding { clone.readOnly } set: { on in
-                Task {
-                    await store.setReadOnly(on)
-                    await load()
-                }
-            })
-            .help("Daftar pulls and never writes: no file of the vault changes and no commit is made. For a computer whose key cannot push.")
             CommitField(title: "Address", prompt: "git@github.com:you/notes.git", value: clone.address) { address in
                 problem = await store.setAddress(address)
                 await load()
@@ -106,11 +75,6 @@ struct VaultSettingsTab: View {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Palette.red)
                     .accessibilityLabel("Not saved. \(problem)")
             }
-        } header: {
-            Text("Git")
-        } footer: {
-            Text("These belong to this clone alone, in its git config (.git/config), and are never committed. An empty field takes the key away. With no name or email here, the vault's own (git.name and git.email in its .daftar.toml) sign the commits, then your git config's.")
-        }
     }
 
     @ViewBuilder private func key(_ clone: VaultStore.CloneSettings) -> some View {
@@ -135,11 +99,6 @@ struct VaultSettingsTab: View {
         .help(foreign
             ? "core.sshCommand was not written by Daftar, so it is not changed here: git config --local core.sshCommand"
             : "The key this clone's ssh uses: core.sshCommand, as ssh -i <key> -o IdentitiesOnly=yes")
-    }
-
-    private func keys(_ keys: [String]) -> some View {
-        Text(keys.joined(separator: ", ")).font(.callout.monospaced()).foregroundStyle(.secondary)
-            .multilineTextAlignment(.trailing).textSelection(.enabled)
     }
 
     private func load() async {
@@ -186,7 +145,7 @@ struct VaultSettingsTab: View {
 
 /// One vault of the list: its name and folder, the one in use marked, a
 /// missing one said so, with Switch and Forget.
-private struct VaultRow: View {
+struct VaultRow: View {
     let vault: VaultStore.ListedVault
     @Environment(VaultStore.self) private var store
 
@@ -293,8 +252,11 @@ private struct FromVault: ViewModifier {
         let kept = settings.keepsOnDevice(key)
         VStack(alignment: .leading, spacing: 3) {
             content.disabled(fromVault && !settings.vaultWritable)
-            if fromVault {
-                Label("From the vault", systemImage: "books.vertical")
+            if SettingsPanes.isDeviceOnly(key) {
+                Label(SettingsPanes.Mark.deviceOnly.words, systemImage: "laptopcomputer")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if fromVault {
+                Label(SettingsPanes.Mark.fromVault.words, systemImage: "books.vertical")
                     .font(.caption).foregroundStyle(.secondary)
             } else if kept, settings.followsVault {
                 Label("Kept on this device", systemImage: "laptopcomputer")
@@ -304,7 +266,9 @@ private struct FromVault: ViewModifier {
         .help(help(fromVault: fromVault, kept: kept))
         .accessibilityHint(fromVault ? "From the vault." : "")
         .contextMenu {
-            if settings.declinedKeys.contains(key) {
+            if SettingsPanes.isDeviceOnly(key) {
+                EmptyView()
+            } else if settings.declinedKeys.contains(key) {
                 Button("Follow the Vault") { settings.followVault(key) }
             } else {
                 Button("Keep on This Device") { settings.keepOnDevice(key) }
@@ -314,6 +278,7 @@ private struct FromVault: ViewModifier {
     }
 
     private func help(fromVault: Bool, kept: Bool) -> String {
+        if SettingsPanes.isDeviceOnly(key) { return "\(key) is this Mac's alone, in its settings file: a vault never sets it." }
         if fromVault, !settings.vaultWritable {
             return "The vault sets \(key) in its .daftar.toml, and this vault cannot be written here. To keep this Mac's own value, add \"\(key)\" to vault_settings in the settings file, or set vault_settings = false."
         }
