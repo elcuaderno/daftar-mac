@@ -745,7 +745,7 @@ struct StatusMenu: View {
         if status.type == .cancelled {
             model?.taskCancel = TaskCancel(task: task, status: status.symbol)
         } else if status.type == .onHold {
-            model?.taskWaiting = TaskWaiting(task: task, status: status.symbol)
+            model?.taskWaiting = TaskWaiting(task: task, status: status.symbol, chosen: true)
         } else {
             withMotion(.snappy) { _ = store.setTaskStatus(task, to: status.symbol) }
         }

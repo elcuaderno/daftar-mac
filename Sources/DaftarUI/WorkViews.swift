@@ -85,7 +85,17 @@ struct TaskWorkMenu: View {
 struct TaskWaiting: Identifiable {
     var task: VaultTask
     var status: Character
+    /// The status was chosen by name (the Status menu), not by a column:
+    /// it is the one written, even when the task is on hold already.
+    var chosen = false
     var id: String { task.id }
+
+    /// The status Set writes: the one chosen; for a move to the Waiting
+    /// column, a task on hold keeps its own status and only who it waits
+    /// for changes.
+    func written(_ statuses: TaskStatuses) -> Character {
+        !chosen && statuses.type(task.task.status) == statuses.type(status) ? task.task.status : status
+    }
 }
 
 /// Asks who a task waits for before it goes on hold
@@ -110,9 +120,7 @@ struct WaitingForSheet: View {
                 Spacer()
                 Button("Back", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.glass)
                 Button("Set") {
-                    let statuses = store.index.statuses
-                    // A task on hold already keeps its own status: only who it waits for changes.
-                    let status = statuses.type(request.task.task.status) == statuses.type(request.status) ? request.task.task.status : request.status
+                    let status = request.written(store.index.statuses)
                     withMotion(.snappy) { _ = store.setTaskStatus(request.task, to: status, waiting: who) }
                     dismiss()
                 }
