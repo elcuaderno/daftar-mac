@@ -14,9 +14,14 @@ import Testing
 /// The second drawing gives the page another window model with the same
 /// state, so SwiftUI runs every body again, as after a change, and the page
 /// shows what it keeps: Ready, with its groups worked out again at each
-/// drawing, took 35 ms, over its budget of 25.
+/// drawing, took 35 ms, over its budget of 25. A CI machine is shared and
+/// two to four times slower, so there every budget is [slack] times longer:
+/// still far under what a page that makes every card takes.
 @MainActor
 @Suite(.serialized) struct PageBudgetTests {
+    /// How many times longer the budgets are on CI (GitHub sets `CI`).
+    static let slack: Double = ProcessInfo.processInfo.environment["CI"] == "true" ? 8 : 1
+
     /// The milliseconds [work] takes.
     static func milliseconds(_ work: () -> Void) -> Double {
         let start = ContinuousClock.now
@@ -32,7 +37,7 @@ import Testing
         let store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
         // The index of every note, the tree, the tags and the full-text search (400 ms).
         let open = Self.milliseconds { store.openSynchronously(root) }
-        #expect(open < 3000, "open: \(open) ms")
+        #expect(open < 3000 * Self.slack, "open: \(open) ms")
         #expect(store.index.notes.count >= 3000)
 
         let model = WindowModel()
@@ -50,13 +55,13 @@ import Testing
                 host.rootView = AnyView(view(model).environment(store))
                 host.layoutSubtreeIfNeeded()
             }
-            #expect(made < first, "\(name): \(made) ms the first time")
+            #expect(made < first * Self.slack, "\(name): \(made) ms the first time")
             guard let again else { return }
             let redrawn = Self.milliseconds {
                 host.rootView = AnyView(view(WindowModel()).environment(store))
                 host.layoutSubtreeIfNeeded()
             }
-            #expect(redrawn < again, "\(name): \(redrawn) ms again")
+            #expect(redrawn < again * Self.slack, "\(name): \(redrawn) ms again")
         }
         // Today draws every row of Do today (2,100 overdue and 1,300 in progress here), so drawn whole
         // again it is a first time; a key that moves the selection draws only what changed (30 ms).
@@ -66,7 +71,7 @@ import Testing
                 _ = TodayKeys(model: model, store: store).perform(.move(1))
                 host.layoutSubtreeIfNeeded()
             }
-            #expect(moved < 150, "Today: \(moved) ms for a key")
+            #expect(moved < 150 * Self.slack, "Today: \(moved) ms for a key")
         }
         show("Upcoming", first: 500) { UpcomingView(model: $0) }  // 30 ms, 1 again
         show("Inbox", first: 600) { InboxView(model: $0) }  // 75 ms, 2 again
@@ -79,6 +84,6 @@ import Testing
         show("Updates", first: 500) { UpdatesView(model: $0) }  // 40 ms, 1 again
         show("Sidebar", first: 1500) { model in NavigationSplitView { SidebarView(model: model) } detail: { Text("Detail") } }  // 110 ms, 5 again
         // The settings search at each key (0.6 ms).
-        #expect(Self.milliseconds { _ = SettingsPanes.find("text") } < 50)
+        #expect(Self.milliseconds { _ = SettingsPanes.find("text") } < 50 * Self.slack)
     }
 }

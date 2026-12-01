@@ -137,11 +137,14 @@ import Testing
             for y in 0..<bitmap.pixelsHigh where ink(x, y) { first = x; break }
         }
         let x = try #require(first)
+        // The chip's height is read in its middle, where the outline is straight on every macOS:
+        // how near its end the curve passes depends on the system (macOS 26 drew nothing 6 pixels in).
         var top = Int.max, bottom = -1, inked = 0
         for y in 0..<bitmap.pixelsHigh {
-            if ink(x + 6, y) { top = min(top, y); bottom = max(bottom, y) }
+            if ink(bitmap.pixelsWide / 2, y) { top = min(top, y); bottom = max(bottom, y) }
             if ink(x, y) { inked += 1 }
         }
+        try #require(bottom > top, "no outline in the chip's middle")
         // At its very end a round outline touches a few rows, not a third of the chip's height.
         #expect(Double(inked) < Double(bottom - top) / 3, "\(inked) rows of \(bottom - top)")
     }
