@@ -91,6 +91,18 @@ import WebKit
         #expect(unnamed.isEmpty, "buttons with no name: \(unnamed.count)", sourceLocation: sourceLocation)
     }
 
+    /// Section 11.1: an empty state is one element, "<title>. <line>", then its button.
+    @Test func anEmptyStateIsOneElementThenItsButton() async throws {
+        let state = EmptyStates.board(EmptyStates.BoardFacts(query: "", note: nil, checklistsWouldShow: false, checklistsWouldMatch: false, anyTask: false, anyOpen: false))
+        for compact in [false, true] {
+            let found = try await elements(EmptyStateView(state: state, compact: compact) { _ in }, size: CGSize(width: 600, height: 400))
+            // Static text says its words as its value.
+            let words = found.map { $0.name.isEmpty ? $0.value : $0.name }.filter { $0.contains("No tasks") || $0.contains("Call Sara") }
+            #expect(words == ["No tasks. A task is a line like - [ ] Call Sara 📅 2026-11-02 in any note."], "\(compact): \(found.map { "\($0.role) \($0.name) \($0.value)" })")
+            #expect(found.filter { $0.role == NSAccessibility.Role.button.rawValue }.map(\.name) == ["New Task"])
+        }
+    }
+
     @Test func todaySaysEachTaskInWords() async throws {
         let found = try await elements(TodayView(model: WindowModel()))
         #expect(found.count > 5)

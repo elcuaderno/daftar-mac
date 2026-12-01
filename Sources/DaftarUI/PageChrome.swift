@@ -90,27 +90,43 @@ struct EmptyStateView: View {
         }
     }
 
+    /// What VoiceOver says of the state, as one element: "<title>. <line>",
+    /// the line's code spans as plain words.
+    static func spoken(_ state: EmptyState) -> String {
+        "\(state.title). \(state.line.replacingOccurrences(of: "`", with: ""))"
+    }
+
     var body: some View {
-        Group {
-            if compact {
-                VStack(spacing: 6) {
-                    Text(state.title).font(.headline)
-                    Text(LocalizedStringKey(state.line)).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    button.controlSize(.small)
+        // ContentUnavailableView's shape and sizes (48-point icon, a title,
+        // a line), drawn here so the words are one element for VoiceOver
+        // and the button the next one: the system view made them three.
+        VStack(spacing: compact ? 6 : 10) {
+            VStack(spacing: compact ? 4 : 8) {
+                if !compact {
+                    Image(systemName: Self.symbol(state.icon))
+                        .font(.system(size: 48, weight: .regular))
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 4)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            } else {
-                ContentUnavailableView {
-                    Label(state.title, systemImage: Self.symbol(state.icon))
-                } description: {
-                    Text(LocalizedStringKey(state.line))
-                } actions: {
-                    button
-                }
+                Text(state.title)
+                    .font(compact ? .headline : .title2.bold())
+                Text(LocalizedStringKey(state.line))
+                    .font(compact ? .callout : .body)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.spoken(state))
+            .accessibilityAddTraits(.isStaticText)
+            button
+                .controlSize(compact ? .small : .regular)
+                .padding(.top, compact ? 0 : 4)
         }
-        .accessibilityElement(children: .contain)
+        .frame(maxWidth: compact ? .infinity : 420)
+        .padding(.vertical, compact ? 8 : 32)
+        // As the system view: the space it is given, its words in the middle.
+        .frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity)
     }
 
     @ViewBuilder private var button: some View {
