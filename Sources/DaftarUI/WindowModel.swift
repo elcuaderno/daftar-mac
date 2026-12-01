@@ -46,6 +46,8 @@ final class WindowModel {
     var todayKeysBack = 0
     /// Quick add's field has the keys: the page's key handler, which hears its keys first, leaves them to it.
     @ObservationIgnored var todayTyping = false
+    /// The groups of Slipped and waiting shown whole, `Show all N` (`slipped`, `waiting`): kept while the app runs.
+    var todayWhole: Set<String> = []
     var showsReady: Bool {
         get { page == .ready }
         set { page = newValue ? .ready : (page == .ready ? nil : page) }
@@ -366,6 +368,41 @@ final class WindowModel {
         if recent.count > 30 { recent.removeLast() }
     }
 
+    /// Move Note to Trash…, the tree's Move to Trash… and its Delete key
+    /// (`docs/specs/redesign.md`, 13.6): a single note goes at once, with
+    /// Undo; a folder, a file over 16 MB or a symbolic link keeps the question.
+    func trash(_ path: String, store: VaultStore) {
+        guard !store.readOnly else {
+            store.notice = VaultStore.readOnlyNotice
+            return
+        }
+        let file = store.url(of: path)
+        let values = file.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey, .isSymbolicLinkKey]) }
+        guard store.index.files.contains(path), values?.isSymbolicLink != true, (values?.fileSize ?? 0) <= TrashUndo.largest else {
+            fileAction = .delete(path)
+            return
+        }
+        Task {
+            do {
+                try await store.trashUndoably(path)
+            } catch {
+                store.report(error.localizedDescription, .failure)
+            }
+        }
+    }
+
+    /// The vault's `.daftar.toml` in the editor of the focused pane, at
+    /// [line] when given: Open .daftar.toml of Settings and of an empty
+    /// state. It is no note, so it is opened here and not by `open`, which
+    /// shows any file but a note's in Finder.
+    func openSettingsFile(line: Int? = nil, store: VaultStore) {
+        guard store.hasSettingsFile else { return }
+        focused.open(".daftar.toml", line: line)
+        page = nil
+        selectedFolder = nil
+        editing = !store.readOnly
+    }
+
     /// The open note read aloud, or the voice stopped.
     func readAloud() {
         guard let path, showsText, let view = readerView else { return }
@@ -612,17 +649,10 @@ final class WindowModel {
             return
         }
         switch place {
-        case .inbox: openScratchpad(store: store)
         case .tasks: page = Page(taskView)
-        case .review: openReview(store: store)
         case .weeklyReview: openWeeklyReview(store: store)
         default: if let page = Page(place) { self.page = page }
         }
-    }
-
-    /// Go to Review (⌘6), until its page: Review Cards when cards are due, else this week's review.
-    func openReview(store: VaultStore) {
-        if store.drill.counts.due > 0 { page = .drill } else { openWeeklyReview(store: store) }
     }
 
     func searchTag(_ tag: String) {
@@ -895,10 +925,19 @@ enum Page: String, Hashable {
     case ready, waiting
     /// The epics on a board (`EpicsBoardView`).
     case epics
+    /// The inbox note's items (`InboxView`).
+    case inbox
+    /// This week's review and the Review Cards that are due (`ReviewView`).
+    case review
+    /// The notes changed since they were last read (`UpdatesView`).
+    case updates
 
     /// The page a place opens, when it is a page.
     init?(_ destination: Destination) {
         switch destination {
+        case .inbox: self = .inbox
+        case .review: self = .review
+        case .updates: self = .updates
         case .today: self = .today
         case .upcoming: self = .upcoming
         case .ready: self = .ready
@@ -942,6 +981,9 @@ enum Page: String, Hashable {
         case .ready: "Ready"
         case .waiting: "Waiting"
         case .epics: "Epics"
+        case .inbox: "Inbox"
+        case .review: "Review"
+        case .updates: "Updates"
         }
     }
 
@@ -956,6 +998,9 @@ enum Page: String, Hashable {
         case .ready: "checkmark.seal"
         case .waiting: "person.crop.circle.badge.clock"
         case .epics: "flag.2.crossed"
+        case .inbox: "tray"
+        case .review: "rectangle.on.rectangle.angled"
+        case .updates: "sparkles"
         }
     }
 }

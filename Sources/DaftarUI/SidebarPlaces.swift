@@ -2,11 +2,12 @@ import DaftarCore
 import SwiftUI
 
 /// The places at the top of the sidebar (`docs/specs/redesign.md` in
-/// notes-linux, sections 3 and 4.1): **Now** (Inbox, Today, Upcoming) and
-/// **Work** (Tasks with its views under it, Job Search, Review), each row
-/// with the place's icon and its count. A row's context menu hides it
-/// (`[sidebar] hidden` in the vault's `.daftar.toml`); a section's header
-/// brings its hidden rows back. A section with every row hidden is not drawn.
+/// notes-linux, sections 3 and 4.1): **Now** (Inbox, Today, Upcoming),
+/// **Work** (Tasks with its views under it, Job Search, Review) and
+/// **Areas** (each area and No area), each row with the place's icon or
+/// the area's badge and its count. A row's context menu hides it (`[sidebar]
+/// hidden` in the vault's `.daftar.toml`); a section's header brings its
+/// hidden rows back. A section with every row hidden is not drawn.
 struct SidebarPlaces: View {
     var model: WindowModel
     var counts: PlaceCounts
@@ -15,15 +16,19 @@ struct SidebarPlaces: View {
     /// The row a page is shown under.
     static func item(of page: Page) -> SidebarItem? {
         switch page {
+        case .inbox: .place(.inbox)
         case .today: .place(.today)
         case .upcoming: .place(.upcoming)
         case .jobs: .place(.jobSearch)
-        case .drill: .place(.review)
+        case .review, .drill: .place(.review)
+        case .updates: .place(.updates)
         case .ready, .waiting, .board, .epics: page.taskView.map { .view($0) }
         }
     }
 
-    /// What choosing a place's row does: the place opens, as its key does.
+    /// What choosing a place's row does: the place opens, as its key does;
+    /// an area's row sets the focus and shows Tasks, and the focused area's
+    /// row clears it.
     static func open(_ place: Place, model: WindowModel, store: VaultStore) {
         switch place {
         case .inbox: model.open(.inbox, store: store)
@@ -32,7 +37,12 @@ struct SidebarPlaces: View {
         case .tasks: model.open(.tasks, store: store)
         case .jobSearch: model.open(.jobSearch, store: store)
         case .review: model.open(.review, store: store)
-        default: break
+        case .updates: model.open(.updates, store: store)
+        case .area(let id):
+            let scope: AreaScope = id.map { .area($0) } ?? .none
+            model.setFocus(model.focus == scope ? nil : scope, store: store)
+            if model.focus != nil { model.open(.tasks, store: store) }
+        case .bookmarks, .files, .tags: break
         }
     }
 
@@ -45,35 +55,58 @@ struct SidebarPlaces: View {
         case .tasks: "checkmark.seal"
         case .jobSearch: "briefcase"
         case .review: "rectangle.on.rectangle.angled"
-        default: "circle"
+        case .updates: "sparkles"
+        case .bookmarks: "star"
+        case .files: "folder"
+        case .tags: "number"
+        case .area: "circle"
         }
     }
 
     static func symbol(_ view: TaskView) -> String { Page(view).symbol }
 
+    /// A place's title; an area's is its name.
+    static func title(_ place: Place, areas: Areas) -> String {
+        if case .area(let id?) = place { return areas.area(id)?.name ?? id }
+        return place.title
+    }
+
     var body: some View {
         let rows = store.settings.sidebarRows
-        let sections = rows.sections().filter { $0.section == .now || $0.section == .work }
+        let areas = store.areas
+        let sections = rows.sections(areas: areas.ids).filter { $0.section != .notes }
         ForEach(sections, id: \.section) { section in
-            Section {
-                ForEach(section.places, id: \.self) { place in
-                    row(place)
-                    if place == .tasks {
-                        ForEach(TaskView.allCases, id: \.self) { view in viewRow(view) }
-                    }
+            if section.section == .areas {
+                Section(isExpanded: Binding { store.treeBook.areas } set: { store.treeBook.areas = $0 }) {
+                    ForEach(section.places, id: \.self) { areaRow($0, areas: areas) }
+                } header: {
+                    header(section.section, rows: rows)
                 }
-            } header: {
-                Text(section.section.title)
-                    .accessibilityAddTraits(.isHeader)
-                    .contextMenu {
-                        let hidden = rows.hiddenPlaces(in: section.section)
-                        Button("Show Hidden Places") {
-                            store.settings.sidebarHidden = rows.hidden.filter { id in !hidden.contains { $0.id == id } }
+            } else {
+                Section {
+                    ForEach(section.places, id: \.self) { place in
+                        row(place)
+                        if place == .tasks {
+                            ForEach(TaskView.allCases, id: \.self) { view in viewRow(view) }
                         }
-                        .disabled(hidden.isEmpty)
                     }
+                } header: {
+                    header(section.section, rows: rows)
+                }
             }
         }
+    }
+
+    private func header(_ section: Place.Section, rows: SidebarRows) -> some View {
+        Text(section.title)
+            .accessibilityAddTraits(.isHeader)
+            .contextMenu {
+                let hidden = rows.hiddenPlaces(in: section)
+                Button("Show Hidden Places") {
+                    store.settings.sidebarHidden = rows.hidden.filter { id in !hidden.contains { $0.id == id } }
+                }
+                .disabled(hidden.isEmpty)
+            }
     }
 
     /// What a row counts, 0 for none, and the count in words.
@@ -84,6 +117,7 @@ struct SidebarPlaces: View {
         case .tasks: (counts.tasks, Spoken.count(counts.tasks, "task") + " ready")
         case .jobSearch: (counts.jobSearch, Spoken.count(counts.jobSearch, "application") + " going")
         case .review: (store.drill.counts.due, Spoken.count(store.drill.counts.due, "card") + " due")
+        case .area(let id): (counts.area(id), Spoken.count(counts.area(id), "open task"))
         default: (0, "")
         }
     }
@@ -109,12 +143,44 @@ struct SidebarPlaces: View {
         .accessibilityValue([number > 0 ? words : nil, dot ? "weekly review not written" : nil].compactMap { $0 }.joined(separator: ", "))
         .help(command?.help ?? place.title)
         .tag(SidebarItem.place(place))
-        .contextMenu {
-            Button("Hide from Sidebar") {
-                store.settings.sidebarHidden = store.settings.sidebarRows.hiding(place, true)
-                announce("\(place.title) hidden from the sidebar")
-            }
+        .contextMenu { hideButton(place) }
+    }
+
+    private func hideButton(_ place: Place) -> some View {
+        Button("Hide from Sidebar") {
+            store.settings.sidebarHidden = store.settings.sidebarRows.hiding(place, true)
+            announce("\(Self.title(place, areas: store.areas)) hidden from the sidebar")
         }
+    }
+
+    /// An area's row: its badge, its name and its open tasks; the focused one marked.
+    private func areaRow(_ place: Place, areas: Areas) -> some View {
+        guard case .area(let id) = place else { return AnyView(EmptyView()) }
+        let area = id.flatMap(areas.area)
+        let title = Self.title(place, areas: areas)
+        let focused = model.focus == (id.map { AreaScope.area($0) } ?? AreaScope.none)
+        let (number, words) = count(place)
+        let badge = store.badge(of: area)
+        return AnyView(
+            Label {
+                Text(title).fontWeight(focused ? .semibold : .regular).foregroundStyle(focused ? badge.color : .primary)
+            } icon: {
+                AreaBadgeView(badge: badge)
+            }
+            .badge(number)
+            .listRowBackground(focused ? RoundedRectangle(cornerRadius: 6).fill(badge.color.opacity(0.16)).padding(.horizontal, 10) : nil)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(title)
+            .accessibilityValue([number > 0 ? words : nil, focused ? "focused" : nil].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityAddTraits(focused ? .isSelected : [])
+            .help(focused ? "Clear the focus on \(title)" : "Focus on \(title)")
+            .tag(SidebarItem.place(place))
+            .contextMenu {
+                Button(focused ? "Clear Focus" : "Focus on \(title)") {
+                    model.setFocus(focused ? nil : (id.map { .area($0) } ?? AreaScope.none), store: store)
+                }
+                hideButton(place)
+            })
     }
 
     private func viewRow(_ view: TaskView) -> some View {

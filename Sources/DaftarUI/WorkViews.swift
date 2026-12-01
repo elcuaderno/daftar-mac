@@ -234,22 +234,34 @@ struct WorkListView: View {
 
     var body: some View {
         let work = store.work
+        let focus = model.focus
+        // The focus narrows the lists to its area's notes; what blocks a task is still read from every note.
+        let keep = { (path: String) in store.holds(path, in: focus) }
         let groups: [(title: String, subtitle: String?, tasks: [VaultTask])] = switch kind {
         case .ready:
-            work.ready(today: .today()).map { (Vault.title(of: $0.path), $0.heading.isEmpty ? nil : $0.heading, $0.tasks.map { work.tasks[$0] }) }
+            work.ready(today: .today(), within: keep).map { (Vault.title(of: $0.path), $0.heading.isEmpty ? nil : $0.heading, $0.tasks.map { work.tasks[$0] }) }
         case .waiting:
-            work.waiting().map { ($0.who, nil, $0.tasks.map { work.tasks[$0] }) }
+            work.waiting(within: keep).map { ($0.who, nil, $0.tasks.map { work.tasks[$0] }) }
         }
+        let count = groups.reduce(0) { $0 + $1.tasks.count }
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 PageHeaderView(
                     title: kind == .ready ? "Ready" : "Waiting",
-                    summary: PageHeader.summary(kind == .ready ? PageHeader.ready(work, today: .today()) : PageHeader.waiting(work)),
+                    summary: PageHeader.summary(kind == .ready
+                        ? .ready(tasks: count, notes: Set(groups.flatMap { $0.tasks.map(\.path) }).count)
+                        : .waiting(tasks: count, people: groups.filter { $0.title != "Someone" }.count)),
                     help: kind == .ready
                         ? "The open tasks to do now: not on hold, not blocked, and not started or scheduled later"
-                        : "The open tasks waiting on someone: on hold, or with a person to wait for")
+                        : "The open tasks waiting on someone: on hold, or with a person to wait for",
+                    focus: model)
                 if groups.isEmpty {
-                    EmptyStateView(state: empty(work).writable(!store.readOnly)) { model.run($0, store: store) }
+                    let whole = kind == .ready ? !work.ready(today: .today()).isEmpty : !work.waiting().isEmpty
+                    if let focus, whole {
+                        EmptyStateView(state: EmptyStates.narrowed(store.name(of: focus), icon: kind == .ready ? "ready" : "waiting")) { model.run($0, store: store) }
+                    } else {
+                        EmptyStateView(state: empty(work).writable(!store.readOnly)) { model.run($0, store: store) }
+                    }
                 }
                 ForEach(groups.indices, id: \.self) { at in
                     let group = groups[at]
@@ -297,14 +309,18 @@ struct EpicsBoardView: View {
 
     var body: some View {
         let work = store.work
-        let board = work.board()
+        let focus = model.focus
+        let board = work.board { store.holds($0, in: focus) }
+        let epics = work.epics.values.filter { store.holds($0.path, in: focus) }
         VStack(spacing: 0) {
-            header(work)
-            if work.epics.isEmpty {
+            header(epics)
+            if let focus, epics.isEmpty, !work.epics.isEmpty {
+                EmptyStateView(state: EmptyStates.narrowed(store.name(of: focus), icon: "epics")) { model.run($0, store: store) }
+            } else if work.epics.isEmpty {
                 let state = EmptyStates.noEpics(folder: model.currentFolder, firstStatus: work.settings.epicStatuses.first ?? "backlog")
                 EmptyStateView(state: state.writable(!store.readOnly)) { model.run($0, store: store) }
-            } else if work.epics.values.allSatisfy(\.closed), !showsClosed {
-                EmptyStateView(state: EmptyStates.epicsClosed(work.epics.count)) { action in
+            } else if epics.allSatisfy(\.closed), !showsClosed {
+                EmptyStateView(state: EmptyStates.epicsClosed(epics.count)) { action in
                     if action == .showClosed { withMotion(.snappy) { showsClosed = true } }
                 }
             } else {
@@ -325,9 +341,9 @@ struct EpicsBoardView: View {
         .background(Palette.background)
     }
 
-    private func header(_ work: WorkItems) -> some View {
-        let closed = work.epics.values.filter(\.closed).count
-        return PageHeaderView(title: "Epics", summary: PageHeader.summary(.epics(open: work.epics.count - closed, closed: closed))) {
+    private func header(_ epics: [Epic]) -> some View {
+        let closed = epics.filter(\.closed).count
+        return PageHeaderView(title: "Epics", summary: PageHeader.summary(.epics(open: epics.count - closed, closed: closed)), focus: model) {
             Toggle(isOn: Binding(get: { showsClosed }, set: { on in withMotion(.snappy) { showsClosed = on } })) {
                 Label("Closed", systemImage: "archivebox")
             }

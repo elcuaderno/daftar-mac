@@ -126,7 +126,7 @@ enum UndoMenu {
     /// What the action on the undo manager depends on.
     struct Key: Equatable {
         var edits: Int
-        var last: EditUndo?
+        var last: Undoable?
         var editing: Bool
     }
 

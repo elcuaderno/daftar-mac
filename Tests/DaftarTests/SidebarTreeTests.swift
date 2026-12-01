@@ -32,7 +32,7 @@ import Testing
         store.treeBook.set("Work", open: true)
         store.treeBook.set("Work/Clients", open: true)
         store.treeBook.set("Life", open: true)
-        store.treeBook.updated = false
+        store.treeBook.areas = false
         // A renamed folder stays open under its new name, and a deleted one is forgotten.
         _ = try await store.move("Work/Clients", to: "Work/People")
         #expect(store.treeBook.expansion.open == ["Work", "Work/People", "Life"])
@@ -47,7 +47,7 @@ import Testing
         // A new launch: another store, on the same vault and the same state folder.
         let again = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
         again.openSynchronously(root)
-        #expect(again.treeBook.expansion == TreeExpansion(open: ["Work", "Work/People"], tags: false, updated: false))
+        #expect(again.treeBook.expansion == TreeExpansion(open: ["Work", "Work/People"], tags: false, areas: false))
     }
 
     @Test func aFolderThatWentAwayWhileTheAppWasShutIsForgotten() throws {

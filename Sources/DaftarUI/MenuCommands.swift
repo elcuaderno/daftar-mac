@@ -177,7 +177,7 @@ struct NoteCommands: Commands {
                     .disabled(window?.editing != true || none)
                 TableCommand(id: "note.set-icon") { if let path { window?.iconTarget = IconTarget(path: path, folder: false) } }
                     .disabled(none || readOnly)
-                TableCommand(id: "note.trash") { if let path { window?.fileAction = .delete(path) } }
+                TableCommand(id: "note.trash") { if let path { window?.trash(path, store: store) } }
                     .disabled(none || readOnly)
             }
             Divider()
@@ -285,6 +285,22 @@ struct GoCommands: Commands {
                 go("go.weekly-review", to: .weeklyReview)
                 go("go.review-cards", to: .reviewCards)
             }
+            // The focus, in a vault with areas (`docs/specs/redesign.md`, 6.1).
+            if !store.areas.isEmpty {
+                Divider()
+                TableCommand(id: "go.focus") { window?.tabs?.focusMenuRequests += 1 }
+                    .disabled(window == nil)
+                TableCommand(id: "go.clear-focus") { if let window { window.setFocus(nil, store: store) } }
+                    .disabled(window?.focus == nil)
+                if let tabs = window?.tabs {
+                    Menu("Focus") {
+                        ForEach(store.areas.list) { area in
+                            Button("Focus on \(area.name)") { tabs.setFocus(.area(area.id), store: store) }
+                        }
+                        Button("Focus on No Area") { tabs.setFocus(AreaScope.none, store: store) }
+                    }
+                }
+            }
             Divider()
             Group {
                 TableCommand(id: "go.home") { window?.goHome() }
@@ -314,6 +330,8 @@ struct GoCommands: Commands {
                 .disabled(window?.showsText != true || window?.editing == true)
             TableCommand(id: "go.link-hints-tab") { window?.linkHints(newTab: true) }
                 .disabled(window?.showsText != true || window?.editing == true)
+            Divider()
+            go("go.updates", to: .updates)
         }
     }
 }

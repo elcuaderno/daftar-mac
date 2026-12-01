@@ -52,11 +52,11 @@ final class TreeBook {
         }
     }
 
-    var updated: Bool {
-        get { expansion.updated }
+    var areas: Bool {
+        get { expansion.areas }
         set {
             var next = expansion
-            next.updated = newValue
+            next.areas = newValue
             take(next)
         }
     }

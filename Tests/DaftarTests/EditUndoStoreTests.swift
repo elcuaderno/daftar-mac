@@ -119,6 +119,80 @@ private let noticePicture = ProcessInfo.processInfo.environment["DAFTAR_NOTICE_P
         #expect(store.undoLastEdit() && text == Self.plan)
         #expect(store.notice == "Undid Sort Tasks")
         #expect(store.undoable.isEmpty)
+        // An epic moved on the Epics board.
+        let epic = "---\ntype: epic\nstatus: active\n---\n# Pathinnova\n"
+        try epic.write(to: root.appending(path: "Notes/Pathinnova.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        let card = try #require(store.work.epics["Notes/Pathinnova.md"])
+        #expect(store.setEpicStatus(card, to: "done"))
+        #expect(store.notice == "Moved Pathinnova to Done." && store.undoable.last?.action == "Move Epic")
+        #expect(store.undoLastEdit())
+        #expect((try? String(contentsOf: root.appending(path: "Notes/Pathinnova.md"), encoding: .utf8)) == epic)
+    }
+
+    /// The spec's test 53: a move is taken back with the links that followed it, and refused when anything changed since.
+    @Test func aMoveIsTakenBackWithItsLinks() async throws {
+        let a = root.appending(path: "A.md"), b = root.appending(path: "B.md")
+        try "# A\n".write(to: a, atomically: true, encoding: .utf8)
+        try "See [[Notes/Plan]] and [[A]].\n".write(to: b, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: root.appending(path: "Folder"), withIntermediateDirectories: true)
+        try "# Other\n".write(to: root.appending(path: "Folder/Other.md"), atomically: true, encoding: .utf8)
+        try "# A too\n".write(to: root.appending(path: "Notes/A.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        let before = try String(contentsOf: b, encoding: .utf8)
+        _ = try await store.move("A.md", to: "Folder/A.md")
+        #expect(store.notice?.hasPrefix("Moved A to Folder.") == true && store.undoable.last?.action == "Move Note")
+        #expect(try String(contentsOf: b, encoding: .utf8) != before)
+        #expect(store.undoLastEdit())
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: a.path) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(FileManager.default.fileExists(atPath: a.path) && !FileManager.default.fileExists(atPath: root.appending(path: "Folder/A.md").path))
+        #expect(try String(contentsOf: b, encoding: .utf8) == before)
+        #expect(store.notice == "Undid Move Note")
+        // B edited in between: refused, nothing moved.
+        _ = try await store.move("A.md", to: "Folder/A.md")
+        try (try String(contentsOf: b, encoding: .utf8) + "More.\n").write(to: b, atomically: true, encoding: .utf8)
+        #expect(store.undoLastEdit())
+        for _ in 0..<100 where store.notice?.hasSuffix("nothing was undone.") != true { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(store.notice == "B changed since; nothing was undone." && store.noticeKind == .failure)
+        #expect(FileManager.default.fileExists(atPath: root.appending(path: "Folder/A.md").path) && !FileManager.default.fileExists(atPath: a.path))
+        // A new A.md made in between: refused.
+        _ = try await store.move("Folder/A.md", to: "A.md")
+        _ = try await store.move("A.md", to: "Folder/A.md")
+        try "# New A\n".write(to: a, atomically: true, encoding: .utf8)
+        #expect(store.undoLastEdit())
+        for _ in 0..<100 where store.notice?.hasSuffix("nothing was undone.") != true { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(store.notice == "A could not go back: A.md is taken; nothing was undone.")
+        #expect(try String(contentsOf: a, encoding: .utf8) == "# New A\n")
+    }
+
+    /// The spec's tests 53 and 56: a single note goes to the Trash with no
+    /// question, and its Undo brings it back with its bookmark and its icon.
+    @Test func aTrashIsTakenBack() async throws {
+        let path = "Notes/Plan.md"
+        store.toggleBookmark(path)
+        store.setIcon(path, icon: "lucide-book", color: "orange")
+        #expect(store.iconic.own(path)?.name == "lucide-book")
+        let model = WindowModel()
+        model.trash(path, store: store)
+        #expect(model.fileAction == nil)
+        for _ in 0..<100 where store.undoable.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: path).path))
+        #expect(store.notice == "Moved Plan to the Trash." && store.noticeOffer == .undo && store.undoable.last?.action == "Move to Trash")
+        #expect(!store.bookmarks.contains(path))
+        #expect(store.undoLastEdit())
+        for _ in 0..<100 where store.notice != "Undid Move to Trash" { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(text == Self.plan && store.bookmarks.contains(path) && store.iconic.own(path)?.name == "lucide-book")
+        // With a new note at its path, the Undo is refused.
+        for _ in 0..<100 where !store.index.files.contains(path) { try await Task.sleep(for: .milliseconds(20)) }
+        model.trash(path, store: store)
+        for _ in 0..<100 where FileManager.default.fileExists(atPath: root.appending(path: path).path) { try await Task.sleep(for: .milliseconds(20)) }
+        try "# New\n".write(to: root.appending(path: path), atomically: true, encoding: .utf8)
+        #expect(store.undoLastEdit())
+        for _ in 0..<100 where store.notice?.hasSuffix("nothing was undone.") != true { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(store.notice == "Notes/Plan.md is there again; nothing was undone." && text == "# New\n")
+        // A folder keeps the question.
+        model.trash("Notes", store: store)
+        #expect(model.fileAction == .delete("Notes"))
     }
 
     @Test func severalEditsAreTakenBackLastFirst() throws {

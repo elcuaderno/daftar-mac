@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "groups": ["Go", "File", "Note", "Edit", "Format", "Structure", "View", "Window", "Help", "App"],
   "android_places": ["bar", "home", "drawer", "tasks", "notes", "note", "note.write", "note.note", "note.share", "note.home-screen", "outline", "editor", "settings", "system"],
   "reserved": {
@@ -90,7 +90,7 @@
   "commands": [
     {"id": "go.back", "title": "Go Back", "group": "Go", "mac": ["⌘["], "linux": ["<Ctrl>bracketleft", "<Alt>Left"], "android": ["system"], "aliases": ["previous", "history back"]},
     {"id": "go.forward", "title": "Go Forward", "group": "Go", "mac": ["⌘]"], "linux": ["<Ctrl>bracketright", "<Alt>Right"], "android": null, "aliases": ["next"]},
-    {"id": "go.inbox", "title": "Go to Inbox", "group": "Go", "mac": ["⌘1"], "linux": ["<Ctrl>1"], "android": ["home", "drawer"], "later": ["android"], "aliases": ["scratchpad", "triage", "captured"]},
+    {"id": "go.inbox", "title": "Go to Inbox", "group": "Go", "mac": ["⌘1"], "linux": ["<Ctrl>1"], "android": ["home", "drawer"], "aliases": ["scratchpad", "triage", "captured"]},
     {"id": "go.today", "title": "Go to Today", "group": "Go", "mac": ["⌘2"], "linux": ["<Ctrl>2"], "android": ["home", "drawer"], "aliases": ["agenda", "due", "overdue", "meetings", "slipped", "waiting today"]},
     {"id": "go.upcoming", "title": "Go to Upcoming", "group": "Go", "mac": ["⌘3"], "linux": ["<Ctrl>3"], "android": ["home", "drawer"], "aliases": ["next 7 days", "this week", "later", "holidays"]},
     {"id": "go.tasks", "title": "Go to Tasks", "group": "Go", "mac": ["⌘4"], "linux": ["<Ctrl>4"], "android": ["bar", "drawer"], "aliases": ["todo", "work"]},
@@ -102,9 +102,9 @@
     {"id": "go.epics", "title": "Show Epics", "group": "Go", "mac": ["⌘9"], "linux": ["<Ctrl>9"], "android": ["tasks", "drawer"], "aliases": ["epic board", "projects"]},
     {"id": "go.weekly-review", "title": "Open Weekly Review", "group": "Go", "mac": [], "linux": [], "android": ["drawer"], "later": ["linux", "android"], "aliases": ["review note", "this week's review"]},
     {"id": "go.review-cards", "title": "Show Review Cards", "group": "Go", "mac": [], "linux": [], "android": ["drawer"], "later": ["linux", "android"], "aliases": ["drill", "flashcards", "cards due"]},
-    {"id": "go.focus", "title": "Focus on Area…", "group": "Go", "mac": ["⇧⌘A"], "linux": ["<Ctrl><Shift>a"], "android": ["tasks", "drawer"], "later": ["mac", "linux", "android"], "aliases": ["area", "client", "focus", "all areas"], "note": "Opens the focus switcher; the app makes one Focus on <name> command per area from the vault (redesign.md §6.1)."},
-    {"id": "go.clear-focus", "title": "Clear Focus", "group": "Go", "mac": [], "linux": [], "android": ["tasks"], "later": ["mac", "linux", "android"], "aliases": ["all areas", "unfocus"]},
-    {"id": "go.updates", "title": "Go to Updates", "group": "Go", "mac": [], "linux": [], "android": null, "later": ["mac", "linux"], "aliases": ["updated", "changed since read", "unread"]},
+    {"id": "go.focus", "title": "Focus on Area…", "group": "Go", "mac": ["⇧⌘A"], "linux": ["<Ctrl><Shift>a"], "android": ["tasks", "drawer"], "aliases": ["area", "client", "focus", "all areas"], "note": "Opens the focus switcher; the app makes one Focus on <name> command per area from the vault (redesign.md §6.1)."},
+    {"id": "go.clear-focus", "title": "Clear Focus", "group": "Go", "mac": [], "linux": [], "android": ["tasks"], "aliases": ["all areas", "unfocus"]},
+    {"id": "go.updates", "title": "Go to Updates", "group": "Go", "mac": [], "linux": [], "android": null, "aliases": ["updated", "changed since read", "unread"]},
     {"id": "go.home", "title": "Go Home", "group": "Go", "mac": ["⇧⌘D"], "linux": ["<Ctrl><Shift>d", "<Alt>Home"], "android": ["bar"], "aliases": ["home page", "start"]},
     {"id": "go.periodic-note", "title": "Open Today's Note", "titles_by_period": {"week": "Open This Week's Note", "month": "Open This Month's Note", "quarter": "Open This Quarter's Note", "year": "Open This Year's Note"}, "group": "Go", "mac": ["⌘L"], "linux": ["<Ctrl>l"], "android": ["home"], "aliases": ["periodic note", "daily note", "week note", "journal", "log"]},
     {"id": "go.previous-period", "title": "Open Previous Periodic Note", "group": "Go", "mac": ["⌥⌘←"], "linux": ["<Alt>Page_Up"], "android": null, "aliases": ["previous day", "previous week", "last week"]},
@@ -163,7 +163,7 @@
     {"id": "edit.find", "title": "Find…", "group": "Edit", "mac": ["⌘F"], "linux": ["<Ctrl>f"], "android": ["note"], "aliases": ["find in note", "search in note"]},
     {"id": "edit.find-next", "title": "Find Next", "group": "Edit", "mac": ["⌘G"], "linux": ["<Ctrl>g"], "android": null, "aliases": []},
     {"id": "edit.find-previous", "title": "Find Previous", "group": "Edit", "mac": ["⇧⌘G"], "linux": ["<Ctrl><Shift>g"], "android": null, "aliases": []},
-    {"id": "edit.replace-note", "title": "Replace in Note…", "group": "Edit", "mac": null, "linux": ["<Ctrl>h"], "android": null, "later": ["linux"], "aliases": ["find and replace", "replace"], "note": "The Linux editor's search bar (the proposal's wave 2 item 7, outside this spec). macOS replaces through the text view's own find bar, opened by Find…."},
+    {"id": "edit.replace-note", "title": "Replace in Note…", "group": "Edit", "mac": null, "linux": ["<Ctrl>h"], "android": null, "aliases": ["find and replace", "replace"], "note": "The Linux editor's search bar (the proposal's wave 2 item 7, outside this spec). macOS replaces through the text view's own find bar, opened by Find…."},
     {"id": "edit.search-vault", "title": "Search in Vault", "group": "Edit", "mac": ["⇧⌘F"], "linux": ["<Ctrl><Shift>f"], "android": ["bar"], "aliases": ["search the notes", "grep", "full text"]},
     {"id": "edit.replace-vault", "title": "Replace in Vault…", "group": "Edit", "mac": ["⌥⌘F"], "linux": ["<Ctrl><Alt>f"], "android": null, "aliases": ["find and replace", "replace everywhere"]},
     {"id": "edit.rename-tag", "title": "Rename Tag…", "group": "Edit", "mac": [], "linux": [], "android": null, "aliases": ["tag"]},
@@ -202,7 +202,7 @@
     {"id": "structure.sort-headings", "title": "Sort Headings Under This", "group": "Structure", "mac": [], "linux": [], "android": ["outline"], "aliases": ["alphabetize sections"]},
     {"id": "structure.sort-tasks", "title": "Sort Tasks", "group": "Structure", "mac": [], "linux": [], "android": ["note.write"], "aliases": ["done first", "order tasks"]},
 
-    {"id": "view.sidebar", "title": "Show Sidebar", "group": "View", "toggle": true, "builtin": ["mac"], "mac": ["⌃⌘S"], "linux": ["F9"], "android": null, "later": ["linux"], "aliases": ["hide sidebar"]},
+    {"id": "view.sidebar", "title": "Show Sidebar", "group": "View", "toggle": true, "builtin": ["mac"], "mac": ["⌃⌘S"], "linux": ["F9"], "android": null, "aliases": ["hide sidebar"]},
     {"id": "view.inspector", "title": "Show Inspector", "group": "View", "toggle": true, "mac": ["⌥⌘I"], "linux": ["<Ctrl><Alt>i"], "android": null, "aliases": ["hide inspector", "info", "outline"]},
     {"id": "view.terminal", "title": "Show Terminal", "group": "View", "toggle": true, "mac": ["⌃`"], "linux": ["<Ctrl>grave"], "android": null, "aliases": ["hide terminal", "shell"]},
     {"id": "view.problems", "title": "Show Problems", "group": "View", "toggle": true, "mac": ["⇧⌘M"], "linux": ["<Ctrl><Shift>m"], "android": null, "aliases": ["hide problems", "audit", "lint"]},

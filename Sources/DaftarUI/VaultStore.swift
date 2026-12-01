@@ -17,7 +17,7 @@ final class VaultStore {
     }
     /// Grows with every change to the index, so a slow update can tell that
     /// the index moved on while it read the files.
-    @ObservationIgnored private var indexGeneration = 0
+    @ObservationIgnored private(set) var indexGeneration = 0
     /// The Iconic plugin's icons and colours for the tree.
     private(set) var iconic = Iconic()
     /// The vault says its notes open with their sections folded (`reader.folded` in `.daftar.toml`).
@@ -133,7 +133,7 @@ final class VaultStore {
     /// The edits made outside an editor that can still be taken back, the
     /// last one last: `undoLastEdit` takes that one. Emptied when the vault
     /// is left.
-    private(set) var undoable: [EditUndo] = []
+    private(set) var undoable: [Undoable] = []
     /// When the last of them was made: the menu bar offers its Undo for a while.
     private(set) var undoableSince: Date?
     /// No more edits than this are kept to take back.
@@ -160,6 +160,10 @@ final class VaultStore {
     @ObservationIgnored let places = PlaceBook()
     /// What is folded on the Today page, for this vault (`TodayFoldBook`).
     let todayFolds = TodayFoldBook()
+    /// The focus kept for the vault's next launch (`FocusBook`).
+    let focusBook = FocusBook()
+    /// The job search's notes, for the index they were found in (`jobNotes`).
+    @ObservationIgnored var jobNotesMemo: (generation: Int, notes: JobNotes)?
     /// Which folders of the sidebar's tree are open, for every window.
     @ObservationIgnored let treeBook = TreeBook()
     /// How the views of this vault were left (the inspector, a panel's filter), kept across launches.
@@ -399,7 +403,7 @@ final class VaultStore {
         candidates = nil
         folded = FoldedCandidates()
         calendarMemo = nil
-        taskGroupsMemo = nil
+        taskGroupsMemo = []
         aheadMemo = nil
         isRepository = false
         gitStatus = nil
@@ -417,6 +421,7 @@ final class VaultStore {
         treeBook.leave()
         checks.left()
         todayFolds.left()
+        focusBook.left()
         revision += 1
     }
 
@@ -439,8 +444,11 @@ final class VaultStore {
         beautitab = Beautitab.read(root: url)
         places.load(root: url, directory: settings.stateDirectory)
         todayFolds.load(root: url, directory: settings.stateDirectory)
+        focusBook.load(root: url, directory: settings.stateDirectory)
         todayFolds.listed = { [weak self] in self?.todayFoldIds }
         treeBook.load(root: url, directory: settings.stateDirectory)
+        // `[sidebar] tags_folded = false`: Tags starts open.
+        if !settings.tagsFolded { treeBook.tags = true }
         viewMemory.load(root: url, directory: settings.stateDirectory)
         loading = true
         watcher = FileWatcher(root: url) { [weak self] paths in
@@ -545,8 +553,11 @@ final class VaultStore {
         readVaultSettings(url)
         places.load(root: url, directory: settings.stateDirectory)
         todayFolds.load(root: url, directory: settings.stateDirectory)
+        focusBook.load(root: url, directory: settings.stateDirectory)
         todayFolds.listed = { [weak self] in self?.todayFoldIds }
         treeBook.load(root: url, directory: settings.stateDirectory)
+        // `[sidebar] tags_folded = false`: Tags starts open.
+        if !settings.tagsFolded { treeBook.tags = true }
         viewMemory.load(root: url, directory: settings.stateDirectory)
         search = SearchIndex()
         index = Vault.index(url, search: search)
@@ -671,6 +682,9 @@ final class VaultStore {
     /// only such a file: a note in another encoding read as "" would open
     /// empty and be replaced by the first key typed. Asked at each drawing
     /// of a pane, so the answer is kept until the file's date or size changes.
+    /// The vault has its own settings file, `.daftar.toml` at its root.
+    var hasSettingsFile: Bool { url(of: ".daftar.toml").map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+
     func isText(_ path: String) -> Bool {
         guard let file = url(of: path) else { return false }
         guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) else { return true }
@@ -754,10 +768,15 @@ final class VaultStore {
         guard let what, let texts,
             let receipt = EditUndo.receipt(path: path, old: texts.old, new: texts.new, what: what, statuses: index.statuses)
         else { return }
-        undoable.append(receipt)
+        keep(.lines(receipt))
+    }
+
+    /// Keeps [edit] to be taken back, the last of at most `undoDepth`, and says it with Undo.
+    private func keep(_ edit: Undoable, saying words: String? = nil) {
+        undoable.append(edit)
         undoableSince = Date()
         if undoable.count > Self.undoDepth { undoable.removeFirst(undoable.count - Self.undoDepth) }
-        report(receipt.said, .success, offer: .undo)
+        report(words ?? edit.said, .success, offer: .undo)
     }
 
     /// Takes back the last edit made outside an editor: a tick, a status,
@@ -768,18 +787,28 @@ final class VaultStore {
     /// False when there is nothing to take back or nothing was written.
     @discardableResult
     func undoLastEdit() -> Bool {
-        guard let entry = undoable.last else { return false }
-        return afterEditors { self.undoNow(entry) }
+        guard let last = undoable.last else { return false }
+        switch last {
+        case .lines(let entry): return afterEditors { self.undoNow(entry) }
+        case .move(let move):
+            guard writable() else { return false }
+            Task { await undoMove(move) }
+            return true
+        case .trash(let trash):
+            guard writable() else { return false }
+            Task { await undoTrash(trash) }
+            return true
+        }
     }
 
     private func undoNow(_ entry: EditUndo) -> Bool {
         // The editors saved in between, and another undo may have taken it.
-        guard let at = undoable.lastIndex(of: entry) else { return false }
+        guard let at = undoable.lastIndex(of: .lines(entry)) else { return false }
         // The menu bar's line was this edit's: it must not go on to offer the one before it as just made.
         undoableSince = nil
         let title = Vault.title(of: entry.path)
         guard let root, url(of: entry.path) != nil, index.files.contains(entry.path) else {
-            undoable.removeAll { $0.path == entry.path }
+            undoable.removeAll { $0.paths.contains(entry.path) }
             report("\(title) is not there any more; nothing was undone.", .failure)
             return false
         }
@@ -792,11 +821,11 @@ final class VaultStore {
             return true
         } catch VaultEdits.Failure.textMoved {
             // What was written before it in this note was written under it.
-            undoable.removeAll { $0.path == entry.path }
+            undoable.removeAll { $0.paths.contains(entry.path) }
             report("\(title) changed since; nothing was undone.", .failure)
             changed([entry.path])
         } catch VaultEdits.Failure.unreadable {
-            undoable.removeAll { $0.path == entry.path }
+            undoable.removeAll { $0.paths.contains(entry.path) }
             report("\(title) could not be read; nothing was undone.", .failure)
         } catch {
             report("The edit could not be undone: \(error.localizedDescription)", .failure)
@@ -1060,7 +1089,18 @@ final class VaultStore {
         guard Self.file(from, in: root) != nil, Self.file(to, in: root) != nil else { throw StoreError.outside(to) }
         await flushEditors()
         let moves = try VaultMoves.plan(from, to: to, files: index.files)
-        let touched = try VaultMoves.perform(from, to: to, index: index, root: root)
+        let folder = !index.files.contains(from)
+        let (touched, texts) = try VaultMoves.performKeeping(from, to: to, index: index, root: root)
+        follow(moves, from: from, to: to, touched: touched, root: root)
+        // Kept to be taken back: what moved, and the notes whose links followed (`MoveUndo`).
+        let words = MoveUndo.words(from: from, to: to, folder: folder, notes: texts.keys.filter { !moves.values.contains($0) }.count)
+        keep(.move(MoveUndo(moves: moves, touched: texts, folder: folder ? (from, to) : nil, said: words.said, action: words.action)))
+        return moves
+    }
+
+    /// The index, every window, the bookmarks and the icons follow [moves],
+    /// [from] to [to], which rewrote the links of [touched].
+    private func follow(_ moves: [String: String], from: String, to: String, touched: Set<String>, root: URL) {
         // The tree follows at once; the file watcher reads the notes again.
         for (old, new) in moves {
             search.remove(path: old)
@@ -1090,9 +1130,113 @@ final class VaultStore {
             try? moved.write(to: iconicFile(root), options: .atomic)
             iconic = Iconic.parse(moved)
         }
-        let count = moves.count
-        if count > 1 { report("Moved \(count) files; the links to them follow.", .success) } else { notice = nil }
-        return moves
+    }
+
+    /// Takes back [move]: each file goes back by a plain rename, with no link
+    /// rewritten, and each note whose links followed gets its text back. It
+    /// is refused, with nothing written, when a file is not where the move
+    /// left it, an old place is taken, or a note it rewrote changed since.
+    private func undoMove(_ move: MoveUndo) async {
+        guard let root else { return }
+        await flushEditors()
+        guard undoable.last == .move(move) else { return }
+        undoable.removeLast()
+        undoableSince = nil
+        let manager = FileManager.default
+        let refusal = move.refusal(exists: { self.url(of: $0).map { manager.fileExists(atPath: $0.path) } ?? false }) {
+            self.url(of: $0).flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        }
+        if let refusal {
+            undoable.removeAll { !$0.paths.isDisjoint(with: Undoable.move(move).paths) }
+            report(refusal, .failure)
+            return
+        }
+        do {
+            for (old, new) in move.moves.sorted(by: { $0.key < $1.key }) {
+                let source = root.appending(path: new), destination = root.appending(path: old)
+                try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try manager.moveItem(at: source, to: destination)
+            }
+            // A folder that moved is gone from its new place once its files are back.
+            if let folder = move.folder { Self.removeEmptyFolders(root.appending(path: folder.to)) }
+            let back = move.reversed
+            for (path, texts) in move.touched {
+                try Data(texts.before.utf8).write(to: root.appending(path: back[path] ?? path), options: .atomic)
+            }
+            follow(back, from: move.folder?.to ?? move.moves.values.first ?? "", to: move.folder?.from ?? move.moves.keys.first ?? "",
+                   touched: Set(move.touched.keys.map { back[$0] ?? $0 }).union(back.values), root: root)
+            report("Undid \(move.action)", .info)
+        } catch {
+            report("\(error.localizedDescription); nothing more was undone.", .failure)
+        }
+    }
+
+    /// [folder] and the folders in it, when they hold no file.
+    private static func removeEmptyFolders(_ folder: URL) {
+        let manager = FileManager.default
+        guard let items = try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) else { return }
+        for item in items where (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { removeEmptyFolders(item) }
+        if (try? manager.contentsOfDirectory(atPath: folder.path))?.allSatisfy({ $0 == ".DS_Store" }) == true {
+            try? manager.removeItem(at: folder)
+        }
+    }
+
+    /// Sends the single note at [path] to the Trash at once, with Undo
+    /// (`docs/specs/redesign.md`, 13.6): its bytes, its bookmark and its
+    /// icon are kept first, so the Undo puts them back.
+    func trashUndoably(_ path: String) async throws {
+        try refuseReadOnly()
+        guard let root, let file = Self.file(path, in: root) else { return }
+        await flushEditors()
+        let bytes = try Data(contentsOf: file)
+        readBookmarks(root)
+        let bookmarked = bookmarks.contains(path)
+        let icon = iconic.own(path)
+        let links = index.backlinks[path].map { Set($0.map(\.source)).subtracting([path]).count } ?? 0
+        let trashed = try trash(path, file: file, root: root)
+        keep(.trash(TrashUndo(path: path, bytes: bytes, bookmarked: bookmarked, icon: icon, trashed: trashed)),
+             saying: TrashUndo.words(path, links: links))
+    }
+
+    /// Takes back [trash]: the note comes back from the Trash, else its bytes
+    /// are written again, never over a file that is at its path now; its
+    /// bookmark and its icon come back with it.
+    private func undoTrash(_ trash: TrashUndo) async {
+        guard let root, let file = Self.file(trash.path, in: root) else { return }
+        await flushEditors()
+        guard undoable.last == .trash(trash) else { return }
+        undoable.removeLast()
+        undoableSince = nil
+        let manager = FileManager.default
+        if let refusal = TrashUndo.refusal(trash.path, taken: manager.fileExists(atPath: file.path)) {
+            undoable.removeAll { $0.paths.contains(trash.path) }
+            report(refusal, .failure)
+            return
+        }
+        do {
+            try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let trashed = trash.trashed, (try? Data(contentsOf: trashed)) == trash.bytes {
+                try manager.moveItem(at: trashed, to: file)
+            } else {
+                try trash.bytes.write(to: file, options: .withoutOverwriting)
+            }
+            if trash.bookmarked {
+                readBookmarks(root)
+                if !bookmarks.contains(trash.path) {
+                    bookmarks.toggle(trash.path)
+                    saveBookmarks(root)
+                }
+            }
+            if let icon = trash.icon, let data = try? Iconic.setting(trash.path, icon: icon.name, color: icon.color, in: try? Data(contentsOf: iconicFile(root))) {
+                try? data.write(to: iconicFile(root), options: .atomic)
+                iconic = Iconic.parse(data)
+            }
+            changed([trash.path])
+            requestSync()
+            report("Undid \(trash.action)", .info)
+        } catch {
+            report("\(trash.path) could not come back: \(error.localizedDescription)", .failure)
+        }
     }
 
     /// Moves a file or a folder to the Trash, where it can be taken back.
@@ -1100,7 +1244,15 @@ final class VaultStore {
         try refuseReadOnly()
         guard let root, let file = Self.file(path, in: root) else { return }
         await flushEditors()
-        try FileManager.default.trashItem(at: file, resultingItemURL: nil)
+        _ = try trash(path, file: file, root: root)
+    }
+
+    /// [path] to the Trash, and everything of the app's that named it
+    /// follows: its bookmark, its icon, the index, the windows. Where the
+    /// Trash put it.
+    private func trash(_ path: String, file: URL, root: URL) throws -> URL? {
+        var trashed: NSURL?
+        try FileManager.default.trashItem(at: file, resultingItemURL: &trashed)
         readBookmarks(root)
         let before = bookmarks.entries
         bookmarks.remove(path)
@@ -1123,6 +1275,7 @@ final class VaultStore {
         tell(.deleted(path))
         changed([path])
         requestSync()
+        return trashed as URL?
     }
 
     /// Moves [task] to a board column. False when its line no longer holds
@@ -1160,7 +1313,9 @@ final class VaultStore {
     private func setJobStageNow(_ application: JobApplication, to stage: String) -> Bool {
         guard let root, url(of: application.path) != nil, index.files.contains(application.path) else { return false }
         do {
-            try ownEdit(application.path, in: root) { try JobSearch.settingStage(in: $0, from: application.stage, to: stage) }
+            try ownEdit(application.path, in: root, undo: .jobMove(company: application.company, stage: JobSearch.title(stage))) {
+                try JobSearch.settingStage(in: $0, from: application.stage, to: stage)
+            }
             changed([application.path])
             requestSync()
             return true
@@ -1313,7 +1468,9 @@ final class VaultStore {
         guard let root, url(of: epic.path) != nil, index.files.contains(epic.path) else { return false }
         let settings = settings.workSettings
         do {
-            try ownEdit(epic.path, in: root) { try Epic.moved($0, from: epic.status, to: status, settings: settings) }
+            try ownEdit(epic.path, in: root, undo: .epicMove(epic: epic.name, status: status.capitalized)) {
+                try Epic.moved($0, from: epic.status, to: status, settings: settings)
+            }
             changed([epic.path])
             requestSync()
             return true
@@ -1690,7 +1847,7 @@ final class VaultStore {
 
     // MARK: The clone's own settings
 
-    /// What Settings › Vault › Git shows: the clone's own git config.
+    /// What Settings › This Vault › Vaults › This clone shows: the clone's own git config.
     struct CloneSettings: Equatable {
         var readOnly = false
         var address = ""
@@ -1888,11 +2045,17 @@ final class VaultStore {
     /// (`TaskLists.groups`). Kept for the index, the hidden files, the task
     /// folders and the day it was made for: the Today page and the
     /// sidebar's badges ask at every drawing.
-    func taskGroups(today: Day = .today(), days: Int = 7) -> TaskGroups {
-        let key = TaskGroupsKey(generation: indexGeneration, hidden: hiddenRevision, today: today, days: days, folders: settings.taskFolders)
-        if let memo = taskGroupsMemo, memo.key == key { return memo.groups }
-        let groups = Self.taskGroups(index, excluded: excluded, today: today, days: days, folders: settings.taskFolders)
-        taskGroupsMemo = (key, groups)
+    func taskGroups(today: Day = .today(), days: Int = 7, focus: AreaScope? = nil) -> TaskGroups {
+        let key = TaskGroupsKey(
+            generation: indexGeneration, hidden: hiddenRevision, today: today, days: days, folders: settings.taskFolders, focus: focus,
+            areas: focus == nil ? Areas() : areas)
+        if let memo = taskGroupsMemo.first(where: { $0.key == key }) { return memo.groups }
+        let jobs = focus == nil ? JobNotes() : jobNotes, areas = areas
+        let groups = Self.taskGroups(index, excluded: excluded, today: today, days: days, folders: settings.taskFolders) {
+            areas.holds($0, in: focus, jobs: jobs)
+        }
+        // A few kept: a focused page asks for the whole groups too (its empty state), and the sidebar for its own.
+        taskGroupsMemo = [(key, groups)] + taskGroupsMemo.filter { $0.key.generation == key.generation }.prefix(3)
         return groups
     }
 
@@ -1902,25 +2065,27 @@ final class VaultStore {
         var today: Day
         var days: Int
         var folders: [String]
+        var focus: AreaScope?
+        var areas: Areas
     }
 
-    @ObservationIgnored private var taskGroupsMemo: (key: TaskGroupsKey, groups: TaskGroups)?
+    @ObservationIgnored private var taskGroupsMemo: [(key: TaskGroupsKey, groups: TaskGroups)] = []
 
     /// Upcoming's days for [today] (`Upcoming`), from the open tasks of the
     /// files not hidden. Kept as `taskGroups` is: the page asks at every
     /// drawing, and a large vault has tens of thousands of tasks.
-    func upcoming(today: Day = .today()) -> Upcoming { ahead(today).upcoming }
+    func upcoming(today: Day = .today(), focus: AreaScope? = nil) -> Upcoming { ahead(today, focus: focus).upcoming }
 
     /// Today's Do today when nothing is due (`EmptyStates.doToday`): the
     /// next dated open task of the files not hidden, kept as `upcoming` is.
-    func nothingDue(today: Day = .today()) -> EmptyState { ahead(today).calm }
+    func nothingDue(today: Day = .today(), focus: AreaScope? = nil) -> EmptyState { ahead(today, focus: focus).calm }
 
-    private func ahead(_ today: Day) -> (upcoming: Upcoming, calm: EmptyState) {
-        let key = AheadKey(generation: indexGeneration, hidden: hiddenRevision, today: today)
+    private func ahead(_ today: Day, focus: AreaScope?) -> (upcoming: Upcoming, calm: EmptyState) {
+        let key = AheadKey(generation: indexGeneration, hidden: hiddenRevision, today: today, focus: focus, areas: focus == nil ? Areas() : areas)
         if let memo = aheadMemo, memo.key == key { return memo.value }
-        let excluded = excluded, statuses = index.statuses
+        let excluded = excluded, statuses = index.statuses, areas = areas, jobs = focus == nil ? JobNotes() : jobNotes
         let tasks = index.notes.values
-            .filter { !$0.parsed.tasks.isEmpty && !excluded.contains($0.path) }
+            .filter { !$0.parsed.tasks.isEmpty && !excluded.contains($0.path) && areas.holds($0.path, in: focus, jobs: jobs) }
             .flatMap { note in note.parsed.tasks.map { VaultTask(path: note.path, task: $0) } }
         let value = (Upcoming(tasks, today: today, statuses: statuses), EmptyStates.doToday(tasks, today: today, statuses: statuses))
         aheadMemo = (key, value)
@@ -1931,13 +2096,16 @@ final class VaultStore {
         var generation: Int
         var hidden: Int
         var today: Day
+        var focus: AreaScope?
+        var areas: Areas
     }
 
     @ObservationIgnored private var aheadMemo: (key: AheadKey, value: (upcoming: Upcoming, calm: EmptyState))?
 
-    nonisolated static func taskGroups(_ index: VaultIndex, excluded: ExcludedFiles, today: Day, days: Int, folders: [String] = []) -> TaskGroups {
+    nonisolated static func taskGroups(_ index: VaultIndex, excluded: ExcludedFiles, today: Day, days: Int, folders: [String] = [],
+                                       keep: @escaping (String) -> Bool = { _ in true }) -> TaskGroups {
         let tasks = index.notes.values.lazy
-            .filter { !$0.parsed.tasks.isEmpty && !excluded.contains($0.path) }
+            .filter { !$0.parsed.tasks.isEmpty && !excluded.contains($0.path) && keep($0.path) }
             .flatMap { note in note.parsed.tasks.lazy.map { VaultTask(path: note.path, task: $0) } }
         return TaskLists.groups(tasks, today: today, days: days, statuses: index.statuses, folders: folders)
     }

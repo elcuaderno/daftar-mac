@@ -155,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             store?.places.write()
             store?.todayFolds.write()
+            store?.focusBook.write()
             // The tabs of the window in front, for the next launch.
             store?.keepTabs(quitting: true)
             store?.treeBook.write()

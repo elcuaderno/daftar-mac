@@ -13,6 +13,8 @@ struct BoardHeader: View {
     var closed = 0
     /// The notes that hold tasks, for the filter.
     var files: BoardView.FileMenu
+    /// The window, whose focus's chip ends the summary.
+    var focus: WindowModel?
     @Binding var grouping: TaskBoard.Grouping
     @Binding var file: String?
     @Binding var query: String
@@ -48,7 +50,7 @@ struct BoardHeader: View {
     private var heading: some View {
         PageHeaderView(
             title: "Board", summary: PageHeader.summary(.board(open: count, closed: closed, allClosed: allClosed, note: file.map(Vault.title(of:)))),
-            help: "Every task of the vault, in columns")
+            help: "Every task of the vault, in columns", focus: focus)
     }
 
     @ViewBuilder private func row(_ shape: Fit) -> some View {

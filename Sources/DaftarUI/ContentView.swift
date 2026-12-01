@@ -94,6 +94,8 @@ struct ContentView: View {
         .drillDeckFollows(store)
         .onAppear {
             let store = store
+            // A new window starts with the focus of the window it was opened from.
+            tabs.takeFocus(from: ActiveWindow.shared.model?.tabs)
             // Move Tab to New Window made this window: the tab is its own.
             tabs.takeHandoff()
             tabs.release = { store.followers[ObjectIdentifier($0)] = nil }
@@ -146,6 +148,10 @@ private struct WindowToolbar: ToolbarContent {
             HistoryButton(tabs: tabs, forward: false)
             HistoryButton(tabs: tabs, forward: true)
             HomeButton(tabs: tabs)
+        }
+        // The focus, after the navigation group, only in a vault with areas (section 2.5).
+        if !store.areas.isEmpty {
+            ToolbarItem(placement: .navigation) { FocusSwitcher(tabs: tabs) }
         }
         ToolbarItemGroup(placement: .primaryAction) {
             ModePicker(tabs: tabs)
@@ -295,7 +301,15 @@ private struct WindowFollowing: ViewModifier {
         content
             .navigationTitle(model.title(store: store))
             // A note's folders are said once, by the breadcrumb over it: a page has none and names the vault.
-            .navigationSubtitle(model.showsPage ? store.name : "")
+            // With a focus, the subtitle is the area's name (`docs/specs/redesign.md`, 6.4).
+            .navigationSubtitle(tabs.focus.map { store.name(of: $0) } ?? (model.showsPage ? store.name : ""))
+            // The focus kept for the vault, the first time the window knows the vault's areas; a
+            // focus on an area that a change of `.daftar.toml` took away is cleared, with no notice.
+            .onChange(of: store.settings.areas, initial: true) { _, areas in tabs.follow(areas, kept: store.focusBook.kept) }
+            // Another vault: the focus it kept.
+            .onChange(of: store.root) { _, _ in
+                tabs.focus = store.areas.kept(store.focusBook.kept)
+            }
             // A sync that stopped on a conflict opens the conflicts in the window in front.
             .onChange(of: store.conflictStops) { _, _ in
                 if store.rebasing, ActiveWindow.shared.model == nil || ActiveWindow.shared.model === model { model.conflicts = true }
@@ -386,6 +400,12 @@ private struct WindowDetail: View {
                 EpicsBoardView(model: model)
             } else if model.showsDrill {
                 DrillView(model: model)
+            } else if model.page == .inbox {
+                InboxView(model: model)
+            } else if model.page == .review {
+                ReviewView(model: model)
+            } else if model.page == .updates {
+                UpdatesView(model: model)
             } else {
                 NotePanes(model: model)
             }

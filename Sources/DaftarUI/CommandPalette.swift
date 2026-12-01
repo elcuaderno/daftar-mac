@@ -79,7 +79,7 @@ enum PaletteCommands {
                 id: command.id, title: title, group: command.group, symbol: CommandSymbols.of(command.id), color: color(command.group),
                 shortcut: command.key, aliases: command.aliases, on: action.on, run: action.run))
         }
-        return out + vaults(store: store)
+        return out + vaults(store: store) + areas(model: model, store: store)
     }
 
     /// The commands that read, edit, speak or print a note's text: not for a picture.
@@ -114,6 +114,9 @@ enum PaletteCommands {
             "go.epics": { c in PaletteAction { c.model.open(.epics, store: c.store) } },
             "go.weekly-review": { c in when(c.store.root != nil) { c.model.openWeeklyReview(store: c.store) } },
             "go.review-cards": { c in PaletteAction { c.model.open(.reviewCards, store: c.store) } },
+            "go.focus": { c in when(!c.store.areas.isEmpty) { c.model.tabs?.focusMenuRequests += 1 } },
+            "go.clear-focus": { c in when(c.model.focus != nil) { c.model.setFocus(nil, store: c.store) } },
+            "go.updates": { c in when(c.store.root != nil) { c.model.open(.updates, store: c.store) } },
             "go.home": { c in PaletteAction { c.model.goHome() } },
             "go.periodic-note": { c in when(c.model.canOpenPeriodicNote(store: c.store)) { c.model.openPeriodicNote(store: c.store) } },
             "go.previous-period": { c in
@@ -160,7 +163,7 @@ enum PaletteCommands {
                 }
             },
             "note.set-icon": { c in c.note.flatMap { note in when(!c.store.readOnly) { c.model.iconTarget = IconTarget(path: note, folder: false) } } },
-            "note.trash": { c in c.note.flatMap { note in when(!c.store.readOnly) { c.model.fileAction = .delete(note) } } },
+            "note.trash": { c in c.note.flatMap { note in when(!c.store.readOnly) { c.model.trash(note, store: c.store) } } },
             "note.history": { c in when(c.model.showsText && c.store.isRepository) { c.model.history = true } },
             "note.graph": { c in when(c.store.root != nil) { c.model.graph = true } },
             "note.copy-link": { c in when(c.note != nil) { c.model.copyLink() } },

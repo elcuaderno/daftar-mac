@@ -31,6 +31,33 @@ final class SidebarFacts {
     struct Counts: Equatable {
         var day: Day
         var places = PlaceCounts()
+        /// Today's, Tasks' and Waiting's counts under each focus a window has (section 3.2).
+        var narrowed: [AreaScope: PlaceCounts] = [:]
+    }
+
+    /// The focuses the windows have, whose work counts are read too.
+    @ObservationIgnored private(set) var focuses: Set<AreaScope> = []
+
+    /// The counts a window with [focus] shows: the work counts (Today,
+    /// Tasks, Waiting) of its area, the others whole. A focus asked for the
+    /// first time is counted off the main thread, and shows the whole
+    /// counts until then.
+    func places(for focus: AreaScope?, store: VaultStore) -> PlaceCounts {
+        guard let focus else { return counts.places }
+        if !focuses.contains(focus) {
+            focuses.insert(focus)
+            Task { @MainActor [weak self, weak store] in
+                guard let self, let store else { return }
+                self.recount(store, day: self.counts.day)
+            }
+        }
+        var places = counts.places
+        if let narrowed = counts.narrowed[focus] {
+            places.today = narrowed.today
+            places.tasks = narrowed.tasks
+            places.waiting = narrowed.waiting
+        }
+        return places
     }
 
     @ObservationIgnored private weak var store: VaultStore?
@@ -46,7 +73,7 @@ final class SidebarFacts {
         withObservationTracking {
             _ = (
                 store.index.files, store.excluded, store.places.reads, store.settings.scratchpadNote, store.settings.jobKeys,
-                store.settings.workSettings, store.settings.taskFolders
+                store.settings.workSettings, store.settings.taskFolders, store.settings.areas
             )
         } onChange: { [weak self] in
             Task { @MainActor in self?.follow() }
@@ -86,6 +113,8 @@ final class SidebarFacts {
         var work: WorkSettings
         var jobs: JobKeys
         var updated: Int
+        var areas: Areas
+        var focuses: Set<AreaScope>
     }
 
     /// Reads the places' counts again, off the main thread, from the index as
@@ -96,7 +125,8 @@ final class SidebarFacts {
         let settings = store.settings
         let basis = Basis(
             revision: store.revision, root: store.root, day: day, inbox: store.scratchpadPath, folders: settings.taskFolders,
-            work: settings.workSettings, jobs: settings.jobKeys, updated: updated ?? self.updated.count)
+            work: settings.workSettings, jobs: settings.jobKeys, updated: updated ?? self.updated.count, areas: settings.areas,
+            focuses: focuses)
         guard basis != self.basis else { return }
         self.basis = basis
         counting?.cancel()
@@ -112,6 +142,7 @@ final class SidebarFacts {
     static func counts(_ store: VaultStore, day: Day, updated: Int) async -> Counts {
         let index = store.index, excluded = store.excluded, root = store.root, inboxPath = Slugs.fold(store.scratchpadPath)
         let settings = store.settings, folders = settings.taskFolders, keys = settings.jobKeys, workSettings = settings.workSettings
+        let areas = settings.areas, focuses = store.sidebar.focuses
         return await Task.detached(priority: .utility) {
             let groups = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders)
             let work = WorkItems(index: index, settings: workSettings) { !excluded.contains($0) }
@@ -119,9 +150,24 @@ final class SidebarFacts {
             let inbox = root.flatMap { root in
                 index.files.first { Slugs.fold($0) == inboxPath }.flatMap { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
             }
-            let places = PlaceCounts(
+            var places = PlaceCounts(
                 today: day, inbox: inbox, groups: groups, work: work, jobs: jobs, keys: keys, cardsDue: 0, files: index.files, updated: updated)
-            return Counts(day: day, places: places)
+            var narrowed: [AreaScope: PlaceCounts] = [:]
+            if !areas.isEmpty {
+                let jobNotes = JobNotes(index: index)
+                let open = areas.openCounts(work.tasks, jobs: jobNotes, statuses: work.statuses)
+                places.areas = open.areas
+                places.noArea = open.none
+                for focus in focuses where areas.kept(focus.id) != nil {
+                    let keep = { (path: String) in areas.holds(path, in: focus, jobs: jobNotes) }
+                    let tasks = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders, keep: keep)
+                    narrowed[focus] = PlaceCounts(
+                        today: tasks.overdue.count + tasks.today.count,
+                        tasks: work.ready(today: day, within: keep).reduce(0) { $0 + $1.tasks.count },
+                        waiting: work.waiting(within: keep).reduce(0) { $0 + $1.tasks.count })
+                }
+            }
+            return Counts(day: day, places: places, narrowed: narrowed)
         }.value
     }
 }

@@ -38,12 +38,15 @@ struct BoardView: View {
         var query: String
         /// The task folders the checklist items are told by; none when they are shown.
         var folders: [String] = []
+        /// The window's focus, which keeps its area's tasks only.
+        var focus: AreaScope?
     }
 
     private struct FilesKey: Equatable {
         var revision: Int
         var folders: [String]
         var statuses: TaskStatuses
+        var focus: AreaScope?
     }
 
     private struct ColumnsKey: Equatable {
@@ -61,9 +64,13 @@ struct BoardView: View {
         let files = files
         let file = Self.file(board.file, among: files.paths)
         // A note chosen in the filter shows all its boxes: the person asked for that note.
-        let shownKey = ShownKey(revision: store.revision, file: file, query: board.query, folders: board.checklists || file != nil ? [] : store.settings.taskFolders)
+        let focus = model.focus
+        let shownKey = ShownKey(
+            revision: store.revision, file: file, query: board.query, folders: board.checklists || file != nil ? [] : store.settings.taskFolders,
+            focus: focus)
         let tasks = shownMemo.value(for: shownKey) {
-            Self.shown(store.index.tasks, excluded: store.excluded, file: file, query: board.query, folders: shownKey.folders)
+            Self.shown(store.index.tasks.filter { store.holds($0.path, in: focus) }, excluded: store.excluded, file: file, query: board.query,
+                       folders: shownKey.folders)
         }
         let statuses = store.index.statuses
         let today = Day.today()
@@ -73,7 +80,7 @@ struct BoardView: View {
             return (columns, tasks.filter { $0.task.isOpen(in: statuses) }.count, columns.reduce(0) { $0 + $1.tasks.filter { !$0.task.isOpen(in: statuses) }.count })
         }
         VStack(spacing: 0) {
-            BoardHeader(count: open, closed: closed, files: files, grouping: $model.board.grouping, file: Binding { file } set: { model.board.file = $0 },
+            BoardHeader(count: open, closed: closed, files: files, focus: model, grouping: $model.board.grouping, file: Binding { file } set: { model.board.file = $0 },
                 query: $model.board.query, allClosed: $model.board.allClosed, checklists: $model.board.checklists, filterFocus: $filterFocused) {
                 // Back to the card that had the keys, or the first one when it is gone.
                 let shown = TaskBoard.visible(columns)
@@ -236,9 +243,10 @@ struct BoardView: View {
 
     /// The notes that hold tasks, for the filter.
     private var files: FileMenu {
-        let statuses = store.index.statuses, folders = store.settings.taskFolders
-        return filesMemo.value(for: FilesKey(revision: store.revision, folders: folders, statuses: statuses)) {
-            Self.fileMenu(store.index.tasks, folders: folders, excluded: store.excluded, statuses: statuses)
+        let statuses = store.index.statuses, folders = store.settings.taskFolders, focus = model.focus
+        // Under a focus the note menu lists the area's notes only.
+        return filesMemo.value(for: FilesKey(revision: store.revision, folders: folders, statuses: statuses, focus: focus)) {
+            Self.fileMenu(store.index.tasks.filter { store.holds($0.path, in: focus) }, folders: folders, excluded: store.excluded, statuses: statuses)
         }
     }
 

@@ -66,8 +66,8 @@ import Testing
         #expect(menus.isSubset(of: wired), "\(menus.subtracting(wired))")
         // The Format menu's rows are made from FormatCommand: every format row of the table is one.
         #expect(Set(FormatCommand.all.map { "format." + $0.id }) == Set(wired.filter { $0.hasPrefix("format.") }))
-        // Wave 1: the focus and Updates are later on the Mac.
-        #expect(!wired.contains("go.focus") && !wired.contains("go.updates") && wired.contains("go.upcoming"))
+        // Wave 2: the focus and Updates are the Mac's.
+        #expect(wired.contains("go.focus") && wired.contains("go.clear-focus") && wired.contains("go.updates") && wired.contains("go.upcoming"))
     }
 
     // MARK: 34
@@ -96,6 +96,13 @@ import Testing
         #expect(PaletteCommands.filter(commands, "", recent: ["board"]).first?.command.id == "go.board")
         // A read-only vault shows Pull Now and hides Sync Now (each of a repository).
         #expect(!commands.contains { $0.id == "file.sync" })
+        // With the vault's areas, a command for each, by its name (wave 2).
+        try (RedesignWaveTwoAppTests.vaultAreas).write(to: root.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
+        store.settings.follow(vault: RedesignWaveTwoAppTests.vaultAreas, root: root)
+        let areas = palette(model)
+        #expect(PaletteCommands.filter(areas, "hatchup", recent: []).first?.command.title == "Focus on HatchUp")
+        #expect(areas.contains { $0.title == "Focus on No Area" })
+        #expect(Set(areas.map(\.title)).count == areas.count, "two rows have one title")
     }
 
     // MARK: 13
@@ -116,14 +123,15 @@ import Testing
         model.page = .today
         open("tasks")
         #expect(model.page == .waiting)
-        // A place the Mac has not built opens Today, and says so.
+        // Wave 2's pages: the Inbox, Review and Updates; a name no app has opens nothing.
         open("updates")
-        #expect(model.page == .today && store.notice == "Updates is not in Daftar for macOS yet")
-        // The inbox is the scratchpad until its page; a name no app has opens nothing.
+        #expect(model.page == .updates)
         open("inbox")
-        #expect(model.page == nil && model.path == "Scratchpad.md")
+        #expect(model.page == .inbox)
+        open("review")
+        #expect(model.page == .review)
         open("nope")
-        #expect(model.path == "Scratchpad.md" && store.notice == "No place is called “nope”.")
+        #expect(model.page == .review && store.notice == "No place is called “nope”.")
     }
 
     // MARK: Creation, 35 to 37

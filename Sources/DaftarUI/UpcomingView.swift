@@ -28,16 +28,20 @@ struct UpcomingPage: View {
 
     var body: some View {
         let today = Day.today()
-        let upcoming = store.upcoming(today: today)
-        let holidays = store.calendarEvents(from: today.adding(days: 1), to: today.adding(days: TodayPage.holidayDays))
+        let upcoming = store.upcoming(today: today, focus: model.focus)
+        let holidays = store.calendarEvents(from: today.adding(days: 1), to: today.adding(days: TodayLayout.holidayDays))
         let byDay = Dictionary(grouping: events) { $0.next?.day ?? today }
         let days = Set(upcoming.days.map(\.day)).union(byDay.keys.filter { $0 > today && $0 <= Upcoming.lastDay(today) }).sorted()
         VStack(alignment: .leading, spacing: 24) {
             PageHeaderView(
                 title: "Upcoming", summary: PageHeader.summary(.upcoming(tasks: upcoming.count)),
-                help: "The open tasks due or scheduled in the next 7 days")
+                help: "The open tasks due or scheduled in the next 7 days", focus: model)
             if upcoming.isEmpty {
-                EmptyStateView(state: EmptyStates.upcoming().writable(!store.readOnly)) { model.run($0, store: store) }
+                if let focus = model.focus, !store.upcoming(today: today).isEmpty {
+                    EmptyStateView(state: EmptyStates.narrowed(store.name(of: focus), icon: "upcoming")) { model.run($0, store: store) }
+                } else {
+                    EmptyStateView(state: EmptyStates.upcoming().writable(!store.readOnly)) { model.run($0, store: store) }
+                }
             }
             ForEach(days, id: \.self) { day in
                 let group = upcoming.days.first { $0.day == day }

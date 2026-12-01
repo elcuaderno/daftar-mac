@@ -91,12 +91,13 @@ struct FilesList: View {
         // a search takes this list away, and the tree comes back as it was left.
         let book = store.treeBook
         let today = Day.today()
-        let counts = facts.counts.places
+        let counts = facts.places(for: model.focus, store: store)
+        let rows = store.settings.sidebarRows
         ScrollViewReader { proxy in
             List(selection: selection) {
                 SidebarPlaces(model: model, counts: counts)
                 let bookmarks = store.bookmarks.entries.filter { $0.folder || facts.files.contains($0.path) }
-                if !bookmarks.isEmpty {
+                if !bookmarks.isEmpty, !rows.hides(.bookmarks) {
                     Section("Bookmarks") {
                         ForEach(bookmarks, id: \.path) { entry in
                             Label {
@@ -126,45 +127,46 @@ struct FilesList: View {
                         }
                     }
                 }
-                let updated = facts.updated
-                if !updated.isEmpty {
-                    Section(isExpanded: Binding { book.updated } set: { book.updated = $0 }) {
-                        ForEach(updated.prefix(12), id: \.path) { entry in
-                            let path = entry.path
-                            Label {
-                                HStack {
-                                    Text(Vault.title(of: path)).lineLimit(1)
-                                    Spacer()
-                                    if let modified = entry.modified {
-                                        Text(modified, format: .relative(presentation: .named, unitsStyle: .narrow))
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                }
-                            } icon: {
-                                Image(systemName: "sparkles").foregroundStyle(Palette.aqua)
-                                    .frame(width: IconicImage.slot, height: IconicImage.slot)
-                            }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityHint("Changed since you last read it")
-                            .tag(SidebarItem.bookmark(path))
-                            .help("Changed on \(entry.modified?.formatted(date: .abbreviated, time: .shortened) ?? "disk") since you last read it")
-                            .contextMenu {
-                                Button("Mark as Read") { store.places.markRead(path) }
+                // One row for the notes changed since they were read (section 3.6): its page lists them.
+                if !rows.hides(.updates) {
+                    Section {
+                        Label {
+                            Text("Updates")
+                        } icon: {
+                            Image(systemName: SidebarPlaces.symbol(.updates)).foregroundStyle(Palette.aqua)
+                                .frame(width: IconicImage.slot, height: IconicImage.slot)
+                        }
+                        .badge(facts.updated.count)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityValue(facts.updated.isEmpty ? "" : Spoken.count(facts.updated.count, "note") + " changed since you read them")
+                        .help("The notes changed since you last read them")
+                        .tag(SidebarItem.place(.updates))
+                        .contextMenu {
+                            Button("Mark All as Read") { for entry in facts.updated { store.places.markRead(entry.path) } }
+                                .disabled(facts.updated.isEmpty)
+                            Button("Hide from Sidebar") {
+                                store.settings.sidebarHidden = rows.hiding(.updates, true)
+                                announce("Updates hidden from the sidebar")
                             }
                         }
-                        if updated.count > 1 {
-                            Button("Mark All as Read") { for entry in updated { store.places.markRead(entry.path) } }
-                                .buttonStyle(.borderless).font(.caption).foregroundStyle(Palette.aqua)
-                        }
-                    } header: {
-                        Text("Updated since you read · \(updated.count)")
                     }
                 }
-                Section(store.name) {
-                    TreeRows(nodes: facts.tree, model: model, dropTarget: $dropTarget, drop: drop)
+                if !rows.hides(.files) {
+                    Section {
+                        // The focus narrows the tree to its area's notes (section 6.2), until Show All Files.
+                        let narrowed = model.focus != nil && !(model.tabs?.showsAllFiles ?? false)
+                        if model.focus != nil {
+                            Toggle("Show All Files", isOn: Binding { !narrowed } set: { model.tabs?.showsAllFiles = $0 })
+                                .toggleStyle(.checkbox).font(.caption).foregroundStyle(.secondary)
+                        }
+                        TreeRows(nodes: narrowed ? store.areas.narrowed(facts.tree, to: model.focus, jobs: store.jobNotes) : facts.tree,
+                                 model: model, dropTarget: $dropTarget, drop: drop)
+                    } header: {
+                        Text(store.name)
+                    }
                 }
                 let tags = facts.tagTree
-                if !tags.isEmpty {
+                if !tags.isEmpty, !rows.hides(.tags) {
                     Section(isExpanded: Binding { book.tags } set: { book.tags = $0 }) {
                         OutlineGroup(tags, children: \.children) { node in
                             let color = Palette.named(NSPalette.tagColor(node.tag))
@@ -196,6 +198,16 @@ struct FilesList: View {
                 }
             }
             .listStyle(.sidebar)
+            // The sidebar's footer: Settings (section 4.1).
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                SettingsLink {
+                    Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 18).padding(.vertical, 8)
+                .help(CommandTable.mac("app.settings").help)
+            }
             // Past midnight the counts are of yesterday: read again for today when the list is drawn on a new day.
             .task(id: today) { if facts.counts.day != today { facts.recount(store, day: today) } }
             // Apart from the list, so a note opened draws this small view and not the list.
@@ -458,7 +470,7 @@ struct FileMenu: View {
                 Button("Replace in Folder…") { model.vaultReplace = ReplaceTarget(folder: folder) }
             }
             Divider()
-            Button("Move to Trash…", role: .destructive) { model.fileAction = .delete(item) }
+            Button("Move to Trash…", role: .destructive) { model.trash(item, store: store) }
         }
         .disabled(store.readOnly)
     }
@@ -477,16 +489,27 @@ struct SearchResults: View {
     @ViewState private var meaning = MeaningQuery()
 
     private var searched: Bool { searchedFor == model.query }
+    /// `N more in other areas` was chosen: the focus no longer narrows this search.
+    @ViewState private var widened = false
+
+    /// The hits in the text the list shows: under a focus, its area's notes
+    /// only (`docs/specs/redesign.md`, 6.2), until `N more in other areas`.
+    private var shownHits: [SearchIndex.Hit] {
+        guard searched else { return [] }
+        guard let focus = model.focus, !widened else { return hits }
+        return hits.filter { store.holds($0.path, in: focus) }
+    }
 
     /// Every row the list shows, from top to bottom: what the arrow keys in the search field walk.
     private var rows: [SearchRows.Row] {
-        SearchRows.flatten(names: names, text: searched ? hits.map(\.path) : [], meaning: meaningHits)
+        SearchRows.flatten(names: names, text: shownHits.map(\.path), meaning: meaningHits)
     }
 
     /// The hits by meaning the list shows now: none while it looks, downloads or says why not.
     private var meaningHits: [Meaning.Hit] {
         guard showsMeaning, meaning.failure == nil, MeaningService.shared.build?.downloading != true else { return [] }
-        return meaningRows.shown
+        guard let focus = model.focus, !widened else { return meaningRows.shown }
+        return meaningRows.shown.filter { store.holds($0.path, in: focus) }
     }
 
     private var meaningRows: MeaningRows {
@@ -573,8 +596,9 @@ struct SearchResults: View {
                     }
                 }
             }
-            Section(searched ? "In the text · \(hits.count == 100 ? "100+" : String(hits.count))" : "Searching the text…") {
-                ForEach(searched ? hits : [], id: \.path) { hit in
+            let shown = shownHits
+            Section(searched ? "In the text · \(shown.count == 100 ? "100+" : String(shown.count))" : "Searching the text…") {
+                ForEach(shown, id: \.path) { hit in
                     Button {
                         open(SearchRows.Row(kind: .text, path: hit.path))
                     } label: {
@@ -595,6 +619,11 @@ struct SearchResults: View {
                     .accessibilityLabel(Vault.title(of: hit.path))
                     .accessibilityValue(hit.snippet.replacingOccurrences(of: "\u{1}", with: "").replacingOccurrences(of: "\u{2}", with: ""))
                     .contextMenu { FileMenu(path: hit.path, model: model) }
+                }
+                if searched, hits.count > shown.count {
+                    Button("\(hits.count - shown.count) more in other areas") { widened = true }
+                        .buttonStyle(.link).font(.callout)
+                        .help("Shows the notes the focus leaves out")
                 }
             }
             if showsMeaning {
@@ -617,9 +646,11 @@ struct SearchResults: View {
             meaning.search(model.query, store: store)
         }
         .onChange(of: model.query) {
+            widened = false
             findNames()
             meaning.search(model.query, store: store)
         }
+        .onChange(of: model.focus) { widened = false }
         // The model just downloaded, or the setting turned on: ask again.
         .onChange(of: MeaningService.shared.generation) { meaning.search(model.query, store: store, delay: .zero) }
         .onChange(of: store.settings.meaningSearch) { meaning.search(model.query, store: store, delay: .zero) }

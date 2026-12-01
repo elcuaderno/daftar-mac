@@ -12,12 +12,16 @@ struct PageHeaderView<Controls: View>: View {
     var summary: String
     /// What the page lists, in words: the title's tooltip.
     var help: String?
+    /// The window of a page the focus narrows: its chip ends the summary (section 6.4).
+    var focus: WindowModel?
     @ViewBuilder var controls: () -> Controls
 
-    init(title: String, summary: String, help: String? = nil, @ViewBuilder controls: @escaping () -> Controls = { EmptyView() }) {
+    init(title: String, summary: String, help: String? = nil, focus: WindowModel? = nil,
+         @ViewBuilder controls: @escaping () -> Controls = { EmptyView() }) {
         self.title = title
         self.summary = summary
         self.help = help
+        self.focus = focus
         self.controls = controls
     }
 
@@ -43,12 +47,15 @@ struct PageHeaderView<Controls: View>: View {
                 .foregroundStyle(.primary)
                 .help(help ?? title)
                 .accessibilityAddTraits(.isHeader)
-            Text(summary)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(summary)
+            HStack(spacing: 8) {
+                Text(summary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(summary)
+                if let focus { FocusChip(model: focus) }
+            }
         }
         .fixedSize(horizontal: true, vertical: false)
     }
@@ -126,9 +133,9 @@ extension WindowModel {
         case .syncNow: Task { await store.sync() }
         case .openVault, .addVault: chooseVault(store)
         case .openWeeklyReview: openWeeklyReview(store: store)
-        case .openDaftarToml:
-            if store.index.files.contains(".daftar.toml") { open(".daftar.toml", store: store) }
-        case .clearFocus, .chooseCalendars, .showAllNotes, .showChecklists, .showClosed, .clearFilter, .searchByMeaning, .close:
+        case .openDaftarToml: openSettingsFile(store: store)
+        case .clearFocus: setFocus(nil, store: store)
+        case .chooseCalendars, .showAllNotes, .showChecklists, .showClosed, .clearFilter, .searchByMeaning, .close:
             break
         }
     }

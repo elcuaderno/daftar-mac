@@ -116,8 +116,8 @@ private final class KeyCounter: NSView {
         #expect(rows.allSatisfy { row in row.title == table.command(row.id)?.title(on: .mac) })
         // The built-in keys are listed; the commands for later and those with no key are not.
         let ids = Set(rows.map(\.id))
-        #expect(ids.isSuperset(of: ["window.next-tab", "go.upcoming", "app.quit", "edit.paste-plain"]))
-        #expect(ids.isDisjoint(with: ["go.focus", "go.ready", "file.capture"]))
+        #expect(ids.isSuperset(of: ["window.next-tab", "go.upcoming", "app.quit", "edit.paste-plain", "go.focus"]))
+        #expect(ids.isDisjoint(with: ["go.clear-focus", "go.ready", "file.capture"]))
         #expect(rows.first { $0.id == "go.quick-open" }?.keys == ["⌘P", "⌘O"])
         // Nothing of the window changes it.
         #expect(ShortcutList.sections(rows).flatMap(\.rows) == rows)

@@ -47,6 +47,18 @@ final class WindowTabs {
     static let closedKept = 10
     /// The commands run last from the command palette, first: every tab of the window has the same.
     var recentCommands: [String] = []
+    /// The window's focus (`docs/specs/redesign.md`, section 6): one area,
+    /// or No area, or none. Each window has its own; a new window takes the
+    /// focus of the window it was opened from (`ContentView`).
+    var focus: AreaScope? {
+        didSet { if focus != oldValue { showsAllFiles = false } }
+    }
+    /// Show All Files lifts the focus from the file tree, until the focus changes.
+    var showsAllFiles = false
+    /// Counts the times Focus on Area… asked for the switcher's menu.
+    var focusMenuRequests = 0
+    /// The window has taken its first focus: the one kept for the vault, or its opener's.
+    @ObservationIgnored var focusTaken = false
     /// The window the tabs are in, for the keys' focus (`TabbedWindow`).
     @ObservationIgnored weak var window: NSWindow? {
         didSet { if let window { WindowTabs.byWindow.setObject(self, forKey: window) } }
