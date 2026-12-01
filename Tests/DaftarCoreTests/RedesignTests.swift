@@ -93,10 +93,18 @@ import Testing
             "Scratchpad.md": Self.inbox, "Tasks/HatchUp.md": Self.hatchup, "Companies/A/A.md": "---\njob_stage: applied\n---\n",
             "Companies/B/B.md": "---\njob_stage: screening\n---\n", "Companies/C/C.md": "---\njob_stage: rejected\n---\n",
         ]
-        #expect(try counts(files) == PlaceCounts(inbox: 3, today: 2, tasks: 5, waiting: 1, jobSearch: 1, review: 0, reviewDot: true, updates: 2))
+        #expect(try counts(files) == PlaceCounts(inbox: 3, today: 2, overdue: 1, tasks: 5, waiting: 1, jobSearch: 1, review: 0, reviewDot: true, updates: 2))
+        #expect(try counts(files).spokenToday == "2 tasks: 1 overdue, 1 due")
         #expect(try counts(files, jobs: "[jobs]\nwaiting = [\"applied\", \"screening\"]\n").jobSearch == 0)
         let reviewed = try counts(["Tasks/HatchUp.md": Self.hatchup, "Reviews/2026-11-21 to 2026-11-27.md": "# Week\n"])
         #expect(reviewed.inbox == 0 && !reviewed.reviewDot)
+    }
+
+    /// Section 3.8: the Today row is said with its parts, "Today, 5 tasks: 2 overdue, 3 due".
+    @Test func theTodayRowSaysItsOverdueAndDueApart() {
+        #expect(PlaceCounts(today: 5, overdue: 2).spokenToday == "5 tasks: 2 overdue, 3 due")
+        #expect(PlaceCounts(today: 2, overdue: 2).spokenToday == "2 tasks overdue")
+        #expect(PlaceCounts(today: 1).spokenToday == "1 task due")
     }
 
     @Test func theInboxItemsAreListItemsParagraphsAndBlocks() {

@@ -261,6 +261,8 @@ public struct PlaceCounts: Sendable, Equatable {
     public var inbox = 0
     /// The overdue and the due today, as `TaskLists.groups` reads them: the Dock's badge.
     public var today = 0
+    /// Of [today], the overdue: the rest are due today.
+    public var overdue = 0
     /// The Ready list, by task.
     public var tasks = 0
     /// The Waiting view's tasks, on its child row.
@@ -278,10 +280,11 @@ public struct PlaceCounts: Sendable, Equatable {
     /// The open tasks of the notes no area claims.
     public var noArea = 0
 
-    public init(inbox: Int = 0, today: Int = 0, tasks: Int = 0, waiting: Int = 0, jobSearch: Int = 0, review: Int = 0, reviewDot: Bool = false,
-                updates: Int = 0) {
+    public init(inbox: Int = 0, today: Int = 0, overdue: Int = 0, tasks: Int = 0, waiting: Int = 0, jobSearch: Int = 0, review: Int = 0,
+                reviewDot: Bool = false, updates: Int = 0) {
         self.inbox = inbox
         self.today = today
+        self.overdue = overdue
         self.tasks = tasks
         self.waiting = waiting
         self.jobSearch = jobSearch
@@ -300,12 +303,22 @@ public struct PlaceCounts: Sendable, Equatable {
         self.init(
             inbox: inbox.map { Inbox.items($0).count } ?? 0,
             today: groups.overdue.count + groups.today.count,
+            overdue: groups.overdue.count,
             tasks: work.ready(today: day).reduce(0) { $0 + $1.tasks.count },
             waiting: work.waiting().reduce(0) { $0 + $1.tasks.count },
             jobSearch: Self.going(jobs, keys: keys),
             review: cardsDue,
             reviewDot: WeeklyReview.thisWeek(today: day, in: files) == nil,
             updates: updated)
+    }
+
+    /// The Today row's count in words (section 3.8): `5 tasks: 2 overdue,
+    /// 3 due`, or one part when the other is none (`2 tasks overdue`).
+    public var spokenToday: String {
+        let due = today - overdue
+        let tasks = Spoken.count(today, "task")
+        if overdue > 0, due > 0 { return "\(tasks): \(overdue) overdue, \(due) due" }
+        return overdue > 0 ? "\(tasks) overdue" : "\(tasks) due"
     }
 
     /// The open tasks the row of the area [id] counts; nil is No area.

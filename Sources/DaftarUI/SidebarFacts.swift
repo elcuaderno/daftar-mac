@@ -68,6 +68,7 @@ final class SidebarFacts {
         var places = counts.places
         if let narrowed = counts.narrowed[focus] {
             places.today = narrowed.today
+            places.overdue = narrowed.overdue
             places.tasks = narrowed.tasks
             places.waiting = narrowed.waiting
         }
@@ -177,6 +178,7 @@ final class SidebarFacts {
                     let tasks = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders, keep: keep)
                     narrowed[focus] = PlaceCounts(
                         today: tasks.overdue.count + tasks.today.count,
+                        overdue: tasks.overdue.count,
                         tasks: work.ready(today: day, within: keep).reduce(0) { $0 + $1.tasks.count },
                         waiting: work.waiting(within: keep).reduce(0) { $0 + $1.tasks.count })
                 }

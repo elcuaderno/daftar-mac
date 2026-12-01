@@ -113,7 +113,7 @@ struct SidebarPlaces: View {
     private func count(_ place: Place) -> (Int, String) {
         switch place {
         case .inbox: (counts.inbox, Spoken.count(counts.inbox, "item"))
-        case .today: (counts.today, Spoken.count(counts.today, "task") + " overdue or due")
+        case .today: (counts.today, counts.spokenToday)
         case .tasks: (counts.tasks, Spoken.count(counts.tasks, "task") + " ready")
         case .jobSearch: (counts.jobSearch, Spoken.count(counts.jobSearch, "application") + " going")
         case .review: (store.drill.counts.due, Spoken.count(store.drill.counts.due, "card") + " due")
