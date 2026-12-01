@@ -29,6 +29,18 @@ import Testing
         #expect(!words.contains { $0.contains("Dock icon") })
     }
 
+    /// What is wrong with the areas is said under the Areas row of This
+    /// Vault › Tasks, as `daftar-cli doctor` names it; nothing when all is well.
+    @Test func theAreasProblemsAreUnderTheAreasRow() async throws {
+        #expect(try await !words(.tasks).contains { $0.hasPrefix("Problem: ") })
+        try "[areas.work]\nname = \"Work\"\ntasks = [\"Work/Plan.md\", \"Tasks/Nope.md\"]\nfolders = [\"Gone\"]\n"
+            .write(to: views.root.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
+        views.store.openSynchronously(views.root)
+        let words = try await words(.tasks)
+        #expect(words.contains("Problem: area work: no note Tasks/Nope.md"), "\(words)")
+        #expect(words.contains("Problem: area work: no folder Gone"))
+    }
+
     @Test func everyPageDrawsItsSections() async throws {
         for page in [SettingsPanes.Page.general, .reading, .editor, .notifications, .terminal, .sync, .tasks, .files, .home] {
             let words = try await words(page)

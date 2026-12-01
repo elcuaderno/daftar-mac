@@ -80,6 +80,7 @@ struct SettingsPageView: View {
                                     }
                                 }
                         }
+                        if page == .tasks, section == "Areas" { AreaProblemsView() }
                     } header: {
                         Text(section)
                     } footer: {
@@ -147,6 +148,38 @@ struct SettingsSearchResults: View {
             }
             .formStyle(.grouped)
             .navigationTitle("Search")
+        }
+    }
+}
+
+/// What is wrong with the vault's `[areas.<id>]` tables (`Areas.problems`,
+/// as `daftar-cli doctor` names them), under the Areas row: a table that is
+/// no area, a note or a folder an area names that the vault has not, a task
+/// note two areas list. Nothing when all is well.
+struct AreaProblemsView: View {
+    @Environment(VaultStore.self) private var store
+    @ViewState private var problems: [Areas.Problem] = []
+
+    var body: some View {
+        // A VStack, not a Group: a `.task` on an empty Group never runs.
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(problems.map(\.description), id: \.self) { problem in
+                Label {
+                    Text(problem).textSelection(.enabled)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.yellow)
+                }
+                .font(.callout)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Problem: \(problem)")
+            }
+        }
+        // Every file of the vault is looked at: once a change, off the main thread.
+        .task(id: store.revision) {
+            let areas = store.areas, files = store.index.files, folders = store.index.emptyFolders
+            let found = await Task.detached(priority: .utility) { areas.problems(files: files, folders: folders) }.value
+            guard !Task.isCancelled, found != problems else { return }
+            problems = found
         }
     }
 }
