@@ -135,8 +135,10 @@ public struct InlineFields: Sendable, Hashable {
     /// comes straight after the bracket, in any case, then `::`, and the
     /// value ends at the `]` that closes the field, so `[[links]]` in it
     /// stay whole. A later field with a key already found is text, and so
-    /// is a field that never closes.
-    static func find(_ description: String, keys: [String] = keys) -> [(key: String, range: Range<String.Index>, value: String?)] {
+    /// is a field that never closes; [every] finds those later fields too,
+    /// for a write that takes a key's fields out.
+    static func find(_ description: String, keys: [String] = keys, every: Bool = false)
+        -> [(key: String, range: Range<String.Index>, value: String?)] {
         guard description.hasMark("::") else { return [] }
         var found: [(key: String, range: Range<String.Index>, value: String?)] = []
         var from = description.startIndex
@@ -157,7 +159,7 @@ public struct InlineFields: Sendable, Hashable {
             }
             guard at < description.endIndex else { continue }
             from = description.index(after: at)
-            guard !found.contains(where: { $0.key == key }) else { continue }
+            guard every || !found.contains(where: { $0.key == key }) else { continue }
             let value = description[valueStart..<at].trimmingCharacters(in: .whitespaces)
             found.append((key, open..<from, value.isEmpty ? nil : value))
         }
@@ -213,12 +215,20 @@ public struct InlineFields: Sendable, Hashable {
         return joined(out, String(text[from...]))
     }
 
+    /// [text] with every field of [keys] taken out, a later one with the
+    /// same key too, the spaces around each folded into one.
+    static func stripped(_ keys: [String], from text: String) -> String {
+        let found = find(text, keys: keys, every: true)
+        return found.isEmpty ? text : removing(found.map(\.range), from: text).trimmingCharacters(in: .whitespaces)
+    }
+
     /// A task's body with the fields of [keys] taken out, the signifiers as
     /// they were. The description is a prefix of the body, so the fields
-    /// are found there and cut from the body at the same places.
+    /// are found there and cut from the body at the same places. A later
+    /// field with the same key goes too, or it would be read as the value.
     static func removed(_ keys: [String], from body: String) -> String {
         let description = TaskMetadata.split(body).text
-        let found = find(description, keys: keys)
+        let found = find(description, keys: keys, every: true)
         guard !found.isEmpty else { return body }
         let bytes = Array(body.utf8)
         var out = ""
@@ -694,10 +704,14 @@ extension TaskLine {
     }
 
     /// [raw] with its task written from [fields]: the same indent, bullet
-    /// and block id, the signifiers in the Tasks plugin's order.
+    /// and block id, the signifiers in the Tasks plugin's order. A field
+    /// in the text with the key of a field written (a second
+    /// `[waiting:: …]`, text when read) leaves the text, or it would come
+    /// first and be read back in place of the value written.
     public static func edited(_ raw: String, _ fields: TaskFields) -> String? {
         guard let match = raw.wholeMatch(of: line) else { return nil }
-        var parts = [fields.text.trimmingCharacters(in: .whitespaces)]
+        let written = zip(InlineFields.keys, [fields.reason, fields.waiting, fields.epic]).filter { $0.1 != nil }.map(\.0)
+        var parts = [InlineFields.stripped(written, from: fields.text.trimmingCharacters(in: .whitespaces))]
         parts += InlineFields(reason: fields.reason, waiting: fields.waiting, epic: fields.epic).written
         if let priority = fields.priority { parts.append(priority) }
         if let rule = fields.recurring?.trimmingCharacters(in: .whitespaces), !rule.isEmpty { parts.append("🔁 " + rule) }
@@ -760,6 +774,8 @@ extension TaskLine {
             return lines
         }
         fields.status = status
+        // A later reason or waiting field in the text goes with the first.
+        fields.text = InlineFields.stripped(["reason", "waiting"], from: fields.text)
         fields.done = now == .done ? (was == .done ? fields.done : today.description) : nil
         fields.cancelled = now == .cancelled ? (was == .cancelled ? fields.cancelled : today.description) : nil
         fields.reason = reason

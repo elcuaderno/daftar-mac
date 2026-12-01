@@ -52,6 +52,30 @@ import Testing
         #expect(TaskLine.edited(raw, fields)?.contains("[waiting:: a ) b]") == true)
     }
 
+    /// A second field with a key stays text when read, so a write of that
+    /// key takes it out: else it comes first and is read back as the value.
+    @Test func aWriteOfAFieldRoundTripsPastASecondFieldWithItsKey() throws {
+        let statuses = Self.statuses
+        let raw = "- [ ] A [waiting:: x] B [waiting:: y]"
+        var fields = try #require(TaskLine.fields(raw))
+        fields.waiting = "Arian"
+        let edited = try #require(TaskLine.edited(raw, fields))
+        #expect(edited == "- [ ] A B [waiting:: Arian]")
+        #expect(TaskLine.parse(edited, line: 0, section: "")?.waiting == "Arian")
+        let epics = "- [ ] T [epic:: [[Old]]] U [epic:: [[Other]]]"
+        var epic = try #require(TaskLine.fields(epics))
+        epic.epic = "[[E]]"
+        #expect(TaskLine.parse(try #require(TaskLine.edited(epics, epic)), line: 0, section: "")?.epic == "[[E]]")
+        // A field not written stays as it is, read back as before.
+        epic.epic = nil
+        #expect(TaskLine.edited(epics, epic) == "- [ ] T U [epic:: [[Other]]]")
+        // A status change takes every waiting and reason field out.
+        #expect(TaskLine.toggled(raw, today: today.description, statuses: statuses) == ["- [x] A B ✅ 2026-12-01"])
+        #expect(TaskLine.settingStatus(raw, to: "/", today: today, statuses: statuses) == ["- [/] A B"])
+        #expect(TaskLine.settingStatus("- [ ] A [reason:: r] [reason:: s] [epic:: E]", to: "-", today: today, statuses: statuses)
+            == ["- [-] A [epic:: E] ❌ 2026-12-01"])
+    }
+
     @Test func aStatusChangeDropsWaitingButKeepsTheEpic() {
         let statuses = Self.statuses
         let raw = "- [w] T [waiting:: Arian] [epic:: [[E]]] ⏳ 2026-11-20"
