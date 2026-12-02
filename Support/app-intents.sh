@@ -36,8 +36,16 @@ metadata)
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     find "$PWD/Sources/DaftarUI" -name '*.swift' > "$work/sources"
-    # The release build's values of DaftarUI, where the actions are.
-    find "$PWD/.build" -path '*Release*' -path '*DaftarUI*' -name '*.swiftconstvalues' > "$work/values"
+    # The release build's values of DaftarUI, where the actions are: in
+    # .build/arm64-apple-macosx/release/ with SwiftPM's native build (Xcode
+    # 26, as on CI), in .build/out/…/Release/ with Swift Build (Xcode 27).
+    # Only the newest build's folder, when both are there.
+    newest=$(find "$PWD/.build" -ipath '*release*' -path '*DaftarUI*' -name '*.swiftconstvalues' -exec /bin/ls -t {} + 2>/dev/null | head -1)
+    if [ -n "$newest" ]; then
+        find "$(dirname "$newest")" -maxdepth 1 -name '*.swiftconstvalues' > "$work/values"
+    else
+        : > "$work/values"
+    fi
     if [ ! -s "$work/values" ]; then
         echo "No .swiftconstvalues of DaftarUI: build with \`app-intents.sh flags\`." >&2
         exit 1
