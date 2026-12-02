@@ -63,11 +63,69 @@ struct PageHeaderView<Controls: View>: View {
 
 extension View {
     /// A work page's column: the same room around it and the same measure
-    /// on every page, in the middle of a wide window.
-    func pageColumn() -> some View {
-        padding(Metrics.pagePadding)
+    /// on every page, in the middle of a wide window. Under a pinned header
+    /// ([pinned]) the room above it is the header's.
+    func pageColumn(pinned: Bool = false) -> some View {
+        padding(.horizontal, Metrics.pagePadding)
+            .padding(.top, pinned ? Metrics.pinnedGap : Metrics.pagePadding)
+            .padding(.bottom, Metrics.pagePadding)
             .frame(maxWidth: Metrics.pageWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
+    }
+
+    /// Pins a work page's header over its scroll view, in the page's column:
+    /// it stays while the page scrolls, and what scrolls under it and the
+    /// toolbar fades softly (macOS 26's scroll edge effect), as in Mail and
+    /// Notes. The toolbar keeps its one shape; the header is the page's.
+    func pinnedPageHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
+        safeAreaBar(edge: .top, spacing: 0) {
+            header()
+                .padding(.horizontal, Metrics.pagePadding)
+                .padding(.top, Metrics.pinnedTop)
+                .padding(.bottom, Metrics.pinnedGap)
+                .frame(maxWidth: Metrics.pageWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+}
+
+extension View {
+    /// The reader's column (`#note` in reader.css): `text_width` em of the
+    /// text size, in the middle, with 2.5 em on each side, or 16 points
+    /// when the page is under 720 points wide; the whole width at 0. A
+    /// header over a note in the reader starts where its text does.
+    func readerColumn(textSize: Int, textWidth: Int, width: CGFloat) -> some View {
+        let em = CGFloat(textSize)
+        return frame(maxWidth: textWidth > 0 ? CGFloat(textWidth) * em : .infinity, alignment: .leading)
+            .padding(.horizontal, width < 720 ? 16 : 2.5 * em)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// A work page with its header first. With [scrolls] the page is its own
+/// scroll view and the header is pinned over it (`pinnedPageHeader`);
+/// without, it is the header and the parts in one column, unscrolled, as a
+/// test draws the page off screen.
+struct PageScaffold<Header: View, Content: View>: View {
+    var scrolls: Bool
+    var spacing: CGFloat = Metrics.pageSpacing
+    @ViewBuilder var header: () -> Header
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if scrolls {
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) { content() }
+                    .pageColumn(pinned: true)
+            }
+            .pinnedPageHeader(header)
+        } else {
+            VStack(alignment: .leading, spacing: spacing) {
+                header()
+                content()
+            }
+        }
     }
 }
 

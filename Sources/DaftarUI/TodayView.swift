@@ -21,11 +21,10 @@ struct TodayView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                TodayPage(model: model) { section in
-                    withMotion(.snappy) { proxy.scrollTo(section, anchor: .top) }
-                }
-                .pageColumn()
+            // The page is its own scroll view, its header pinned; the position, the
+            // geometry and the keys below act on the scroll view inside it.
+            TodayPage(model: model, scrolls: true) { section in
+                withMotion(.snappy) { proxy.scrollTo(section, anchor: .top) }
             }
             .scrollPosition($position)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
@@ -79,6 +78,8 @@ struct TodayView: View {
 /// screen, where a scroll view comes out blank.
 struct TodayPage: View {
     @Bindable var model: WindowModel
+    /// The page is its own scroll view with its header pinned (`PageScaffold`).
+    var scrolls = false
     /// Brings a card of the page into view: a chip's click.
     var jump: (TodayLayout.Section) -> Void = { _ in }
     @Environment(VaultStore.self) private var store
@@ -129,7 +130,8 @@ struct TodayPage: View {
     var body: some View {
         let facts = facts
         let sections = TodayLayout.sections(facts.counts, layout: facts.layout)
-        VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
+        // The chips stay pinned with the header: each one jumps to its card.
+        PageScaffold(scrolls: scrolls) {
             VStack(alignment: .leading, spacing: 10) {
                 PageHeaderView(title: "Today", summary: PageHeader.summary(.today(
                     day: facts.today, persian: store.settings.persianCalendar ? Jalali.long(facts.today) : nil, meetings: facts.counts.meetings,
@@ -142,6 +144,7 @@ struct TodayPage: View {
                     }
                 }
             }
+        } content: {
             // Quick add stands over the first list of tasks, or the calm card in their place.
             // It is one view whatever the sections are: the first task added on a clear day turns
             // the calm card into Do today, and the field keeps its keys and its "Added to" line.

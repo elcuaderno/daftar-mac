@@ -9,16 +9,15 @@ struct InboxView: View {
     @Bindable var model: WindowModel
 
     var body: some View {
-        ScrollView {
-            InboxPage(model: model)
-                .pageColumn()
-        }
+        InboxPage(model: model, scrolls: true)
     }
 }
 
 /// The page itself, with no scroll view around it, so a test draws it off screen.
 struct InboxPage: View {
     @Bindable var model: WindowModel
+    /// The page is its own scroll view with its header pinned (`PageScaffold`).
+    var scrolls = false
     @Environment(VaultStore.self) private var store
     /// The inbox note's text and items, read again only when the vault
     /// changed: read at each drawing, the note was read from the disk and
@@ -38,11 +37,12 @@ struct InboxPage: View {
         }
         let count = groups.reduce(0) { $0 + $1.items.count }
         let oldest = groups.compactMap { $0.heading.flatMap(Day.init) }.min()
-        VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
+        PageScaffold(scrolls: scrolls) {
             PageHeaderView(title: "Inbox", summary: PageHeader.summary(.inbox(items: count, oldest: oldest)), help: "The items of \(path), each waiting to move to its note") {
                 TableCommand(id: "file.open-scratchpad") { model.openScratchpad(store: store) }
                     .disabled(store.readOnly && text == nil)
             }
+        } content: {
             if count == 0 {
                 EmptyStateView(state: EmptyStates.inbox(path: path, exists: text != nil).writable(!store.readOnly)) { model.run($0, store: store) }
             }
@@ -89,7 +89,6 @@ struct ReviewView: View {
         let due = store.drill.counts.due
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
-                PageHeaderView(title: "Review", summary: PageHeader.summary(.review(cards: due, done: store.taskGroups(today: today).doneThisWeek)))
                 Card(title: "This week's review", symbol: "calendar.badge.checkmark", color: Palette.blue) {
                     Text(TodayLayout.reviewLink(from: span.from, to: span.to)).font(.callout)
                     Text(written == nil ? "Not in the vault yet: Open shows a preview of what daftar-cli writes." : "In \(written!).")
@@ -104,7 +103,10 @@ struct ReviewView: View {
                         .disabled(due == 0)
                 }
             }
-            .pageColumn()
+            .pageColumn(pinned: true)
+        }
+        .pinnedPageHeader {
+            PageHeaderView(title: "Review", summary: PageHeader.summary(.review(cards: due, done: store.taskGroups(today: today).doneThisWeek)))
         }
     }
 }
@@ -120,10 +122,6 @@ struct UpdatesView: View {
         let updated = store.sidebar.updated
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
-                PageHeaderView(title: "Updates", summary: PageHeader.summary(.updates(notes: updated.count))) {
-                    Button("Mark All as Read") { for entry in updated { store.places.markRead(entry.path) } }
-                        .disabled(updated.isEmpty)
-                }
                 if updated.isEmpty {
                     EmptyStateView(state: EmptyStates.updates()) { model.run($0, store: store) }
                 }
@@ -147,7 +145,13 @@ struct UpdatesView: View {
                     }
                 }
             }
-            .pageColumn()
+            .pageColumn(pinned: true)
+        }
+        .pinnedPageHeader {
+            PageHeaderView(title: "Updates", summary: PageHeader.summary(.updates(notes: updated.count))) {
+                Button("Mark All as Read") { for entry in updated { store.places.markRead(entry.path) } }
+                    .disabled(updated.isEmpty)
+            }
         }
     }
 }

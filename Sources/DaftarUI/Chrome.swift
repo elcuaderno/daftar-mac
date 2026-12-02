@@ -14,6 +14,10 @@ enum Metrics {
     /// The room around a work page's column, and between its parts.
     static let pagePadding: CGFloat = 32
     static let pageSpacing: CGFloat = 24
+    /// A pinned header's room above it, under the toolbar, and between it
+    /// and the page (`pinnedPageHeader`): twice the gap is `pageSpacing`.
+    static let pinnedTop: CGFloat = 20
+    static let pinnedGap: CGFloat = 12
     /// The measure of a work page's column: Today, Upcoming, Ready, the Inbox.
     static let pageWidth: CGFloat = 760
 }

@@ -10,16 +10,15 @@ struct UpcomingView: View {
     @Bindable var model: WindowModel
 
     var body: some View {
-        ScrollView {
-            UpcomingPage(model: model)
-                .pageColumn()
-        }
+        UpcomingPage(model: model, scrolls: true)
     }
 }
 
 /// The page itself, with no scroll view around it, so a test draws it off screen.
 struct UpcomingPage: View {
     @Bindable var model: WindowModel
+    /// The page is its own scroll view with its header pinned (`PageScaffold`).
+    var scrolls = false
     @Environment(VaultStore.self) private var store
     /// The job search's events of the seven days, read off the main thread.
     @ViewState private var events: [JobApplication] = []
@@ -30,10 +29,11 @@ struct UpcomingPage: View {
         let holidays = store.calendarEvents(from: today.adding(days: 1), to: today.adding(days: TodayLayout.holidayDays))
         let byDay = Dictionary(grouping: events) { $0.next?.day ?? today }
         let days = Set(upcoming.days.map(\.day)).union(byDay.keys.filter { $0 > today && $0 <= Upcoming.lastDay(today) }).sorted()
-        VStack(alignment: .leading, spacing: Metrics.pageSpacing) {
+        PageScaffold(scrolls: scrolls) {
             PageHeaderView(
                 title: "Upcoming", summary: PageHeader.summary(.upcoming(tasks: upcoming.count)),
                 help: "The open tasks due or scheduled in the next 7 days", focus: model)
+        } content: {
             if upcoming.isEmpty {
                 if let focus = model.focus, !store.upcoming(today: today).isEmpty {
                     EmptyStateView(state: EmptyStates.narrowed(store.name(of: focus), icon: "upcoming")) { model.run($0, store: store) }

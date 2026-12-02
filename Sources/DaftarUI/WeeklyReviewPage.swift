@@ -35,6 +35,8 @@ struct WeeklyReviewPage: View {
     @ViewState private var saving = false
     /// The header's counts, for the week and the vault's revision they were counted at.
     @ViewState private var counted: (day: Day, revision: Int, facts: PageFacts)?
+    /// The page's width, for the reader's narrow margins under 720 points.
+    @ViewState private var width: CGFloat = 1000
 
     /// The day the page's review is written on: this week's until the switch moves it.
     private var day: Day { model.reviewWeek ?? WeeklyReview.day(for: .today()) }
@@ -73,9 +75,8 @@ struct WeeklyReviewPage: View {
                         .onAppear { announce(error) }
                 }
             }
-            .padding(.horizontal, Metrics.pagePadding).padding(.top, Metrics.pagePadding).padding(.bottom, 16)
-            .frame(maxWidth: Metrics.pageWidth + 2 * Metrics.pagePadding, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .readerColumn(textSize: store.settings.textSize, textWidth: store.settings.textWidth, width: width)
+            .padding(.top, Metrics.pagePadding).padding(.bottom, 16)
             Divider()
             Group {
                 if let shown, shown.day == day {
@@ -94,6 +95,7 @@ struct WeeklyReviewPage: View {
         }
         // The reader's paper under the header too, so the page is one sheet.
         .background(Palette.background)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: Load(day: day, written: written, revision: written == nil ? 0 : store.revision)) { await load(day, written: written) }
         // Every task of the vault is looked at: once a change or a week, off the main thread.
         .task(id: Load(day: day, written: nil, revision: store.revision)) {

@@ -276,15 +276,6 @@ struct WorkListView: View {
             // Lazy: a vault of 3,000 notes has 2,000 cards on Ready, and every
             // one was made and laid out before the page showed (5 s in a debug build).
             LazyVStack(alignment: .leading, spacing: Metrics.pageSpacing) {
-                PageHeaderView(
-                    title: kind == .ready ? "Ready" : "Waiting",
-                    summary: PageHeader.summary(kind == .ready
-                        ? .ready(tasks: count, notes: Set(groups.flatMap { $0.tasks.map(\.path) }).count)
-                        : .waiting(tasks: count, people: groups.filter { $0.title != "Someone" }.count)),
-                    help: kind == .ready
-                        ? "The open tasks to do now: not on hold, not blocked, and not started or scheduled later"
-                        : "The open tasks waiting on someone: on hold, or with a person to wait for",
-                    focus: model)
                 if groups.isEmpty {
                     let whole = kind == .ready ? !work.ready(today: today).isEmpty : !work.waiting().isEmpty
                     if let focus, whole {
@@ -306,7 +297,18 @@ struct WorkListView: View {
                     }
                 }
             }
-            .pageColumn()
+            .pageColumn(pinned: true)
+        }
+        .pinnedPageHeader {
+            PageHeaderView(
+                title: kind == .ready ? "Ready" : "Waiting",
+                summary: PageHeader.summary(kind == .ready
+                    ? .ready(tasks: count, notes: Set(groups.flatMap { $0.tasks.map(\.path) }).count)
+                    : .waiting(tasks: count, people: groups.filter { $0.title != "Someone" }.count)),
+                help: kind == .ready
+                    ? "The open tasks to do now: not on hold, not blocked, and not started or scheduled later"
+                    : "The open tasks waiting on someone: on hold, or with a person to wait for",
+                focus: model)
         }
     }
 
