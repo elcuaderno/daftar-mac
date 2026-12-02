@@ -595,8 +595,8 @@ final class AppSettings {
     /// changed and put back.
     func applyPalette() {
         let soft = darkPalette == .soft
-        guard NSPalette.soft != soft else { return }
-        NSPalette.soft = soft
+        guard NSPalette.soft.load(ordering: .relaxed) != soft else { return }
+        NSPalette.soft.store(soft, ordering: .relaxed)
         guard let app = NSApp, !app.windows.isEmpty else { return }
         let dark = app.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         app.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The types the Tasks plugin gives a status: what it means, whatever its
 /// symbol and name.
@@ -674,15 +675,14 @@ struct DateRange: Equatable {
 
     /// The range of one phrase, made once for each day the query runs on
     /// rather than once for each task it tests.
-    final class Cache: @unchecked Sendable {
+    final class Cache: Sendable {
         let phrase: String
-        private let lock = NSLock()
-        private var last: (today: Day, range: DateRange?)?
+        private let last = Mutex<(today: Day, range: DateRange?)?>(nil)
 
         init(_ phrase: String) { self.phrase = phrase }
 
         func range(today: Day) -> DateRange? {
-            lock.withLock {
+            last.withLock { last in
                 if let last, last.today == today { return last.range }
                 let range = DateRange(phrase, today: today)
                 last = (today, range)

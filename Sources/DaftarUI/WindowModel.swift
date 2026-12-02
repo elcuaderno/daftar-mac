@@ -2,6 +2,7 @@ import AppKit
 import DaftarCore
 import Observation
 import SwiftUI
+import Synchronization
 import WebKit
 
 /// What one window is showing, and where it has been.
@@ -903,13 +904,13 @@ enum NSPalette {
     }
 
     /// The dark colours are naz's with their strength capped (`appearance.dark_palette`).
-    /// Set on the main thread by `AppSettings.applyPalette`, read when a colour is drawn.
-    nonisolated(unsafe) static var soft = false
+    /// Set on the main thread by `AppSettings.applyPalette`, read when a colour is drawn, on any thread.
+    static let soft = Atomic(false)
 
     static func dynamic(dark: UInt32, light: UInt32, alpha: CGFloat = 1) -> NSColor {
         NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return rgb(isDark ? (soft ? SoftPalette.soften(dark) : dark) : light, alpha: alpha)
+            return rgb(isDark ? (soft.load(ordering: .relaxed) ? SoftPalette.soften(dark) : dark) : light, alpha: alpha)
         }
     }
 

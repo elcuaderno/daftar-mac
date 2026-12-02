@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// How far along a status is, as Linear and Plane count it
 /// (`docs/specs/work-items.md`, 2.2): the views and counts that need it
@@ -166,10 +167,9 @@ public struct TaskStatuses: Sendable, Equatable {
     /// The statuses of the vault open now, for the rules that are given only
     /// a symbol: the defaults until a vault sets its own.
     public static var current: TaskStatuses {
-        get { lock.withLock { shared } }
-        set { lock.withLock { shared = newValue } }
+        get { shared.withLock { $0 } }
+        set { shared.withLock { $0 = newValue } }
     }
 
-    nonisolated(unsafe) private static let lock = NSLock()
-    nonisolated(unsafe) private static var shared = TaskStatuses.defaults
+    private static let shared = Mutex(TaskStatuses.defaults)
 }

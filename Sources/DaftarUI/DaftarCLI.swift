@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 
 /// `daftar-cli`, run off the main thread: Export as PDF, the Problems
 /// panel's audit and fixes, format on save, search by meaning and its index,
@@ -177,23 +178,22 @@ enum DaftarCLI {
 
     /// The process and whether it was cancelled, shared by the task that
     /// runs it, its cancel handler and `endAll`.
-    private final class Running: @unchecked Sendable {
-        private let lock = NSLock()
+    private final class Running: Sendable {
+        private struct State { var started = false, cancelled = false }
+        private let state = Mutex(State())
         private let process: Process
-        private var started = false
-        private var wasCancelled = false
 
         init(_ process: Process) { self.process = process }
 
         var arguments: [String] { process.arguments ?? [] }
-        var cancelled: Bool { lock.withLock { wasCancelled } }
-        var isRunning: Bool { lock.withLock { started } && process.isRunning }
+        var cancelled: Bool { state.withLock { $0.cancelled } }
+        var isRunning: Bool { state.withLock { $0.started } && process.isRunning }
 
         /// Starts the command, unless it was cancelled first. It is
         /// registered before the start, so a quit at that moment ends it too.
         func start() throws {
-            try lock.withLock {
-                guard !wasCancelled else { throw CancellationError() }
+            try state.withLock { state in
+                guard !state.cancelled else { throw CancellationError() }
                 Registry.shared.add(self)
                 do {
                     try process.run()
@@ -201,14 +201,14 @@ enum DaftarCLI {
                     Registry.shared.remove(self)
                     throw error
                 }
-                started = true
+                state.started = true
             }
         }
 
         func cancel(escalate: Bool = true) {
-            let pid: pid_t? = lock.withLock {
-                wasCancelled = true
-                return started && process.isRunning ? process.processIdentifier : nil
+            let pid: pid_t? = state.withLock { state in
+                state.cancelled = true
+                return state.started && process.isRunning ? process.processIdentifier : nil
             }
             guard let pid else { return }
             Darwin.kill(pid, SIGTERM)
@@ -218,47 +218,49 @@ enum DaftarCLI {
 
         /// SIGKILL, when it is still running.
         func kill() {
-            lock.withLock {
-                if started, process.isRunning { _ = Darwin.kill(process.processIdentifier, SIGKILL) }
+            state.withLock { state in
+                if state.started, process.isRunning { _ = Darwin.kill(process.processIdentifier, SIGKILL) }
             }
         }
     }
 
     /// The commands running now, for `endAll`.
-    private final class Registry: @unchecked Sendable {
+    private final class Registry: Sendable {
         static let shared = Registry()
-        private let lock = NSLock()
-        private var running: [ObjectIdentifier: Running] = [:]
+        private let running = Mutex<[ObjectIdentifier: Running]>([:])
 
-        var all: [Running] { lock.withLock { Array(running.values) } }
-        func add(_ item: Running) { lock.withLock { running[ObjectIdentifier(item)] = item } }
-        func remove(_ item: Running) { _ = lock.withLock { running.removeValue(forKey: ObjectIdentifier(item)) } }
+        var all: [Running] { running.withLock { Array($0.values) } }
+        func add(_ item: Running) { running.withLock { $0[ObjectIdentifier(item)] = item } }
+        func remove(_ item: Running) { _ = running.withLock { $0.removeValue(forKey: ObjectIdentifier(item)) } }
     }
 
     /// What the pipes gave, gathered from their handlers' threads.
-    private final class Collected: @unchecked Sendable {
-        private let lock = NSLock()
-        private var outData = Data()
-        private var errors = Data()
-        private var pending = Data()
-        private var outDone = false
-        private var errorsDone = false
-        private var drained: (() -> Void)?
+    private final class Collected: Sendable {
+        private struct State {
+            var out = Data()
+            var errors = Data()
+            var pending = Data()
+            var outDone = false
+            var errorsDone = false
+            var drained: (@Sendable () -> Void)?
+        }
 
-        var out: Data { lock.withLock { outData } }
-        var errorText: String { lock.withLock { String(decoding: errors, as: UTF8.self) } }
+        private let state = Mutex(State())
 
-        func addOut(_ data: Data) { lock.withLock { outData.append(data) } }
+        var out: Data { state.withLock { $0.out } }
+        var errorText: String { state.withLock { String(decoding: $0.errors, as: UTF8.self) } }
+
+        func addOut(_ data: Data) { state.withLock { $0.out.append(data) } }
 
         func addErrors(_ data: Data, _ line: (@Sendable (String) -> Void)?) {
-            let lines: [String] = lock.withLock {
-                errors.append(data)
+            let lines: [String] = state.withLock { state in
+                state.errors.append(data)
                 guard line != nil else { return [] }
-                pending.append(data)
+                state.pending.append(data)
                 var found: [String] = []
-                while let end = pending.firstIndex(where: { $0 == 10 || $0 == 13 }) {
-                    found.append(String(decoding: pending[pending.startIndex..<end], as: UTF8.self))
-                    pending = Data(pending[pending.index(after: end)...])
+                while let end = state.pending.firstIndex(where: { $0 == 10 || $0 == 13 }) {
+                    found.append(String(decoding: state.pending[state.pending.startIndex..<end], as: UTF8.self))
+                    state.pending = Data(state.pending[state.pending.index(after: end)...])
                 }
                 return found
             }
@@ -266,30 +268,30 @@ enum DaftarCLI {
         }
 
         func finishErrors(_ line: (@Sendable (String) -> Void)?) {
-            let rest: String = lock.withLock {
-                defer { pending = Data() }
-                return String(decoding: pending, as: UTF8.self)
+            let rest: String = state.withLock { state in
+                defer { state.pending = Data() }
+                return String(decoding: state.pending, as: UTF8.self)
             }
             if !rest.isEmpty { line?(rest) }
-            done { errorsDone = true }
+            done { $0.errorsDone = true }
         }
 
-        func finishOut() { done { outDone = true } }
+        func finishOut() { done { $0.outDone = true } }
 
-        func whenDrained(_ then: @escaping () -> Void) {
-            let now: Bool = lock.withLock {
-                if outDone && errorsDone { return true }
-                drained = then
+        func whenDrained(_ then: @escaping @Sendable () -> Void) {
+            let now: Bool = state.withLock { state in
+                if state.outDone && state.errorsDone { return true }
+                state.drained = then
                 return false
             }
             if now { then() }
         }
 
-        private func done(_ mark: () -> Void) {
-            let then: (() -> Void)? = lock.withLock {
-                mark()
-                guard outDone && errorsDone, let drained else { return nil }
-                self.drained = nil
+        private func done(_ mark: (inout State) -> Void) {
+            let then: (@Sendable () -> Void)? = state.withLock { state in
+                mark(&state)
+                guard state.outDone && state.errorsDone, let drained = state.drained else { return nil }
+                state.drained = nil
                 return drained
             }
             then?()

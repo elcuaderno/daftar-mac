@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The vault's repository, through the system `git`. The person's own git
 /// config, credential helper and SSH agent apply, as they do in a terminal;
@@ -164,7 +165,7 @@ public struct Git: Sendable {
             let output = OutputBuffer()
             let ended = DispatchSemaphore(value: 0)
             // Past the limit git is told to end, and made to if it does not.
-            nonisolated(unsafe) let running = process
+            let running = process
             nonisolated(unsafe) let overdue = DispatchWorkItem {
                 guard running.isRunning else { return }
                 output.stopped = true
@@ -686,20 +687,19 @@ public struct Git: Sendable {
     }
 }
 
-private final class OutputBuffer: @unchecked Sendable {
-    private var data = Data()
-    private let lock = NSLock()
-    private var wasStopped = false
+private final class OutputBuffer: Sendable {
+    private let data = Mutex(Data())
+    private let wasStopped = Atomic(false)
 
     /// The command went past its limit and was ended.
     var stopped: Bool {
-        get { lock.withLock { wasStopped } }
-        set { lock.withLock { wasStopped = newValue } }
+        get { wasStopped.load(ordering: .sequentiallyConsistent) }
+        set { wasStopped.store(newValue, ordering: .sequentiallyConsistent) }
     }
 
     func append(_ chunk: Data) {
-        lock.withLock { data.append(chunk) }
+        data.withLock { $0.append(chunk) }
     }
 
-    var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
+    var text: String { data.withLock { String(decoding: $0, as: UTF8.self) } }
 }

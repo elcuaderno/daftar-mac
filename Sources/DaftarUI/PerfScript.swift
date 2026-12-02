@@ -1,5 +1,6 @@
 import AppKit
 import DaftarCore
+import Synchronization
 import WebKit
 
 /// The app timing itself, for the paths a person waits on that need real
@@ -34,11 +35,9 @@ import WebKit
 @MainActor
 enum PerfScript {
     /// How long the main thread did not answer, in all, as a thread that asks it every 2 ms saw.
-    private final class Watch: @unchecked Sendable {
-        private let lock = NSLock()
-        private var total = 0.0
-        private var worst = 0.0
-        private var first: Double?
+    private final class Watch: Sendable {
+        private struct Waits { var total = 0.0, worst = 0.0, first: Double? }
+        private let waits = Mutex(Waits())
 
         func start() {
             Thread.detachNewThread { [self] in
@@ -47,11 +46,11 @@ enum PerfScript {
                     DispatchQueue.main.sync {}
                     let waited = Double(DispatchTime.now().uptimeNanoseconds - asked) / 1e6
                     if waited > 8 {
-                        lock.lock()
-                        total += waited
-                        worst = max(worst, waited)
-                        if first == nil { first = waited }
-                        lock.unlock()
+                        waits.withLock { waits in
+                            waits.total += waited
+                            waits.worst = max(waits.worst, waited)
+                            if waits.first == nil { waits.first = waited }
+                        }
                     }
                     usleep(2000)
                 }
@@ -61,9 +60,10 @@ enum PerfScript {
         /// The time since the last call, the longest single wait in it, and
         /// the first: how long after a step the window could draw again.
         func take() -> (total: Double, worst: Double, first: Double) {
-            lock.lock()
-            defer { total = 0; worst = 0; first = nil; lock.unlock() }
-            return (total, worst, first ?? 0)
+            waits.withLock { waits in
+                defer { waits = Waits() }
+                return (waits.total, waits.worst, waits.first ?? 0)
+            }
         }
     }
 
@@ -347,7 +347,7 @@ enum PerfScript {
             let letters = Array(parts[1].replacingOccurrences(of: "\\n", with: "\r").replacingOccurrences(of: "\\e", with: "\u{1B}"))
             let cpuAtStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             let began = DispatchTime.now().uptimeNanoseconds
-            func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6 }
+            @Sendable func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6 }
             var times: [Double] = []
             var silent = 0
             var sent: [Double] = []
