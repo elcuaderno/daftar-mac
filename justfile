@@ -28,7 +28,7 @@ bench-editor: web
 
 # build/Daftar.app, signed ad hoc
 app: web
-    swift build -c release --arch arm64
+    swift build -c release --arch arm64 $(Support/app-intents.sh flags)
     rm -rf {{ APP }}
     mkdir -p {{ APP }}/Contents/MacOS {{ APP }}/Contents/Resources
     cp "$(swift build -c release --arch arm64 --show-bin-path)/Daftar" {{ APP }}/Contents/MacOS/
@@ -38,6 +38,8 @@ app: web
     reader="$(find {{ APP }}/Contents/Resources/Daftar_DaftarUI.bundle -type d -name Reader | head -1)"; test -n "$reader" && cp -R Sources/DaftarUI/Reader/. "$reader/" && cmp -s Sources/DaftarUI/Reader/reader.js "$reader/reader.js"
     sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
     if [ -f Support/Daftar.icns ]; then cp Support/Daftar.icns {{ APP }}/Contents/Resources/; fi
+    # Shortcuts' and Spotlight's actions (Intents.swift); with Xcode only.
+    Support/app-intents.sh metadata {{ APP }}
     # The Quick Look extension: its executable, its Info.plist, the renderer and the reader's styles.
     mkdir -p {{ QL }}/Contents/MacOS {{ QL }}/Contents/Resources
     cp "$(swift build -c release --arch arm64 --show-bin-path)/DaftarQuickLook" {{ QL }}/Contents/MacOS/
