@@ -24,6 +24,13 @@ jobs:
           curl -fsSL --retry 4 https://raw.githubusercontent.com/parham-alvani/notes-linux/main/docs/specs/commands.json -o "$RUNNER_TEMP/commands.json"
           echo "COMMANDS_JSON=$RUNNER_TEMP/commands.json" >> "$GITHUB_ENV"
       - run: just test
+      # The release's build, on every push, so a tag never finds it broken:
+      # 0.35.0's failed only at its release, when Xcode 26's compiler read the
+      # App Intents protocol list as malformed. The actions of Shortcuts and
+      # Spotlight must be in the bundle.
+      - run: just app
+      - name: The App Intents metadata is in the app
+        run: test -s build/Daftar.app/Contents/Resources/Metadata.appintents/extract.actionsdata
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

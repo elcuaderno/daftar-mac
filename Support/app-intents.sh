@@ -1,7 +1,7 @@
 #!/bin/sh
 # The App Intents metadata of Shortcuts and Spotlight, as Xcode's build makes
 # it: the compiler writes down the conformances to the App Intents protocols
-# (the toolchain's SwiftConstantValues/AppIntents.json), and
+# (the toolchain's SwiftConstantValues/AppIntents.json, as a plain list), and
 # appintentsmetadataprocessor turns them into Contents/Resources/Metadata.appintents.
 # Both ship with Xcode only; with the command line tools alone this prints no
 # flags and makes no metadata, and the app has no actions in Shortcuts.
@@ -17,7 +17,14 @@ processor=$(xcrun --find appintentsmetadataprocessor 2>/dev/null || true)
 case "${1:-}" in
 flags)
     if [ -n "$processor" ] && [ -f "$protocols" ]; then
-        echo "-Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file -Xswiftc -Xfrontend -Xswiftc $protocols"
+        # The compiler takes a plain JSON list of the protocols, as Xcode's
+        # build writes it; the toolchain's file may wrap the list in
+        # {"version": 1, "constValueProtocols": [...]}, which Xcode 26's
+        # compiler calls malformed.
+        mkdir -p .build
+        list="$PWD/.build/app-intents-protocols.json"
+        plutil -extract constValueProtocols json -o "$list" "$protocols" 2>/dev/null || cp "$protocols" "$list"
+        echo "-Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file -Xswiftc -Xfrontend -Xswiftc $list"
     fi
     ;;
 metadata)
