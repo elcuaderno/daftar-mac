@@ -551,7 +551,7 @@ public enum Vault {
 /// all in it), or a regular expression between slashes.
 public struct ExcludedFiles: Sendable {
     public var prefixes: [String] = []
-    nonisolated(unsafe) public var patterns: [NSRegularExpression] = []
+    public var patterns: [NSRegularExpression] = []
     /// Whole file names, folded: `CLAUDE.md` hides `Work/CLAUDE.md`, not `MyCLAUDE.md`.
     public var names: Set<String> = []
 

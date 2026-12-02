@@ -169,8 +169,8 @@ public struct DateChip: Equatable, Sendable {
         }
         return NSNotFound
     }
-    nonisolated(unsafe) private static let date = try! NSRegularExpression(pattern: #"(➕|⏳|🛫|📅|✅|❌)\x{FE0F}? ([0-9]{4}-[0-9]{2}-[0-9]{2})(?![0-9])"#)
-    nonisolated(unsafe) private static let blockId = try! NSRegularExpression(pattern: #"\s\^[A-Za-z0-9-]+\s*$"#)
+    private static let date = try! NSRegularExpression(pattern: #"(➕|⏳|🛫|📅|✅|❌)\x{FE0F}? ([0-9]{4}-[0-9]{2}-[0-9]{2})(?![0-9])"#)
+    private static let blockId = try! NSRegularExpression(pattern: #"\s\^[A-Za-z0-9-]+\s*$"#)
 
     /// The chips of a task's line, from [from] on (the task's text):
     /// each date emoji with one space and a real day, and `🔁` with its
@@ -254,7 +254,7 @@ public enum Callout {
     /// The Lucide icon of [kind]; a kind the reader does not know has `note`'s.
     public static func icon(of kind: String) -> String { table[kind.lowercased()] ?? "pencil" }
 
-    nonisolated(unsafe) private static let head = try! NSRegularExpression(pattern: #"^(?:[ \t]*>)+[ \t]?\[!([\w-]+)\][+-]?(.*)$"#)
+    private static let head = try! NSRegularExpression(pattern: #"^(?:[ \t]*>)+[ \t]?\[!([\w-]+)\][+-]?(.*)$"#)
 
     /// The head of a callout, when [line] is one: `> [!kind]`, with `+` or
     /// `-` and a title after it or not.

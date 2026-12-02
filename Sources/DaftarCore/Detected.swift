@@ -17,7 +17,7 @@ public enum Detected {
         public var line: Int
     }
 
-    nonisolated(unsafe) private static let detector = try! NSDataDetector(types: NSTextCheckingResult.CheckingType.address.rawValue | NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
+    private static let detector = try! NSDataDetector(types: NSTextCheckingResult.CheckingType.address.rawValue | NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
     nonisolated(unsafe) private static let dateLike = /\d{4}-\d{2}-\d{2}|\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}|\d{1,2}:\d{2}/
 
     public static func find(in text: String) -> [Item] {

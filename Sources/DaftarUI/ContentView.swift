@@ -494,15 +494,15 @@ struct TabbedWindow: NSViewRepresentable {
     @MainActor
     final class Coordinator {
         weak var model: WindowModel?
-        nonisolated(unsafe) private var token: NSObjectProtocol?
-        nonisolated(unsafe) private var seen: NSObjectProtocol?
-        nonisolated(unsafe) private var keys: Any?
+        private var token: NSObjectProtocol?
+        private var seen: NSObjectProtocol?
+        private var keys: Any?
 
         func watch(_ window: NSWindow) {
             // The first window counts as in front until another one is.
             if window.isKeyWindow || ActiveWindow.shared.model == nil { ActiveWindow.shared.model = model }
             token = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) {
-                [weak self, weak window] _ in
+                [weak self] _ in
                 MainActor.assumeIsolated {
                     ActiveWindow.shared.model = self?.model
                 }
@@ -520,7 +520,7 @@ struct TabbedWindow: NSViewRepresentable {
             }
         }
 
-        deinit {
+        isolated deinit {
             if let token { NotificationCenter.default.removeObserver(token) }
             if let seen { NotificationCenter.default.removeObserver(seen) }
             if let keys { NSEvent.removeMonitor(keys) }

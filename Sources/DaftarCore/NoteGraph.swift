@@ -121,7 +121,7 @@ public struct GraphLayout: Sendable {
         var dy = [Double](repeating: 0, count: count)
         var grid: [Int64: [Int]] = [:]
         let xs = x, ys = y
-        func key(_ i: Int) -> (Int64, Int64) { (Int64((xs[i] / cell).rounded(.down)), Int64((ys[i] / cell).rounded(.down))) }
+        @Sendable func key(_ i: Int) -> (Int64, Int64) { (Int64((xs[i] / cell).rounded(.down)), Int64((ys[i] / cell).rounded(.down))) }
         for i in 0..<count {
             let (cx, cy) = key(i)
             grid[cx &* 1_000_003 &+ cy, default: []].append(i)
@@ -134,13 +134,14 @@ public struct GraphLayout: Sendable {
         defer { pushes.deallocate() }
         let chunk = 256
         nonisolated(unsafe) let out = pushes
+        let cells = grid
         DispatchQueue.concurrentPerform(iterations: (count + chunk - 1) / chunk) { part in
             for i in (part * chunk)..<min(count, (part + 1) * chunk) {
                 var px = 0.0, py = 0.0
                 let (cx, cy) = key(i)
                 for ox in -1...1 {
                     for oy in -1...1 {
-                        guard let near = grid[(cx + Int64(ox)) &* 1_000_003 &+ (cy + Int64(oy))] else { continue }
+                        guard let near = cells[(cx + Int64(ox)) &* 1_000_003 &+ (cy + Int64(oy))] else { continue }
                         for j in near where j != i {
                             var ddx = xs[i] - xs[j], ddy = ys[i] - ys[j]
                             var distance = (ddx * ddx + ddy * ddy).squareRoot()

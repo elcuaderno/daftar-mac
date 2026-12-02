@@ -434,7 +434,7 @@ enum Comments {
         }
         let code = rest.hasMark("`") ? InlineCode.spans(in: rest) : []
         var out = ""
-        var from = rest.startIndex
+        let from = rest.startIndex
         var search = from
         while let marker = rest[search...].range(of: "%%") {
             if let span = code.first(where: { $0.overlaps(marker) }) {
