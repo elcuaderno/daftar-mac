@@ -133,6 +133,12 @@ struct DaftarShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: OpenNoteIntent(), phrases: ["Open a note in \(.applicationName)"],
             shortTitle: "Open Note", systemImageName: "doc.text")
+        AppShortcut(
+            intent: CompleteTaskIntent(), phrases: ["Complete a task in \(.applicationName)", "Tick off a \(.applicationName) task"],
+            shortTitle: "Complete Task", systemImageName: "checkmark.circle.fill")
+        AppShortcut(
+            intent: SearchNotesIntent(), phrases: ["Search \(.applicationName)", "Search my \(.applicationName) notes"],
+            shortTitle: "Search Notes", systemImageName: "magnifyingglass")
     }
 }
 
