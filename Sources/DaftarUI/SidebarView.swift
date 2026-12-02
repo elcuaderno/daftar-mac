@@ -33,10 +33,13 @@ struct SidebarView: View {
                 SearchResults(model: model)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        // A bar, not an inset: the list fades under a bar (macOS 26's scroll edge effect), and
+        // under an inset its rows were drawn whole, above the field and behind the window's buttons.
+        .safeAreaBar(edge: .top, spacing: 0) {
             SidebarSearchField(text: $model.query, prompt: "Search \(store.name)", model: model)
                 .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .background(HostWindowFinder(host: host))
         .onChange(of: model.searchRequests) {
             // The field may not be in the window yet (a sidebar just shown, a window just made): asked again for a second.
@@ -210,8 +213,9 @@ struct FilesList: View {
                 guard model.page == nil, let path = model.path, !store.readOnly else { return }
                 model.trash(path, store: store)
             }
-            // The sidebar's footer: Settings (section 4.1).
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            // The sidebar's footer: Settings (section 4.1). A bar, so the list's last rows fade
+            // under it: under an inset they were drawn through its label.
+            .safeAreaBar(edge: .bottom, spacing: 0) {
                 SettingsLink {
                     Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -220,6 +224,7 @@ struct FilesList: View {
                 .padding(.horizontal, 18).padding(.vertical, 8)
                 .help(CommandTable.mac("app.settings").help)
             }
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
             // Past midnight the counts are of yesterday: read again for today when the list is drawn on a new day.
             .task(id: today) { if facts.counts.day != today { facts.recount(store, day: today) } }
             // Apart from the list, so a note opened draws this small view and not the list.
