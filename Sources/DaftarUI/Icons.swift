@@ -15,7 +15,7 @@ struct IconicImage: View {
     var body: some View {
         Group {
             if let logo {
-                LogoImage(path: logo, cornerRadius: 3, placeholder: AnyView(symbol))
+                LogoImage(path: logo, cornerRadius: 3, placeholder: symbol)
             } else {
                 symbol
             }
@@ -192,11 +192,11 @@ final class Logo {
 }
 
 /// A folder's logo by its vault path: what is known at once, the rest when it is read.
-struct LogoImage: View {
+struct LogoImage<Placeholder: View>: View {
     var path: String
     var cornerRadius: CGFloat
     /// Drawn while the logo is read, and when it cannot be.
-    var placeholder: AnyView
+    var placeholder: Placeholder
     @Environment(VaultStore.self) private var store
     @ViewState private var loaded: (path: String, generation: Int, image: NSImage?)?
 

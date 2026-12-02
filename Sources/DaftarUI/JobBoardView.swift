@@ -444,7 +444,7 @@ struct CompanyLogo: View {
     var body: some View {
         Group {
             if let path {
-                LogoImage(path: path, cornerRadius: size / 5, placeholder: AnyView(building))
+                LogoImage(path: path, cornerRadius: size / 5, placeholder: building)
             } else {
                 building
             }

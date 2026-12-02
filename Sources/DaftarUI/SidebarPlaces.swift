@@ -154,14 +154,14 @@ struct SidebarPlaces: View {
     }
 
     /// An area's row: its badge, its name and its open tasks; the focused one marked.
+    @ViewBuilder
     private func areaRow(_ place: Place, areas: Areas) -> some View {
-        guard case .area(let id) = place else { return AnyView(EmptyView()) }
-        let area = id.flatMap(areas.area)
-        let title = Self.title(place, areas: areas)
-        let focused = model.focus == (id.map { AreaScope.area($0) } ?? AreaScope.none)
-        let (number, words) = count(place)
-        let badge = store.badge(of: area)
-        return AnyView(
+        if case .area(let id) = place {
+            let area = id.flatMap(areas.area)
+            let title = Self.title(place, areas: areas)
+            let focused = model.focus == (id.map { AreaScope.area($0) } ?? AreaScope.none)
+            let (number, words) = count(place)
+            let badge = store.badge(of: area)
             Label {
                 Text(title).fontWeight(focused ? .semibold : .regular).foregroundStyle(focused ? badge.color : .primary)
             } icon: {
@@ -180,7 +180,8 @@ struct SidebarPlaces: View {
                     model.setFocus(focused ? nil : (id.map { .area($0) } ?? AreaScope.none), store: store)
                 }
                 hideButton(place)
-            })
+            }
+        }
     }
 
     private func viewRow(_ view: TaskView) -> some View {
