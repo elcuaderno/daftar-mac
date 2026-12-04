@@ -79,11 +79,14 @@ struct IntentsTests {
         #expect(try text("Tasks/Home.md") == before)
     }
 
+    /// The due day is 2026-12-02: from then on it is past, and a past day
+    /// moves on from today, so the week is counted from the later of the two.
     @Test func postponeMovesTheDueDay() async throws {
         let bank = try entity("Call the bank")
+        let due = max(Day(year: 2026, month: 12, day: 2), Day.today()).adding(days: 7).description
         _ = try await withStore { try await DaftarTaskIntents.postpone(bank, by: .week) }
-        for _ in 0..<40 where !(try text("Tasks/Home.md")).contains("2026-12-09") { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(try text("Tasks/Home.md").contains("Call the bank 📅 2026-12-09"))
+        for _ in 0..<40 where !(try text("Tasks/Home.md")).contains(due) { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(try text("Tasks/Home.md").contains("Call the bank 📅 \(due)"))
     }
 
     @Test func aTaskWithNoDayIsNotPostponed() async throws {
