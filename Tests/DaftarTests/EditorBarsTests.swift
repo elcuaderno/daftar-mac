@@ -243,6 +243,19 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         #expect(container.barHeight.constant == 20 && container.counts.stringValue == "1 word")
     }
 
+    /// A long message (`:w` gives the file's name, lines and bytes) is cut
+    /// at the counts. It never makes the editor ask for more width: SwiftUI
+    /// gave it that width, the note wrapped again, and the view was at
+    /// another part of the note with the cursor off the screen.
+    @Test func aLongMessageDoesNotWidenTheEditor() {
+        let container = EditorContainer(scroll: NoteTextView.scrollableNoteView())
+        container.setCounts(words: 2322, characters: 12278, selectedWords: nil, selectedCharacters: nil)
+        container.setStatus(nil, mode: "NORMAL")
+        let quiet = container.fittingSize.width
+        container.setStatus("\"Notes/Tasks/Personal.md\" 151L, 17485B [w]", mode: "NORMAL")
+        #expect(container.fittingSize.width == quiet)
+    }
+
     @Test func focusModeHidesTheCountsWhileTyping() {
         let container = EditorContainer(scroll: NoteTextView.scrollableNoteView())
         container.setCounts(words: 3, characters: 12, selectedWords: nil, selectedCharacters: nil)

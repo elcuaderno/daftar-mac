@@ -60,6 +60,12 @@ final class EditorContainer: NSView {
         message.font = Fonts.code(size: 12)
         message.textColor = NSPalette.text
         message.lineBreakMode = .byTruncatingTail
+        // The message is cut at the counts, and never asks for more width:
+        // `:w`'s line ("Note.md" 151L, 17485B [w]) made the editor wider
+        // than its pane, the note wrapped again, and the view was at another
+        // part of it. Below `fittingSizeCompression`, so SwiftUI does not
+        // count it in the editor's size.
+        message.setContentCompressionResistancePriority(.init(NSLayoutConstraint.Priority.fittingSizeCompression.rawValue - 1), for: .horizontal)
         barHeight = bar.heightAnchor.constraint(equalToConstant: Self.quietHeight)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: topAnchor),
