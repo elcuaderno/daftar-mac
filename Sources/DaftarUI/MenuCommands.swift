@@ -11,7 +11,8 @@ import SwiftUI
 /// with AppKit does not hold: SwiftUI puts the menus back in its order
 /// at its next update of the menu bar. The
 /// items AppKit owns (About, Settings…, Quit, Close, Enter Full Screen, Show
-/// Sidebar, Paste and Match Style) keep AppKit's titles and keys.
+/// Sidebar, Paste and Match Style) keep AppKit's titles and keys; About opens
+/// the app's own window (`AboutCommands`).
 ///
 /// The menus read the focused window and the vault here, not in the app's
 /// `body`: read there, every note opened, every Read or Edit and every file
@@ -38,6 +39,7 @@ struct AppCommands: Commands {
             GoCommands(window: window, store: store)
             WindowCommands(window: window)
             HelpCommands(window: window)
+            AboutCommands()
         }
         // ⌘P is Open Quickly, as in Obsidian; nothing here prints.
         CommandGroup(replacing: .printItem) {}
@@ -370,7 +372,7 @@ struct WindowCommands: Commands {
 struct HelpCommands: Commands {
     var window: WindowModel?
 
-    static let page = URL(string: "https://github.com/elcuaderno/daftar-mac#readme")!
+    static let page = URL(string: "\(About.repository.absoluteString)#readme")!
 
     var body: some Commands {
         CommandGroup(replacing: .help) {

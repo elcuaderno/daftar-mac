@@ -35,6 +35,15 @@ public struct DaftarApp: App {
             SettingsView().environment(store)
         }
 
+        // About Daftar (`AboutCommands`): one window, not kept across launches,
+        // with no item of its own in the Window menu.
+        Window(CommandTable.mac("app.about").title(on: .mac), id: "about") {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         MenuBarExtra {
             MenuBarView().environment(store)
         } label: {
