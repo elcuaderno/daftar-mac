@@ -25,7 +25,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>
-    <string>GPL-3.0</string>
+    <string>© 2026 El Cuaderno · GPL-3.0</string>
     <!-- Services › Add to Daftar Scratchpad and New Daftar Task, from any app (Services.swift). -->
     <key>NSServices</key>
     <array>

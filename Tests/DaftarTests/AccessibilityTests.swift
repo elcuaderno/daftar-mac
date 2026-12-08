@@ -103,6 +103,26 @@ import WebKit
         }
     }
 
+    /// About Daftar says the lines the three apps share, in their order, and
+    /// every link is a link. `DAFTAR_VIEWS_PICTURE=/tmp/views` draws it too.
+    @Test func aboutSaysTheSharedLinesInOrder() async throws {
+        let view = AboutView(version: "1.2.3")
+        let found = try await elements(view, size: CGSize(width: 380, height: 760))
+        let said = found.map { $0.name.isEmpty ? $0.value : $0.name }.filter { !$0.isEmpty }
+        let lines = [
+            "Daftar", "Version 1.2.3", About.tagline, "By El Cuaderno", "Parham Alvani", "© 2026 El Cuaderno",
+            "Website", "Source code", "Report an issue", "El Cuaderno on GitHub", "License", "GPL-3.0", "Credits",
+        ]
+        let at = lines.map { line in said.firstIndex(of: line) }
+        #expect(!at.contains(nil), "\(said)")
+        #expect(at.compactMap(\.self) == at.compactMap(\.self).sorted(), "\(said)")
+        let links = found.filter { $0.role == NSAccessibility.Role.link.rawValue }.map(\.name)
+        #expect(links == ["Website", "Source code", "Report an issue", "El Cuaderno on GitHub", "GPL-3.0"] + About.credits.map(\.name), "\(links)")
+        for dark in [false, true] {
+            _ = try await OffScreen.draw(view, size: CGSize(width: 380, height: 760), dark: dark, named: dark ? "about-dark" : "about-light")
+        }
+    }
+
     @Test func todaySaysEachTaskInWords() async throws {
         let found = try await elements(TodayView(model: WindowModel()))
         #expect(found.count > 5)
