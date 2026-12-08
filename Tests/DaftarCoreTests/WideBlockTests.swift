@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// `docs/specs/wide-blocks.md` in notes-linux, section 5: the text size 16,
+/// `docs/specs/wide-blocks.md` in daftar-linux, section 5: the text size 16,
 /// `text_width = 35` (560), 40 of room at each side and `block_width = 60` (960).
 struct WideBlockTests {
     func place(_ natural: Double, pane: Double, measure: Double = 560, limit: Double = 960) -> WideBlock.Place? {

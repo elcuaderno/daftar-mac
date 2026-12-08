@@ -1,7 +1,7 @@
 import Foundation
 
 /// A month as the day picker draws it, in the Gregorian calendar or in the
-/// Jalali one (`docs/specs/calendar-events.md` in notes-linux): its title,
+/// Jalali one (`docs/specs/calendar-events.md` in daftar-linux): its title,
 /// the names of its weekdays, and its days in weeks. A Gregorian week starts
 /// on Monday, as Spain's does; a Jalali one on Saturday, as Iran's does. It
 /// is `month_grid.rs` of Daftar for Linux, with its tests by the same names.

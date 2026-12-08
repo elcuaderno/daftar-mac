@@ -69,7 +69,7 @@ import Testing
         #expect(Meaning.failure(status: 2, errors: "error: unrecognized subcommand 'related'\n\nUsage: daftar-cli [OPTIONS] [COMMAND]\n") == .needsUpgrade)
         #expect(Meaning.failure(status: 2, errors: "error: unexpected argument '--meaning-only' found\n") == .needsUpgrade)
         #expect(Meaning.failure(status: 2, errors: "error: unrecognized subcommand 'semantic-index'\n") == .needsUpgrade)
-        #expect(Meaning.Failure.needsUpgrade.message == "Search by meaning needs daftar-cli 0.23.0 or later: brew upgrade parham-alvani/tap/daftar-cli")
+        #expect(Meaning.Failure.needsUpgrade.message == "Search by meaning needs daftar-cli 0.23.0 or later: brew upgrade elcuaderno/tap/daftar-cli")
     }
 
     @Test func anyOtherFailureSaysItsLastLine() {

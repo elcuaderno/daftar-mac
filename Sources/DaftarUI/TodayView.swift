@@ -461,7 +461,7 @@ struct Chip: View {
 
 /// The day's meetings and timed tasks on one axis of hours, with the free
 /// time between them and a line at now: `today-timeline.md` §5 in
-/// notes-linux's `docs/specs`. A minute is a point.
+/// daftar-linux's `docs/specs`. A minute is a point.
 struct TimelineCard: View {
     var model: WindowModel
     var day: Day

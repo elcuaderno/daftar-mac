@@ -64,7 +64,7 @@ struct TestClones {
     }
 }
 
-/// `docs/specs/read-only-vault.md` in notes-linux, section 6, by name.
+/// `docs/specs/read-only-vault.md` in daftar-linux, section 6, by name.
 @Suite struct ReadOnlyVaultTests {
     @Test func theSshCommandKeepsTheClonesKey() {
         let options = " -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"

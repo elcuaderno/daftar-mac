@@ -81,7 +81,7 @@ public enum Spelling {
 
 /// Focus mode: the paragraph the cursor is in, the lines between two empty
 /// lines, stays bright and the rest dims (`docs/specs/look.md` in
-/// notes-linux, part 2).
+/// daftar-linux, part 2).
 public enum FocusParagraph {
     /// What dimmed text and drawings keep of their alpha.
     public static let dimmed = 0.45

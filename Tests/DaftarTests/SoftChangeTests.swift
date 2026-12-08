@@ -5,7 +5,7 @@ import Testing
 @testable import DaftarUI
 
 /// The soft change between reading and editing
-/// (`docs/specs/look.md` in notes-linux, "A soft change").
+/// (`docs/specs/look.md` in daftar-linux, "A soft change").
 @MainActor
 @Suite(.serialized) struct SoftChangeTests {
     func window() -> NSWindow {

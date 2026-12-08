@@ -2,7 +2,7 @@ import AppKit
 import DaftarCore
 
 /// The slash bar: a small list under a typed `/`, filtered as the person
-/// types (`editor.slash_menu`, docs/specs/look.md in notes-linux, part 2).
+/// types (`editor.slash_menu`, docs/specs/look.md in daftar-linux, part 2).
 /// It never has the keys: every key goes to the text first, and the text
 /// view gives the bar the few it uses (`slashKey`). The rules are
 /// `SlashBar` (core); this is how the list looks.

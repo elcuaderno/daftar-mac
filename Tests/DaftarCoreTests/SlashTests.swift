@@ -50,7 +50,7 @@ import Testing
 }
 
 /// The slash bar, focus mode and the link's card: the tests of part 2 every
-/// app has, by name (`docs/specs/look.md` in notes-linux, tests 14 to 17 and 23).
+/// app has, by name (`docs/specs/look.md` in daftar-linux, tests 14 to 17 and 23).
 @Suite struct SlashBarTests {
     let items = EditorCommands.slashCommands(today: Day(year: 2026, month: 11, day: 22), time: "09:05")
 

@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// Work items over the vault (`docs/specs/work-items.md` in notes-linux):
+/// Work items over the vault (`docs/specs/work-items.md` in daftar-linux):
 /// the settings, epics and their progress, the Epics board and its move,
 /// Ready and Waiting, the queries, and the board's Waiting column. The
 /// spec's tests 9 to 14 and 17, by name.

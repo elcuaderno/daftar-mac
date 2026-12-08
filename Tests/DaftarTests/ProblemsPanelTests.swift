@@ -95,7 +95,7 @@ struct FakeCLI {
         #expect(DaftarCLI.failure("error: unexpected argument '--bad' found\n\nUsage: x\n") == "daftar-cli: unexpected argument '--bad' found")
         #expect(DaftarCLI.failure("daftar-cli: no vault at /x\n") == "no vault at /x")
         #expect(DaftarCLI.failure("") == "daftar-cli failed.")
-        #expect(VaultChecks.FormatFailure.tooOld.notice == "Problems and Format Note need daftar-cli 0.23.0 or later: brew upgrade parham-alvani/tap/daftar-cli.")
+        #expect(VaultChecks.FormatFailure.tooOld.notice == "Problems and Format Note need daftar-cli 0.23.0 or later: brew upgrade elcuaderno/tap/daftar-cli.")
     }
 
     @Test func theCommandsAreThoseOfJustCheckAuditAndFix() throws {

@@ -3,7 +3,7 @@ import DaftarCore
 
 /// The format bar: bold, italic, highlight, code, strike and a link to a
 /// note, over the selected text (`editor.format_bar`, docs/specs/look.md in
-/// notes-linux). Its buttons run the editor's own commands, the ones ⌘B and
+/// daftar-linux). Its buttons run the editor's own commands, the ones ⌘B and
 /// the others run, so a click is one undo step as a key is. It never takes
 /// the keys from the text.
 final class FormatBar: NSView {

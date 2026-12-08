@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// The tests of `drill.rs` in notes-linux, ported by name, and the state
+/// The tests of `drill.rs` in daftar-linux, ported by name, and the state
 /// file both apps share.
 @Suite struct DrillTests {
     func day(_ text: String) -> Day { Day(text)! }

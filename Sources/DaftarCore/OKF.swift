@@ -5,7 +5,7 @@ import Foundation
 /// matter says who wrote it, who confirmed it and when it goes stale. The
 /// vault stays what it is; nothing here refuses a note, and a note with no
 /// `type` is read as before. The rules are
-/// `docs/specs/open-knowledge-format.md` in notes-linux; §N is OKF's own.
+/// `docs/specs/open-knowledge-format.md` in daftar-linux; §N is OKF's own.
 public enum OKF {
     /// A time of the front matter: a date-time with an offset, or a day
     /// alone, which is the start of that day in UTC. Anything else is malformed.

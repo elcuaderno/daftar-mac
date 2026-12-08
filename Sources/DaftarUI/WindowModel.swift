@@ -420,7 +420,7 @@ final class WindowModel {
             let window = readerView?.window ?? NSApp.keyWindow
         else { return }
         guard let cli = PDFExport.cli() else {
-            store.notice = "Export as PDF runs daftar-cli, which is neither beside Daftar nor on $PATH: brew install parham-alvani/tap/daftar-cli."
+            store.notice = "Export as PDF runs daftar-cli, which is neither beside Daftar nor on $PATH: brew install elcuaderno/tap/daftar-cli."
             return
         }
         let settings = store.settings

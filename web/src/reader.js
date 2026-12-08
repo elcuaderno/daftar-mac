@@ -385,7 +385,7 @@ async function fillBases(root) {
  * note shows the note's title and its first lines, or the first lines of
  * the section the link names; on a footnote's number, or with a click on
  * it, the footnote's text, where the number is. The card never takes the
- * keys. The rules are `docs/specs/look.md` in notes-linux, "Link preview"
+ * keys. The rules are `docs/specs/look.md` in daftar-linux, "Link preview"
  * and "Footnote popover".
  */
 const preview = {
@@ -1190,7 +1190,7 @@ function headingText(heading) {
 /**
  * The section bar: the heading path of the place being read, at the top of
  * the view, once that heading has left the view. A click on a heading goes
- * to it. It takes no keys. `docs/specs/look.md` in notes-linux, "Section bar".
+ * to it. It takes no keys. `docs/specs/look.md` in daftar-linux, "Section bar".
  */
 const sectionBar = {
   /** As high as the bar is, in px: what stays under it starts there. */
@@ -1435,7 +1435,7 @@ const tableHead = {
 };
 
 /**
- * Wide blocks (`docs/specs/wide-blocks.md` in notes-linux): a table, a code
+ * Wide blocks (`docs/specs/wide-blocks.md` in daftar-linux): a table, a code
  * block or a picture grows past the measure up to `--block-width`, centred
  * in the pane, when the page has a measure and the limit is wider than it.
  * `reader.css` does the rest; Quick Look never sets the class, and print keeps the measure.

@@ -2,7 +2,7 @@
    (`1995parham/naz.vim`, the colour scheme the vault is written in) on dark,
    and Daftar's Daylight palette on light, where naz's accents are darkened
    until they read on paper. The values are copied from
-   `notes-droid/.../ui/theme/Naz.kt` and `Markup.kt`; change them there and
+   `daftar-android/.../ui/theme/Naz.kt` and `Markup.kt`; change them there and
    here together. */
 
 @font-face {
@@ -689,7 +689,7 @@ table:not(.properties) tbody tr:hover { background: color-mix(in oklch, var(--ac
 table:not(.properties):not(.base-table) :is(th, td) { white-space: nowrap; }
 table:not(.properties):not(.base-table) :is(th, td).is-prose { white-space: normal; min-width: 14em; }
 
-/* Wide blocks (docs/specs/wide-blocks.md in notes-linux; `WideBlock.place`
+/* Wide blocks (docs/specs/wide-blocks.md in daftar-linux; `WideBlock.place`
    in DaftarCore): a table, a code block, a diagram, `$$` math or a picture
    alone in its paragraph, at the note's top, grows past the measure to its
    own width, up to --block-width em or the pane less its room at each side,

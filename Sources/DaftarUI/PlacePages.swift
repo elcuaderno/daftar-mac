@@ -1,7 +1,7 @@
 import DaftarCore
 import SwiftUI
 
-/// Inbox (⌘1, `docs/specs/redesign.md` in notes-linux, section 3.4): the
+/// Inbox (⌘1, `docs/specs/redesign.md` in daftar-linux, section 3.4): the
 /// items of the inbox note, newest heading first, each on one line with its
 /// heading muted beside it. A row opens the note at the item in the editor,
 /// where it is moved, rewritten or deleted by hand: the page writes nothing.

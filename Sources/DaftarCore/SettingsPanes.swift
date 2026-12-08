@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where each setting has its place in the Settings window
-/// (`docs/specs/redesign.md` in notes-linux, section 14): two groups, App
+/// (`docs/specs/redesign.md` in daftar-linux, section 14): two groups, App
 /// and This Vault, their pages, the sections under a title, the key, the
 /// row's title and the words a search also finds it by. The window, its
 /// search and the tests read this table; a control is placed by its row,

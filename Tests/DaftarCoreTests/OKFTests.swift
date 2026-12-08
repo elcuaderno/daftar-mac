@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// `docs/specs/open-knowledge-format.md` in notes-linux, section 6, tests 1 to 7, by name.
+/// `docs/specs/open-knowledge-format.md` in daftar-linux, section 6, tests 1 to 7, by name.
 @Suite struct OKFTests {
     func note(_ front: String, body: String = "# Title\n\ntext\n") -> String { "---\n\(front)\n---\n\(body)" }
     func concept(_ front: String) -> OKF.Concept? { OKF.concept(frontMatter: front) }

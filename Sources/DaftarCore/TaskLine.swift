@@ -424,7 +424,7 @@ public enum TaskLine {
 }
 
 /// How often a task comes back: the plain intervals, and months and years
-/// of the Jalali calendar (`docs/specs/jalali-recurrence.md` in notes-linux).
+/// of the Jalali calendar (`docs/specs/jalali-recurrence.md` in daftar-linux).
 /// A rule with weekdays or ordinals is refused rather than guessed at,
 /// because a wrong guess writes a wrong date into the vault.
 public struct Recurrence: Sendable, Equatable {

@@ -4,7 +4,7 @@ import Foundation
 /// the one in use, and `vaults`, the list, the one in use among them. One
 /// vault is open at a time; the list is what Switch Vault offers. The pure
 /// rule over the file's text; the rules are `docs/specs/several-vaults.md`
-/// in notes-linux.
+/// in daftar-linux.
 ///
 /// ```toml
 /// vault = "~/org"

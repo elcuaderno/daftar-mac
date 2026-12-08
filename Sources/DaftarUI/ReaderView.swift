@@ -28,7 +28,7 @@ struct ReaderRequest: Equatable {
 struct ReaderView: NSViewRepresentable {
     /// What every `daftar.show(note)` carries from the settings: the text's
     /// size, fonts and measure, the reading band, and whether pictures from
-    /// the web are asked for (`docs/specs/remote-images.md` in notes-linux).
+    /// the web are asked for (`docs/specs/remote-images.md` in daftar-linux).
     @MainActor static func appearance(_ settings: AppSettings) -> [String: Any] {
         [
             "textSize": settings.textSize, "fontText": Fonts.css.text, "fontCode": Fonts.css.code,
@@ -303,7 +303,7 @@ struct ReaderView: NSViewRepresentable {
                     .map { [$0.key, $0.values.joined(separator: ", ")] },
                 "keepScroll": keepScroll,
                 // The person's folds for the note, or none kept: then the page folds every
-                // section when notes open folded (`docs/specs/folded-sections.md` in notes-linux).
+                // section when notes open folded (`docs/specs/folded-sections.md` in daftar-linux).
                 "folds": request.text == nil ? (store.places.keptFolds(request.path).map { $0 as Any } ?? NSNull()) : [],
                 "folded": request.text == nil && store.foldsSections(request.path),
                 // The note's base direction, by its folder (`[folders."<folder>"] direction`).
@@ -1020,7 +1020,7 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
 }
 
 /// The pictures from the web a person asked for while `appearance.remote_images`
-/// is off (`docs/specs/remote-images.md` in notes-linux). The page's policy
+/// is off (`docs/specs/remote-images.md` in daftar-linux). The page's policy
 /// then lets no `https:` picture in, so a click on a placeholder asks the app:
 /// the app notes that one address and gives back a `daftar-remote:` address
 /// for it, which this serves by asking the site itself. An address nobody

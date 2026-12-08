@@ -3,7 +3,7 @@ import DaftarCore
 
 /// The parts the editor draws in place of their text: a task's box, the
 /// date chips, a callout's icon and a code block's language word
-/// (docs/specs/look.md in notes-linux, part 2). The styling marks where
+/// (docs/specs/look.md in daftar-linux, part 2). The styling marks where
 /// each one is with the `part` attribute and makes its room; the view draws
 /// it behind the text. The text is never changed here, except by a click on
 /// a box, which is the task toggle.

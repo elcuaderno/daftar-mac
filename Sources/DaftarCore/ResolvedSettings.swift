@@ -6,7 +6,7 @@ import Foundation
 /// For each key the first of these that has it: the vault's file, when the
 /// key is one a vault may set and the computer follows the vault; the
 /// computer's file; the default. The rules are `docs/specs/vault-config.md`
-/// in notes-linux.
+/// in daftar-linux.
 ///
 /// A repository is text other people and other computers can change, so
 /// it never chooses a program to run, a file outside the vault, or what

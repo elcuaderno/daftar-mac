@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// `docs/specs/more-vault-settings.md` in notes-linux, section 7, by name.
+/// `docs/specs/more-vault-settings.md` in daftar-linux, section 7, by name.
 @Suite struct MoreVaultSettingsTests {
     static let today = Day(year: 2026, month: 11, day: 25)
 

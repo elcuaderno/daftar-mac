@@ -2,7 +2,7 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// The one header of a work page (`docs/specs/redesign.md` in notes-linux,
+/// The one header of a work page (`docs/specs/redesign.md` in daftar-linux,
 /// section 12): the place's name, one line of counts under it
 /// (`PageHeader.summary`), and the page's controls at the right, the view
 /// switch first and the filters after it. When the controls do not fit

@@ -1,7 +1,7 @@
 import DaftarCore
 import SwiftUI
 
-/// Upcoming (⌘3, `docs/specs/redesign.md` in notes-linux, section 5): the
+/// Upcoming (⌘3, `docs/specs/redesign.md` in daftar-linux, section 5): the
 /// open tasks of the next seven days, a card a day with that day's
 /// holidays in its title and the job search's events booked that day, then
 /// the holidays of the next 45 days. The overdue and slipped tasks stay on

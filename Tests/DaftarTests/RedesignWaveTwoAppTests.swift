@@ -7,7 +7,7 @@ import Testing
 @testable import DaftarUI
 
 /// Wave 2 of the redesign in the app (`docs/specs/redesign.md` in
-/// notes-linux): the focus kept per window, the places narrowed by it, the
+/// daftar-linux): the focus kept per window, the places narrowed by it, the
 /// sidebar's Areas rows, the Inbox page and the short Today. The spec's
 /// tests 8, 11 (the app's part), 14 (the app's part), 18 (the app's part)
 /// and 56, on a made-up vault in a temporary folder.

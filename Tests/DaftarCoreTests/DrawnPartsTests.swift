@@ -4,7 +4,7 @@ import Testing
 @testable import DaftarCore
 
 /// What the editor draws in place of its text: the task box, the date
-/// chips, a callout and a code block (docs/specs/look.md in notes-linux,
+/// chips, a callout and a code block (docs/specs/look.md in daftar-linux,
 /// part 2; the spec's tests by name, with today as 2026-11-22).
 @Suite struct DrawnPartsTests {
     let today = Day(year: 2026, month: 11, day: 22)

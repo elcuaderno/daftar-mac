@@ -2,7 +2,7 @@ import Foundation
 
 /// A time at the start of a task's text, as the Obsidian Day Planner plugin
 /// writes it: `09:30 Call Sara`, `14:00-15:30 Review`, `7:15 – 7:45 Run`.
-/// The rules are `today-timeline.md` §1 in notes-linux's `docs/specs`; the
+/// The rules are `today-timeline.md` §1 in daftar-linux's `docs/specs`; the
 /// time is the viewer's wall clock, with no zone.
 public struct TaskTime: Sendable, Hashable {
     /// Minutes from midnight.
@@ -85,7 +85,7 @@ public struct TaskTime: Sendable, Hashable {
 
 /// One day's meetings and timed tasks on one axis of hours, with the free
 /// time of the working day between them and the minute of now: the rules of
-/// `today-timeline.md` §2–§4 in notes-linux's `docs/specs`. Every time is
+/// `today-timeline.md` §2–§4 in daftar-linux's `docs/specs`. Every time is
 /// in minutes from the day's midnight on the viewer's wall clock.
 public struct Timeline: Sendable {
     /// What an item on the axis stands for.

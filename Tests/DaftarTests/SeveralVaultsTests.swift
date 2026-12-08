@@ -7,7 +7,7 @@ import Testing
 
 /// A change of vault in the running app, through the store's own path, on
 /// made-up vaults in a temporary folder (`docs/specs/several-vaults.md` in
-/// notes-linux, section 4).
+/// daftar-linux, section 4).
 @MainActor
 @Suite(.serialized) struct SeveralVaultsTests {
     let base: URL

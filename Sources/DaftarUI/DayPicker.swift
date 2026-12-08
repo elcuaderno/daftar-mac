@@ -2,7 +2,7 @@ import DaftarCore
 import SwiftUI
 
 /// The day picker of a task's dates and a date property
-/// (`docs/specs/calendar-events.md` in notes-linux): a month of days in the
+/// (`docs/specs/calendar-events.md` in daftar-linux): a month of days in the
 /// Gregorian calendar, or in the Jalali one, read from the right, when
 /// `appearance.persian_calendar` is on, with today, the picked day, the
 /// weekend and the holidays and feasts of `calendar.place` marked. It stands

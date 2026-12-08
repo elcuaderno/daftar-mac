@@ -1,6 +1,6 @@
 import Foundation
 
-/// A job search as data, ported from `job_search.rs` in notes-linux: every
+/// A job search as data, ported from `job_search.rs` in daftar-linux: every
 /// note with a `job_stage` property is an application
 /// (`Companies/Acme/Acme.md`), and its front matter says where it stands.
 /// From them: how many are at each stage, how each channel (`job_channel`)

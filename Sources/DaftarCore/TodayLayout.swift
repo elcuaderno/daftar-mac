@@ -3,7 +3,7 @@ import Foundation
 /// What the Today page draws, and in which order: the work first, then what
 /// only informs. Pure, so the order and the chips under the date are one
 /// rule with tests, not a view's `if`s. The short Today of the redesign
-/// (`docs/specs/redesign.md` in notes-linux, section 7) is the default;
+/// (`docs/specs/redesign.md` in daftar-linux, section 7) is the default;
 /// `[today] layout = "full"` keeps every section, as macOS 0.32.2 drew it.
 public enum TodayLayout {
     /// `[today] layout`.

@@ -12,7 +12,7 @@ import Testing
 private let tablePicture = ProcessInfo.processInfo.environment["DAFTAR_TABLE_PICTURE"]
 
 /// A Markdown table drawn as a grid in the editor, and its keys, on a
-/// made-up vault in a temporary folder (docs/specs/look.md in notes-linux,
+/// made-up vault in a temporary folder (docs/specs/look.md in daftar-linux,
 /// part 2).
 @MainActor
 @Suite(.serialized) struct EditorTableTests {

@@ -17,11 +17,11 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: extractions/setup-just@v4
-      # The command table's copy is held to the spec's on notes-linux's main
+      # The command table's copy is held to the spec's on daftar-linux's main
       # (`CommandTableTests.theCopyIsTheSpecs`).
       - name: The command table of the specs
         run: |
-          curl -fsSL --retry 4 https://raw.githubusercontent.com/parham-alvani/notes-linux/main/docs/specs/commands.json -o "$RUNNER_TEMP/commands.json"
+          curl -fsSL --retry 4 https://raw.githubusercontent.com/elcuaderno/daftar-linux/main/docs/specs/commands.json -o "$RUNNER_TEMP/commands.json"
           echo "COMMANDS_JSON=$RUNNER_TEMP/commands.json" >> "$GITHUB_ENV"
       - run: just test
       # The release's build, on every push, so a tag never finds it broken:
@@ -75,7 +75,7 @@ jobs:
           retry gh release edit "$tag" --draft=false --latest
 
   brew:
-    # The release moves the daftar cask in parham-alvani/homebrew-tap itself,
+    # The release moves the daftar cask in elcuaderno/homebrew-tap itself,
     # so Homebrew has it in minutes; the tap's daily bump, which does the
     # same, is the fallback. TAP_DEPLOY_KEY is a deploy key with write access
     # on the tap: a push with it starts the tap's CI, which a push with the
@@ -104,7 +104,7 @@ jobs:
           # GitHub's ED25519 host key, as `gh api meta` gives it.
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/github_hosts"
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/github_hosts"
-          retry git clone -q git@github.com:parham-alvani/homebrew-tap.git tap
+          retry git clone -q git@github.com:elcuaderno/homebrew-tap.git tap
           cd tap
           tag="$GITHUB_REF_NAME"
           version=${tag#v}

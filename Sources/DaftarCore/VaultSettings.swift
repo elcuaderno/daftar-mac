@@ -9,7 +9,7 @@ import Foundation
 /// ```
 ///
 /// `reader.folded`: a note opens with its sections folded, each heading
-/// saying what is under it (`docs/specs/folded-sections.md` in notes-linux).
+/// saying what is under it (`docs/specs/folded-sections.md` in daftar-linux).
 /// A file that is not there, or a key that is not, is the default.
 ///
 /// ```toml

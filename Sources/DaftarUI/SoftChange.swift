@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The soft change between reading and editing: the view that leaves fades
 /// out as the one that comes fades in, in 120 ms, at the same line, with no
-/// movement (`docs/specs/look.md` in notes-linux, "A soft change"). The
+/// movement (`docs/specs/look.md` in daftar-linux, "A soft change"). The
 /// reader's page makes the same change between two notes by itself
 /// (`softly` in `web/src/reader.js`).
 ///

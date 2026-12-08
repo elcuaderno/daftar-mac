@@ -422,7 +422,7 @@ function math(md) {
  * `> [!type] Title` blockquotes as callouts, `+`/`-` making them foldable.
  * The first line of the quote becomes the title, and the rest of the quote is
  * the body. A `[!figure]` is no box but a numbered figure, as `daftar-cli
- * export` sets it (`docs/specs/export.md` in notes-linux): its body, then
+ * export` sets it (`docs/specs/export.md` in daftar-linux): its body, then
  * `Figure n.` and a caption, which is the title, else the words after the
  * `|` of its last picture embed when they are not a size, else none.
  */
@@ -804,7 +804,7 @@ function headings(md) {
 
 /**
  * The blocks that may grow past the measure (`docs/specs/wide-blocks.md` in
- * notes-linux) carry `data-wide`: a table, a fenced block, a diagram and
+ * daftar-linux) carry `data-wide`: a table, a fenced block, a diagram and
  * `$$` math at the note's top, and a picture alone in its paragraph there or
  * in a top-level `[!figure]`. Inside a list, a quote or another callout they
  * keep the measure. The page grows them only when the setting asks.

@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// `docs/specs/vault-config.md` in notes-linux, section 5, by name.
+/// `docs/specs/vault-config.md` in daftar-linux, section 5, by name.
 @Suite struct VaultConfigTests {
     func resolved(vault: String, computer: String, root: URL? = nil) -> ResolvedSettings {
         ResolvedSettings.resolved(vault: vault, computer: computer, root: root)

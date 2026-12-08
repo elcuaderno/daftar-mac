@@ -6,7 +6,7 @@ import Testing
 
 /// A read-only vault and the vault's own settings, through the store, on
 /// made-up clones in a temporary folder (`docs/specs/read-only-vault.md`
-/// and `vault-config.md` in notes-linux).
+/// and `vault-config.md` in daftar-linux).
 @MainActor
 @Suite(.serialized) struct ReadOnlyStoreTests {
     let base: URL

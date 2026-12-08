@@ -4,7 +4,7 @@ import SwiftUI
 
 extension CommandTable {
     /// The table this build carries: `Resources/commands.json`, the copy of
-    /// notes-linux's `docs/specs/commands.json` that `just commands` takes.
+    /// daftar-linux's `docs/specs/commands.json` that `just commands` takes.
     /// The menus, the palette, the list of shortcuts and the tooltips read it.
     static let shipped: CommandTable = {
         let name = "Daftar_DaftarUI.bundle"

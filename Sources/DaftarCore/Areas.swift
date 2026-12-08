@@ -2,7 +2,7 @@ import Foundation
 
 /// One area of the vault: a client, the job search or personal life, each a
 /// table `[areas.<id>]` of the vault's `.daftar.toml` that names its task
-/// notes and its folders (`docs/specs/redesign.md` in notes-linux, section
+/// notes and its folders (`docs/specs/redesign.md` in daftar-linux, section
 /// 2; a port of `daftar-core`'s `areas.rs`). An area is never written into
 /// a note: a note's area is found from its path, and for the job search
 /// from the `job_stage` property the index has read.

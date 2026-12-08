@@ -5,7 +5,7 @@ import DaftarCore
 /// Scratchpad" and "New Daftar Task" (`NSServices` in `Support/Info.plist`).
 /// They work with no Daftar window open, and when the service started the
 /// app: the store belongs to the app, and is waited for while it loads.
-/// The spec is `send-to-daftar.md` in notes-linux's `docs/specs`.
+/// The spec is `send-to-daftar.md` in daftar-linux's `docs/specs`.
 @MainActor
 final class DaftarServices: NSObject {
     static let shared = DaftarServices()

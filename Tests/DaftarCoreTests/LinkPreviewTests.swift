@@ -4,7 +4,7 @@ import Testing
 @testable import DaftarCore
 
 /// The first lines a link's card shows (`docs/specs/look.md` in
-/// notes-linux, "Link preview" and test 18 of part 2).
+/// daftar-linux, "Link preview" and test 18 of part 2).
 @Suite struct LinkPreviewTests {
     static let twenty = (1...20).map { "l\($0)" }.joined(separator: "\n")
 

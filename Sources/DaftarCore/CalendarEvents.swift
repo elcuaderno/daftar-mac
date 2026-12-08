@@ -2,7 +2,7 @@ import Foundation
 
 /// The days a place keeps: its public holidays and the feasts and festivals
 /// around them, for Spain, Catalonia and Barcelona
-/// (`docs/specs/calendar-events.md` in notes-linux). The rules are written
+/// (`docs/specs/calendar-events.md` in daftar-linux). The rules are written
 /// here, not in the vault; each event names a note, by its title, that says
 /// what the day is. It is `calendar_events.rs` of Daftar for Linux, with its
 /// tests by the same names.

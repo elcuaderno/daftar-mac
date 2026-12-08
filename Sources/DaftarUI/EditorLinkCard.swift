@@ -3,7 +3,7 @@ import DaftarCore
 
 /// The link preview in the editor: resting the pointer on a `[[link]]`
 /// shows a small card with the note's title and its first lines
-/// (`appearance.link_preview`, docs/specs/look.md in notes-linux, part 2).
+/// (`appearance.link_preview`, docs/specs/look.md in daftar-linux, part 2).
 /// What the card says is `LinkCard` (core); its body is drawn by the
 /// editor's own styling, with the marks hidden. The card never has the
 /// keys, and nothing in its body is live.

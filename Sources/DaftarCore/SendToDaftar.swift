@@ -2,7 +2,7 @@ import Foundation
 
 /// "Send to Daftar" from another app (the macOS Services menu; a desktop
 /// action or a share target elsewhere): what a selection or a link becomes
-/// in the vault. The spec is `send-to-daftar.md` in notes-linux's `docs/specs`.
+/// in the vault. The spec is `send-to-daftar.md` in daftar-linux's `docs/specs`.
 public enum SendToDaftar {
     /// The scratchpad's section for [day]: one inbox note, a section for each day.
     public static func heading(on day: Day) -> String { "## \(day)" }

@@ -7,7 +7,7 @@ import WebKit
 
 @testable import DaftarUI
 
-/// `appearance.remote_images` (`docs/specs/remote-images.md` in notes-linux):
+/// `appearance.remote_images` (`docs/specs/remote-images.md` in daftar-linux):
 /// read from the config file, `true` when absent or unknown, and sent to the
 /// page as `remoteImages`, which then asks no site for a picture.
 @MainActor

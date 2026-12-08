@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// The command table (`docs/specs/redesign.md` in notes-linux, section 8),
+/// The command table (`docs/specs/redesign.md` in daftar-linux, section 8),
 /// read from the app's copy: the spec's tests 26 to 31, by name. The app's
 /// own tests (32 to 34) are in `CommandTableAppTests`.
 @Suite struct CommandTableTests {
@@ -94,7 +94,7 @@ import Testing
     @Test func theCopyIsTheSpecs() throws {
         let copy = try Data(contentsOf: Self.copy)
         let sibling = Self.copy.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appending(path: "notes-linux/docs/specs/commands.json")
+            .deletingLastPathComponent().appending(path: "daftar-linux/docs/specs/commands.json")
         var specs: [URL] = []
         if FileManager.default.fileExists(atPath: sibling.path) { specs.append(sibling) }
         if let named = ProcessInfo.processInfo.environment["COMMANDS_JSON"], !named.isEmpty { specs.append(URL(filePath: named)) }

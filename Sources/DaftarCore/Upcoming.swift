@@ -1,7 +1,7 @@
 import Foundation
 
 /// Upcoming: what comes in the next seven days (`docs/specs/redesign.md` in
-/// notes-linux, section 5). The open tasks whose day (📅, else ⏳) is from
+/// daftar-linux, section 5). The open tasks whose day (📅, else ⏳) is from
 /// tomorrow to the seventh day after today, one group a day. The overdue
 /// and slipped tasks are Today's, so a task is never on both pages. A
 /// repeating task is the occurrence its line writes; nothing is computed ahead.

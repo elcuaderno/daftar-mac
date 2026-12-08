@@ -2,7 +2,7 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// Work items in the app (`docs/specs/work-items.md` in notes-linux): who a
+/// Work items in the app (`docs/specs/work-items.md` in daftar-linux): who a
 /// task waits for, what blocks it and its epic on a task row, the task's
 /// menu items for its ID and its blockers, "Waiting for" and the blocker
 /// picker, the Ready and Waiting lists, the Epics board and an epic's

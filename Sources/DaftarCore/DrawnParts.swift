@@ -2,7 +2,7 @@ import Foundation
 
 /// What the editor draws in place of a note's text: a task's box, the date
 /// chips, a callout's panel and a code block's (docs/specs/look.md in
-/// notes-linux, part 2). Each is a pure rule over the text of a line. A
+/// daftar-linux, part 2). Each is a pure rule over the text of a line. A
 /// drawn part is a way to see the text, never the text: nothing here changes
 /// a letter, except the click on a box, which is the task toggle.
 public enum DrawnParts {

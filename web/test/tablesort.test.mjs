@@ -1,5 +1,5 @@
 // A table sorted by a click on a header cell, as a view
-// (`docs/specs/look.md` in notes-linux, "Sorting by a column").
+// (`docs/specs/look.md` in daftar-linux, "Sorting by a column").
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellNumber, sortOrder, nextSort, sortMark, sortWord, keptSorts } from "../src/tablesort.js";

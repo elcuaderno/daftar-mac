@@ -20,7 +20,7 @@ extension WindowModel {
     }
 }
 
-/// The Weekly Review page (`docs/specs/redesign.md` in notes-linux, section
+/// The Weekly Review page (`docs/specs/redesign.md` in daftar-linux, section
 /// 12.2; `weekly-review.md`): the one page header, its summary the week and
 /// what was done, cancelled and left overdue in it, the week switch at its
 /// right. Under it the week's review as the reader draws it: the note when
@@ -188,7 +188,7 @@ struct WeeklyReviewPage: View {
     /// What a failed run says: its last line, as Export as PDF says it.
     static func failure(_ errors: String) -> String {
         if errors.contains("unrecognized subcommand 'review'") || errors.contains("unexpected argument '--day'") {
-            return "The weekly review needs daftar-cli 0.8.0 or later: brew upgrade parham-alvani/tap/daftar-cli"
+            return "The weekly review needs daftar-cli 0.8.0 or later: brew upgrade elcuaderno/tap/daftar-cli"
         }
         return PDFExport.failure(errors)
     }

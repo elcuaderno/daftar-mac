@@ -199,7 +199,7 @@ public struct Snippet: Sendable, Equatable, Identifiable {
 
 extension EditorCommands {
     /// The items of the slash bar, in the order they are listed
-    /// (`docs/specs/look.md` in notes-linux, part 2). A callout puts the
+    /// (`docs/specs/look.md` in daftar-linux, part 2). A callout puts the
     /// caret in its title, with the line that is `>` alone between the title
     /// and the body (the vault's audit calls a body straight under the title
     /// `callout-body`), and the yellow highlight writes no circle: it is
@@ -309,7 +309,7 @@ extension EditorCommands {
 }
 
 /// The slash bar: a small list under a typed `/`, filtered as the person
-/// types, that never takes the keys (`docs/specs/look.md` in notes-linux,
+/// types, that never takes the keys (`docs/specs/look.md` in daftar-linux,
 /// part 2). The rules are here; the editor draws the list and gives it the keys.
 public struct SlashBar: Sendable, Equatable {
     /// Where the `/` is.

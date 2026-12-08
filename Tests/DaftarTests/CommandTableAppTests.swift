@@ -5,7 +5,7 @@ import Testing
 
 @testable import DaftarUI
 
-/// The command table in the app (`docs/specs/redesign.md` in notes-linux,
+/// The command table in the app (`docs/specs/redesign.md` in daftar-linux,
 /// sections 8 to 10): what the menus and the palette are made of, the
 /// places' links, and creation. The spec's tests 13 (the app's part), 32,
 /// 34, 35, 36 and 37, by name, on a made-up vault in a temporary folder.

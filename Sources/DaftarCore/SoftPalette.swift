@@ -2,7 +2,7 @@ import Foundation
 
 /// naz, soft: a colour of naz with its strength capped, for the dark theme's
 /// second palette (`appearance.dark_palette = "naz-soft"`, `docs/specs/look.md`
-/// in notes-linux). The hue stays; the OKLCH chroma is at most 0.095 (0.14 for
+/// in daftar-linux). The hue stays; the OKLCH chroma is at most 0.095 (0.14 for
 /// the reds, which would turn to pink) and the lightness at most 0.90. The
 /// neutrals are a table. `web/src/reader.css` has the same values, made by the
 /// same rule: change one, change the other.

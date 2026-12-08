@@ -4,7 +4,7 @@ import Testing
 @testable import DaftarCore
 
 /// The redesign's rules in the core (`docs/specs/redesign.md` in
-/// notes-linux): the places and their counts, Upcoming, the page header's
+/// daftar-linux): the places and their counts, Upcoming, the page header's
 /// summary and the empty states' words, the spec's tests 9, 10, 12, 13, 15,
 /// 23 to 25 and 40 to 47, by name. Today is 2026-12-01, a Tuesday.
 @Suite struct RedesignTests {

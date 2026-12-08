@@ -466,7 +466,7 @@ extension EditorController {
             guard NSMaxRange(r) <= storage.length else { continue }
             switch span.kind {
             case .heading(let level):
-                // The reader's sizes, in one weight (docs/specs/look.md in notes-linux).
+                // The reader's sizes, in one weight (docs/specs/look.md in daftar-linux).
                 let scale: [CGFloat] = [1.6, 1.35, 1.12, 1.0, 1.0, 0.875]
                 storage.addAttributes([
                     .font: Fonts.text(size: fontSize * scale[min(level, 6) - 1], weight: .semibold),
@@ -624,7 +624,7 @@ extension EditorController {
     /// target, a heading's `#` -- so the note reads as it will look. The
     /// marks of a line (a heading's `#`) show on the cursor's line; the marks
     /// of one element show only while the cursor is in that element
-    /// (docs/specs/look.md in notes-linux). A quote's `>` and a callout's
+    /// (docs/specs/look.md in daftar-linux). A quote's `>` and a callout's
     /// type stay: they say what the line is.
     private func hideMarks(_ spans: [MarkdownHighlighter.Span], in storage: NSTextStorage, styled: NSRange) {
         let text = storage.string as NSString

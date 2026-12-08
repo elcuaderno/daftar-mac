@@ -7,7 +7,7 @@ import Testing
 @testable import DaftarUI
 
 /// `calendar.place` in the app (`docs/specs/calendar-events.md` in
-/// notes-linux): the setting, the events it shows, the note of each, and
+/// daftar-linux): the setting, the events it shows, the note of each, and
 /// the day picker, on a made-up vault.
 @MainActor
 @Suite(.serialized) struct CalendarEventsViewTests {

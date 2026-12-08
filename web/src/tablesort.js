@@ -1,6 +1,6 @@
 // Sorting a table by a column, as a view: the rule that orders the rows.
 // No DOM, so node tests it; the page (`reader.js`) moves the rows. The file
-// is never changed. The spec is `docs/specs/look.md` in notes-linux,
+// is never changed. The spec is `docs/specs/look.md` in daftar-linux,
 // "Sorting by a column".
 
 /** Digits with an optional sign, `,` between thousands, one `.`, and a `%` at the end. */

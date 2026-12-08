@@ -3,7 +3,7 @@ import Foundation
 /// What one clone is, in its own git config (`.git/config`), never
 /// committed: read-only or not, its address, its author and its `ssh`. The
 /// app, `daftar-cli`, the hooks and a shell all read the same values. The
-/// rules are `docs/specs/read-only-vault.md` in notes-linux.
+/// rules are `docs/specs/read-only-vault.md` in daftar-linux.
 extension Git {
     /// The author of a commit, each part on its own.
     public struct Author: Sendable, Equatable {

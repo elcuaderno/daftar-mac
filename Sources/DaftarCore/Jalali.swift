@@ -102,7 +102,7 @@ public struct Jalali: Sendable, Hashable, CustomStringConvertible {
     /// [months] Jalali months after [day], on the same day of the month or
     /// the last day of a shorter one (Shahrivar 31 and a month is Mehr 30):
     /// the step of `🔁 every jalali month` (`docs/specs/jalali-recurrence.md`
-    /// in notes-linux). Nil past the calendar's range.
+    /// in daftar-linux). Nil past the calendar's range.
     public static func adding(months: Int, to day: Day) -> Day? {
         let from = Jalali(day)
         let (index, overflow) = (from.year * 12 + from.month - 1).addingReportingOverflow(months)

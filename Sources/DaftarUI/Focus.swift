@@ -5,7 +5,7 @@ import Observation
 import SwiftUI
 
 /// The focus of the windows of one vault (`docs/specs/redesign.md` in
-/// notes-linux, section 6.6): each window has its own, and the one changed
+/// daftar-linux, section 6.6): each window has its own, and the one changed
 /// last is written to `focus-<hash>.json` in the state folder a second
 /// after the change and when the app quits, as `TodayFoldBook` writes the
 /// folds. A restart gives it to the window it restores. Never in the vault,

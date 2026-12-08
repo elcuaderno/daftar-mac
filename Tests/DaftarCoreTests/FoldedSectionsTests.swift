@@ -5,7 +5,7 @@ import Testing
 
 /// Notes that open folded: what the vault says, and what is kept of a note
 /// the person folded or opened themselves (`docs/specs/folded-sections.md`
-/// in notes-linux).
+/// in daftar-linux).
 @Suite struct FoldedSectionsTests {
     @Test func theVaultSaysWhetherNotesOpenFolded() {
         #expect(!VaultSettings().folded)

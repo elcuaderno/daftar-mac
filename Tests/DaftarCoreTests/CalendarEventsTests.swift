@@ -4,7 +4,7 @@ import Testing
 @testable import DaftarCore
 
 // The holidays of a place and the month of the day picker
-// (`docs/specs/calendar-events.md` in notes-linux): the tests of
+// (`docs/specs/calendar-events.md` in daftar-linux): the tests of
 // `calendar_events.rs` and `month_grid.rs` in Daftar for Linux, by the same
 // names, so every app keeps the same days.
 

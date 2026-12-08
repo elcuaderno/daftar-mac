@@ -13,7 +13,7 @@ private let picturePath = ProcessInfo.processInfo.environment["DAFTAR_PARTS_PICT
 
 /// The parts the editor draws in place of their text -- a task's box, the
 /// date chips, a callout and a code block -- on a made-up vault in a
-/// temporary folder (docs/specs/look.md in notes-linux, part 2).
+/// temporary folder (docs/specs/look.md in daftar-linux, part 2).
 @MainActor
 @Suite(.serialized) struct EditorPartsTests {
     let root: URL

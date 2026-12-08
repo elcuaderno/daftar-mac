@@ -3,7 +3,7 @@ import Foundation
 /// The places: the pages a window shows instead of a note, in the order
 /// every app lists them, the `[sidebar]` table of `.daftar.toml` that hides
 /// rows, the `daftar://open?path=` names that open them, and the count each
-/// row shows (`docs/specs/redesign.md` in notes-linux, sections 2.6 and 3;
+/// row shows (`docs/specs/redesign.md` in daftar-linux, sections 2.6 and 3;
 /// a port of `daftar-core`'s `sidebar.rs`). A place is a view of what the
 /// vault holds; nothing here writes it.
 public enum Place: Hashable, Sendable {

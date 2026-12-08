@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a work page counts, for the one line under its title
-/// (`docs/specs/redesign.md` in notes-linux, section 12.3).
+/// (`docs/specs/redesign.md` in daftar-linux, section 12.3).
 public enum PageFacts: Sendable {
     /// [oldest]: the day of the oldest item's dated heading.
     case inbox(items: Int, oldest: Day?)

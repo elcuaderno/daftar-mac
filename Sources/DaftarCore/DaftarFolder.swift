@@ -1,7 +1,7 @@
 import Foundation
 
 /// Daftar's own homes for the settings Obsidian kept in `.obsidian/`
-/// (`docs/specs/no-obsidian-folder.md` in notes-linux): a section of the
+/// (`docs/specs/no-obsidian-folder.md` in daftar-linux): a section of the
 /// vault's `.daftar.toml`, or a file in `.daftar/` for data too long for a
 /// settings file. Each setting is read from its new place first; only when
 /// that is not there at all (the key is not set, the file does not exist)

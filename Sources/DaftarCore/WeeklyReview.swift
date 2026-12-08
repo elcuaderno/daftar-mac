@@ -4,7 +4,7 @@ import Foundation
 /// every Saturday (the vault's CI runs it), the seven days before the day it
 /// is written. This finds the note of this week and the newest one; the app
 /// runs the command to preview or make it. The spec is `weekly-review.md` in
-/// notes-linux's `docs/specs`.
+/// daftar-linux's `docs/specs`.
 public enum WeeklyReview {
     /// The folder the command writes in, `--folder`'s default.
     public static let folder = "Reviews"

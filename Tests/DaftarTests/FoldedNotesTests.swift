@@ -10,7 +10,7 @@ import WebKit
 /// Notes that open folded, in a real web view on a made-up vault: a note the
 /// person has not folded opens with every section shut and each heading
 /// saying what it holds; a note they folded or opened opens as they left it
-/// (`docs/specs/folded-sections.md` in notes-linux).
+/// (`docs/specs/folded-sections.md` in daftar-linux).
 @MainActor
 @Suite(.serialized) struct FoldedNotesTests {
     let root: URL

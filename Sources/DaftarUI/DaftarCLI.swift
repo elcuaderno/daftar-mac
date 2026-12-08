@@ -56,7 +56,7 @@ enum DaftarCLI {
 
     /// The notice when there is no `daftar-cli` at all, for a feature that
     /// has no words of its own for it (search by meaning, the weekly review).
-    static let notInstalled = "daftar-cli is not installed: brew install parham-alvani/tap/daftar-cli"
+    static let notInstalled = "daftar-cli is not installed: brew install elcuaderno/tap/daftar-cli"
 
     /// What [error], thrown by `run`, says in a notice.
     static func describe(_ error: Error) -> String {
@@ -317,10 +317,10 @@ enum DaftarCLI {
 
     /// The notice for a `daftar-cli` too old for the Problems panel and
     /// format on save.
-    static let upgrade = "Problems and Format Note need daftar-cli 0.23.0 or later: brew upgrade parham-alvani/tap/daftar-cli."
+    static let upgrade = "Problems and Format Note need daftar-cli 0.23.0 or later: brew upgrade elcuaderno/tap/daftar-cli."
 
     /// The notice when there is no `daftar-cli` at all.
-    static let missing = "Problems and Format Note run daftar-cli, which is neither beside Daftar nor on $PATH: brew install parham-alvani/tap/daftar-cli."
+    static let missing = "Problems and Format Note run daftar-cli, which is neither beside Daftar nor on $PATH: brew install elcuaderno/tap/daftar-cli."
 
     /// Whether [output] is a `daftar-cli` that does not know one of
     /// [newFlags]: clap's "unexpected argument '--json'".

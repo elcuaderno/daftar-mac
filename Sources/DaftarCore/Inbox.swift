@@ -7,7 +7,7 @@ import Foundation
 /// it, a paragraph, or a fenced block; a paragraph that ends in `:` takes
 /// the list right under it along, as it introduces it. A port of
 /// `daftar-core`'s `inbox.rs` (its reading part), for the Inbox row's count
-/// (`docs/specs/redesign.md` in notes-linux, section 3.2).
+/// (`docs/specs/redesign.md` in daftar-linux, section 3.2).
 public enum Inbox {
     /// One item of the inbox.
     public struct Item: Sendable, Equatable {

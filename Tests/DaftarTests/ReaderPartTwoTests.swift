@@ -11,7 +11,7 @@ import WebKit
 /// The reader's parts of the look's part 2, in a real web view on a made-up
 /// vault: the section bar, a table's header that stays and its sort, the
 /// footnote's card, a link's card and the change between two notes
-/// (`docs/specs/look.md` in notes-linux).
+/// (`docs/specs/look.md` in daftar-linux).
 @MainActor
 @Suite(.serialized) struct ReaderPartTwoTests {
     let root: URL

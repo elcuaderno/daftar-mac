@@ -24,7 +24,7 @@ struct SoftPaletteTests {
 }
 
 /// Live preview shows the marks of one element while the cursor is in it
-/// (`docs/specs/look.md` in notes-linux): a mark names its element.
+/// (`docs/specs/look.md` in daftar-linux): a mark names its element.
 struct MarkOwnerTests {
     @Test func aMarkNamesItsElement() {
         let text = "## Head **bold** and `code` [[Note|label]]" as NSString

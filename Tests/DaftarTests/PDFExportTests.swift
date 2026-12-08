@@ -59,7 +59,7 @@ import Testing
 
     @Test func anOldCLISaysToUpgradeForThePageOptions() {
         let old = "error: unexpected argument '--landscape' found\n\nUsage: daftar-cli export [OPTIONS] <NOTE>\n\nFor more information, try '--help'.\n"
-        #expect(PDFExport.failure(old) == "Table of contents and Landscape need daftar-cli 0.21.0 or later: brew upgrade parham-alvani/tap/daftar-cli.")
+        #expect(PDFExport.failure(old) == "Table of contents and Landscape need daftar-cli 0.21.0 or later: brew upgrade elcuaderno/tap/daftar-cli.")
     }
 
     @Test func aFailureIsTheLastLineOfStderr() {
@@ -70,7 +70,7 @@ import Testing
     /// clap's usage errors end with "try '--help'", which says nothing.
     @Test func aUsageErrorSaysItsErrorLine() {
         let old = "error: unrecognized subcommand 'export'\n\nUsage: daftar-cli [OPTIONS] [COMMAND]\n\nFor more information, try '--help'.\n"
-        #expect(PDFExport.failure(old) == "Export as PDF needs daftar-cli 0.9.0 or later: brew upgrade parham-alvani/tap/daftar-cli.")
+        #expect(PDFExport.failure(old) == "Export as PDF needs daftar-cli 0.9.0 or later: brew upgrade elcuaderno/tap/daftar-cli.")
         let bad = "error: unexpected argument '--bad' found\n\n  tip: to pass '--bad' as a value, use '-- --bad'\n\nUsage: daftar-cli export [OPTIONS] <NOTE>\n\nFor more information, try '--help'.\n"
         #expect(PDFExport.failure(bad) == "daftar-cli: unexpected argument '--bad' found")
     }

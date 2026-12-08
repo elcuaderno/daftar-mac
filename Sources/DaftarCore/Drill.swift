@@ -7,7 +7,7 @@ import Foundation
 /// in `$XDG_STATE_HOME/daftar/drill-<hash>.json` (`~/.local/state` without
 /// it), the file `daftar-cli drill` and its MCP tools read and write, so the
 /// app, the command line and an agent share one review history. A port of
-/// `drill.rs` in notes-linux: the same cards, ids, schedule and file.
+/// `drill.rs` in daftar-linux: the same cards, ids, schedule and file.
 ///
 /// Which headings are cards, on notes of questions and answers (a `###`
 /// question under a `##` part, a `##` problem whose `### The Problem`,

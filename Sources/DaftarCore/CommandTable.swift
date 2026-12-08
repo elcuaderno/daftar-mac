@@ -2,7 +2,7 @@ import Foundation
 
 /// The command table: every command of the three apps, with its title, its
 /// keys on each desktop and where the phone has it (`docs/specs/redesign.md`
-/// in notes-linux, section 8). The app keeps a copy of
+/// in daftar-linux, section 8). The app keeps a copy of
 /// `docs/specs/commands.json` (`just commands` takes it again), and the
 /// menus, the palette, the list of shortcuts and the tooltips take their
 /// words and keys from it. Its checks keep the keys of each platform apart.

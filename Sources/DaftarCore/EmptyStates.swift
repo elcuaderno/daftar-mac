@@ -45,7 +45,7 @@ public enum EmptyAction: Sendable, Equatable {
     }
 }
 
-/// An empty place: its icon's key (`docs/specs/redesign.md` in notes-linux,
+/// An empty place: its icon's key (`docs/specs/redesign.md` in daftar-linux,
 /// section 11.3), a title, one line and at most one action.
 public struct EmptyState: Sendable, Equatable {
     public var icon: String

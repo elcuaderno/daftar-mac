@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// `docs/specs/no-obsidian-folder.md` in notes-linux, section 6, by name: each
+/// `docs/specs/no-obsidian-folder.md` in daftar-linux, section 6, by name: each
 /// setting from its new place, `.daftar.toml` or `.daftar/`, first, and from
 /// `.obsidian/` only when the new place is not there.
 @Suite struct NoObsidianFolderTests {

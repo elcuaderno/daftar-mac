@@ -4,7 +4,7 @@ import Foundation
 /// when the person asks) embeds every section of a note, so a query finds
 /// the notes that say the same thing in other words, Persian and English
 /// alike. The app runs the command and reads its JSON; nothing here runs it.
-/// The spec is `meaning-search.md` in notes-linux's `docs/specs`.
+/// The spec is `meaning-search.md` in daftar-linux's `docs/specs`.
 public enum Meaning {
     /// One place the command found: a note, the 1-based line of its section,
     /// how near it is (higher is nearer) and a few words of it.
@@ -84,7 +84,7 @@ public enum Meaning {
     public static let noModelStatus: Int32 = 3
 
     /// The notice for a `daftar-cli` that does not know the flags.
-    public static let upgrade = "Search by meaning needs daftar-cli 0.23.0 or later: brew upgrade parham-alvani/tap/daftar-cli"
+    public static let upgrade = "Search by meaning needs daftar-cli 0.23.0 or later: brew upgrade elcuaderno/tap/daftar-cli"
 
     /// Why a run gave no hits.
     public enum Failure: Error, Equatable, Sendable {

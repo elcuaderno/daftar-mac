@@ -2,7 +2,7 @@ import Foundation
 
 /// The first lines of a note, for the card a link shows when the pointer
 /// rests on it. One pure rule, the same in every app
-/// (`docs/specs/look.md` in notes-linux, "Link preview").
+/// (`docs/specs/look.md` in daftar-linux, "Link preview").
 public enum LinkPreview {
     /// At most this many lines.
     public static let maxLines = 12

@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// `docs/specs/notification-rules.md` in notes-linux, section 4, by name.
+/// `docs/specs/notification-rules.md` in daftar-linux, section 4, by name.
 @Suite struct NotificationRuleTests {
     static let diary = "[notifications.rules.diary]\nnote = \"Diet/Diary.md\"\nheading = \"D MMM YYYY · dddd\"\nat = \"21:00\"\n"
     static let day = Day(year: 2026, month: 11, day: 25)

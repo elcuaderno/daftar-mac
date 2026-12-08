@@ -11,7 +11,7 @@ private let widePicture = ProcessInfo.processInfo.environment["DAFTAR_WIDE_PICTU
 
 /// A picture alone on its line grows past the measure in the editor,
 /// centred in the view (`docs/specs/wide-blocks.md` in
-/// notes-linux): the text size 16, `text_width = 35` and `block_width = 60`.
+/// daftar-linux): the text size 16, `text_width = 35` and `block_width = 60`.
 @MainActor
 @Suite(.serialized) struct EditorWideBlockTests {
     let root: URL

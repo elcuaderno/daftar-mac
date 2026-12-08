@@ -131,7 +131,7 @@ extension EditorController {
     }
 }
 
-/// Focus mode's dim (`docs/specs/look.md` in notes-linux, part 2): the
+/// Focus mode's dim (`docs/specs/look.md` in daftar-linux, part 2): the
 /// background's colour at 55% over everything but the bright paragraphs, so
 /// the text, a tint, a panel, a box, a chip, a grid and a picture of a
 /// dimmed paragraph all keep their hue at 45%. It is a view over the text

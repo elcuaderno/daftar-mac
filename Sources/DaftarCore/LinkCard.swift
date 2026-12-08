@@ -1,7 +1,7 @@
 import Foundation
 
 /// The card of one link: what its head and its body say
-/// (`docs/specs/look.md` in notes-linux, "Link preview"). The first lines
+/// (`docs/specs/look.md` in daftar-linux, "Link preview"). The first lines
 /// are `LinkPreview.excerpt`; how the card is drawn is each view's.
 public struct LinkCard: Sendable, Equatable {
     public enum Body: Sendable, Equatable {

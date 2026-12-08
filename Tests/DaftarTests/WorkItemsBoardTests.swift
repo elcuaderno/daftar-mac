@@ -6,7 +6,7 @@ import Testing
 @testable import DaftarUI
 
 /// The board's part of work items (`docs/specs/work-items.md` in
-/// notes-linux, 4.3): a card moved to Waiting asks who first, by a drop,
+/// daftar-linux, 4.3): a card moved to Waiting asks who first, by a drop,
 /// a menu or the keys, as one moved to Cancelled asks why.
 @MainActor
 @Suite struct WorkItemsBoardTests {
@@ -112,7 +112,7 @@ import Testing
 }
 
 /// The task form's Epic completion (`docs/specs/work-items.md` in
-/// notes-linux, 4.2): the link it writes finds the epic picked, even when
+/// daftar-linux, 4.2): the link it writes finds the epic picked, even when
 /// another note has its name.
 @MainActor
 @Suite struct EpicCompletionTests {
@@ -147,7 +147,7 @@ import Testing
 }
 
 /// An epic's panel over the reader (`docs/specs/work-items.md` in
-/// notes-linux, 5.5): its open tasks scroll past a height, so the note
+/// daftar-linux, 5.5): its open tasks scroll past a height, so the note
 /// keeps room under it.
 @MainActor
 @Suite struct EpicPanelTests {

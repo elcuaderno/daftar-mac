@@ -4,7 +4,7 @@ import Testing
 @testable import DaftarCore
 
 /// The reader's two settings of part 2 (`docs/specs/look.md` in
-/// notes-linux, test 23 of part 2): the link preview and the section bar.
+/// daftar-linux, test 23 of part 2): the link preview and the section bar.
 @Suite struct ReaderSettingsTests {
     @Test func theNewSettingsHaveTheirDefaults() {
         let neither = ResolvedSettings.resolved(vault: "", computer: "", root: nil)

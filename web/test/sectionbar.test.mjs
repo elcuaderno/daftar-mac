@@ -1,5 +1,5 @@
 // The section bar: the heading path of the place being read, and which
-// headings fit (`docs/specs/look.md` in notes-linux, "Section bar").
+// headings fit (`docs/specs/look.md` in daftar-linux, "Section bar").
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

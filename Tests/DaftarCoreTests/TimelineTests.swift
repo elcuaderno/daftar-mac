@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// The cases of `today-timeline.md` §6 in notes-linux's `docs/specs`, by
+/// The cases of `today-timeline.md` §6 in daftar-linux's `docs/specs`, by
 /// the same names in every app. Times are UTC, and so is the viewer's zone
 /// unless a test says otherwise.
 @Suite struct TimelineTests {

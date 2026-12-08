@@ -5,7 +5,7 @@ import Foundation
 /// The tabs each vault had when it was left, kept by the vault's folder as
 /// the reading places are: `tabs-<hash>.json` in the app's state folder. A
 /// change of vault writes the tabs of the vault being left and opens the
-/// ones the new vault had (`docs/specs/several-vaults.md` in notes-linux).
+/// ones the new vault had (`docs/specs/several-vaults.md` in daftar-linux).
 /// A vault that is renamed or moved is a new vault to them.
 enum VaultTabs {
     /// One window's tabs: each a note's vault path, a page, or the home page.

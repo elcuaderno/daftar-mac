@@ -3,7 +3,7 @@ import Foundation
 /// Export as PDF (⌥⇧⌘E): `daftar-cli export` on the note, to where the person
 /// chooses. The command line makes the PDF, with the logos of `export.logo`
 /// and of the note's folder, so the app, a script and Daftar for Linux make
-/// the same file (`docs/specs/export.md` in notes-linux).
+/// the same file (`docs/specs/export.md` in daftar-linux).
 enum PDFExport {
     /// The `daftar-cli` to run (`DaftarCLI.locate`).
     static func cli(
@@ -47,10 +47,10 @@ enum PDFExport {
             .filter { !$0.isEmpty }
         if let usage = lines.first(where: { $0.hasPrefix("error: ") }) {
             if usage.hasPrefix("error: unrecognized subcommand 'export'") {
-                return "Export as PDF needs daftar-cli 0.9.0 or later: brew upgrade parham-alvani/tap/daftar-cli."
+                return "Export as PDF needs daftar-cli 0.9.0 or later: brew upgrade elcuaderno/tap/daftar-cli."
             }
             if ["--contents", "--landscape"].contains(where: { usage.hasPrefix("error: unexpected argument '\($0)'") }) {
-                return "Table of contents and Landscape need daftar-cli 0.21.0 or later: brew upgrade parham-alvani/tap/daftar-cli."
+                return "Table of contents and Landscape need daftar-cli 0.21.0 or later: brew upgrade elcuaderno/tap/daftar-cli."
             }
         }
         return DaftarCLI.failure(errors)

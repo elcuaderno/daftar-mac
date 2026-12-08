@@ -1,7 +1,7 @@
 // The section bar's rules: which headings are the path of the place being
 // read, and which of them fit. No DOM, so node tests them; the page
 // (`reader.js`) measures and draws. The spec is `docs/specs/look.md` in
-// notes-linux, "Section bar".
+// daftar-linux, "Section bar".
 
 /**
  * The path to the heading at [at] in [levels] (each heading's level, in the

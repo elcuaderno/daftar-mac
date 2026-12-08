@@ -2,7 +2,7 @@ import DaftarCore
 import SwiftUI
 
 /// The places at the top of the sidebar (`docs/specs/redesign.md` in
-/// notes-linux, sections 3 and 4.1): **Now** (Inbox, Today, Upcoming),
+/// daftar-linux, sections 3 and 4.1): **Now** (Inbox, Today, Upcoming),
 /// **Work** (Tasks with its views under it, Job Search, Review) and
 /// **Areas** (each area and No area), each row with the place's icon or
 /// the area's badge and its count. A row's context menu hides it (`[sidebar]

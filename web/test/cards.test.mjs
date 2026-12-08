@@ -1,5 +1,5 @@
 // The card of a link's preview and of a footnote
-// (`docs/specs/look.md` in notes-linux, "Link preview" and "Footnote popover").
+// (`docs/specs/look.md` in daftar-linux, "Link preview" and "Footnote popover").
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { render } from "../src/render.js";

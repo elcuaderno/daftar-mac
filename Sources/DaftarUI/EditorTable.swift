@@ -1,7 +1,7 @@
 import AppKit
 import DaftarCore
 
-/// A Markdown table drawn as a grid (docs/specs/look.md in notes-linux,
+/// A Markdown table drawn as a grid (docs/specs/look.md in daftar-linux,
 /// part 2). The text stays a Markdown table: the styling hides the pipes,
 /// the padding spaces and the delimiter row with attributes, and gives each
 /// cell its column's place with a `.kern` on the hidden mark before it; the

@@ -5,7 +5,7 @@ import Testing
 @testable import DaftarUI
 
 /// A setting changed in the app goes to the vault's `.daftar.toml`
-/// (`docs/specs/vault-config.md` in notes-linux, section 5 and tests 9 to
+/// (`docs/specs/vault-config.md` in daftar-linux, section 5 and tests 9 to
 /// 13), through the store, on a made-up vault in a temporary folder.
 @MainActor
 @Suite(.serialized) struct SettingsInVaultTests {

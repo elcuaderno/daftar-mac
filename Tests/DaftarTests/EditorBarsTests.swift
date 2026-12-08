@@ -13,7 +13,7 @@ import Testing
 private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTURE"]
 
 /// The slash bar, focus mode and the link's card in the editor, on a
-/// made-up vault in a temporary folder (docs/specs/look.md in notes-linux,
+/// made-up vault in a temporary folder (docs/specs/look.md in daftar-linux,
 /// part 2).
 @MainActor
 @Suite(.serialized) struct EditorBarsTests {

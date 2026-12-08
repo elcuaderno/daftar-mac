@@ -3,7 +3,7 @@ import Testing
 
 @testable import DaftarCore
 
-/// `docs/specs/several-vaults.md` in notes-linux, section 4: the pure rule
+/// `docs/specs/several-vaults.md` in daftar-linux, section 4: the pure rule
 /// over the text of `config.toml`.
 @Suite struct VaultsTests {
     let home = "/home/p"

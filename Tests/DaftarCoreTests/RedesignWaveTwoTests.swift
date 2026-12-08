@@ -4,7 +4,7 @@ import Testing
 @testable import DaftarCore
 
 /// Wave 2 of the redesign in the core (`docs/specs/redesign.md` in
-/// notes-linux): the areas and the focus, the counts under a focus, the
+/// daftar-linux): the areas and the focus, the counts under a focus, the
 /// Inbox page, the shorter Today, the new Undo receipts, Settings by group
 /// and the queries' areas: the spec's tests 1 to 7, 11, 14, 16 to 21, 48,
 /// 51, 58 to 62 and 64, by name. Today is 2026-12-01, a Tuesday.

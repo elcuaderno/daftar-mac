@@ -4,7 +4,7 @@ import Testing
 @testable import DaftarCore
 
 /// The job search, with the cases of `job_search.rs`, `jobs.rs` and the
-/// `memory-quiet` rule of `memory.rs` in notes-linux, and the board's own.
+/// `memory-quiet` rule of `memory.rs` in daftar-linux, and the board's own.
 @Suite struct JobSearchTests {
     static func index(_ notes: [(String, String)], files: [String] = []) -> VaultIndex {
         var index = VaultIndex()

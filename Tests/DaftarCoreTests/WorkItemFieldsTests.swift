@@ -4,7 +4,7 @@ import Testing
 @testable import DaftarCore
 
 /// The task line's part of work items (`docs/specs/work-items.md` in
-/// notes-linux): the `ON_HOLD` type and the categories, the `waiting` and
+/// daftar-linux): the `ON_HOLD` type and the categories, the `waiting` and
 /// `epic` fields, IDs and dependencies. The spec's tests 1 to 8, by name.
 @Suite struct WorkItemFieldsTests {
     let today = Day(year: 2026, month: 12, day: 1)

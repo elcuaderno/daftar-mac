@@ -2,7 +2,7 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// The Settings window (`docs/specs/redesign.md` in notes-linux, section
+/// The Settings window (`docs/specs/redesign.md` in daftar-linux, section
 /// 14): a sidebar of two groups, App and This Vault, each page a row; the
 /// page's form, a section per section of the table; and a search over
 /// every row's title, section, page, key and aliases. `SettingsPanes` in

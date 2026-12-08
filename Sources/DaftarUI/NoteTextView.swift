@@ -463,7 +463,7 @@ final class NoteTextView: NSTextView {
 
     /// Where a block [natural] points wide grows past the measure, up to
     /// `appearance.block_width` em, centred in the view (`WideBlock.place`,
-    /// `docs/specs/wide-blocks.md` in notes-linux): its width, and its start
+    /// `docs/specs/wide-blocks.md` in daftar-linux): its width, and its start
     /// from the text container's left edge. Nil when it keeps the measure.
     func widePlace(natural: CGFloat) -> WideBlock.Place? {
         guard let controller, !controller.isPreview, let container = textContainer else { return nil }

@@ -5,7 +5,7 @@ import SwiftUI
 /// Settings › This Vault › Vaults › This clone: what this clone is, in its
 /// own git config (read-only, its address, its author and its SSH key),
 /// never committed. The rules are `docs/specs/read-only-vault.md` and
-/// `vault-config.md` in notes-linux. [part] is the row of the table it is:
+/// `vault-config.md` in daftar-linux. [part] is the row of the table it is:
 /// `git.read_only` draws the switch, `git.address` the rest.
 struct CloneSettingsRows: View {
     var part: String

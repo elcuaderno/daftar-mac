@@ -5,7 +5,7 @@ import Testing
 @testable import DaftarUI
 
 /// The task form's Save with a blocker picked in it (`docs/specs/work-items.md`
-/// in notes-linux, 3.3): the blocker gets its ID and the task its `⛔` in one
+/// in daftar-linux, 3.3): the blocker gets its ID and the task its `⛔` in one
 /// pass after the editors save, so the `⛔` never names an ID no task has.
 @MainActor
 @Suite(.serialized) struct TaskFormBlockerTests {

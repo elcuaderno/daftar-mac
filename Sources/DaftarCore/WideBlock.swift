@@ -2,7 +2,7 @@ import Foundation
 
 /// A table, a code block or a picture wider than the measure grows past it,
 /// up to `appearance.block_width` em, centred in the pane
-/// (`docs/specs/wide-blocks.md` in notes-linux). The reader does the same in
+/// (`docs/specs/wide-blocks.md` in daftar-linux). The reader does the same in
 /// CSS (`[data-wide]` in `web/src/reader.css`): change one, change the other.
 public enum WideBlock {
     /// Where a wide block is drawn: its width, and its start from the pane's left edge.

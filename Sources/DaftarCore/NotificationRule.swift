@@ -2,7 +2,7 @@ import Foundation
 
 /// A notification the person defines: at a time of the day, a note that has
 /// no heading for today rings (`docs/specs/notification-rules.md` in
-/// notes-linux). A rule is a `[notifications.rules.<id>]` section of the
+/// daftar-linux). A rule is a `[notifications.rules.<id>]` section of the
 /// settings, so a vault's `.daftar.toml` can carry it to every device:
 ///
 /// ```toml

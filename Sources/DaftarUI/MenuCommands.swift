@@ -2,7 +2,7 @@ import AppKit
 import DaftarCore
 import SwiftUI
 
-/// The menu bar (`docs/specs/redesign.md` in notes-linux, section 9.1): File,
+/// The menu bar (`docs/specs/redesign.md` in daftar-linux, section 9.1): File,
 /// Edit, Format, View, Note, Go, Window and Help, every item a row of the
 /// command table (`TableCommand`), with the table's title and key. Format
 /// stands in Apple's place as the `.textFormatting` group; Note and Go are
@@ -370,7 +370,7 @@ struct WindowCommands: Commands {
 struct HelpCommands: Commands {
     var window: WindowModel?
 
-    static let page = URL(string: "https://github.com/parham-alvani/notes-mac#readme")!
+    static let page = URL(string: "https://github.com/elcuaderno/daftar-mac#readme")!
 
     var body: some Commands {
         CommandGroup(replacing: .help) {

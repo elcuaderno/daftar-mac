@@ -2,7 +2,7 @@ import DaftarCore
 import SwiftUI
 
 /// An OKF concept in the app: a note whose front matter has a `type`
-/// (`OKF`, core; `docs/specs/open-knowledge-format.md` in notes-linux). The
+/// (`OKF`, core; `docs/specs/open-knowledge-format.md` in daftar-linux). The
 /// inspector's Concept section, the line above a deprecated or stale
 /// concept in the reader, and Mark as Verified.
 struct ConceptSection: View {
