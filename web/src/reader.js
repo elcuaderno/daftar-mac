@@ -5,6 +5,7 @@
 import { render, renderInline, taskField, taskBlocked, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
 import { renderView } from "./bases.js";
 import { renderCanvas, bounds, fit } from "./canvas.js";
+import { isJalaliRule } from "./jalali.js";
 import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress, hintLabels, linkHint, HINT_LETTERS } from "./controls.js";
 import { headingPath, leftOut } from "./sectionbar.js";
 import { sortOrder, nextSort, sortMark, sortWord, keptSorts } from "./tablesort.js";
@@ -302,7 +303,8 @@ async function fillQueries(root) {
       const checked = closed ? " checked" : "";
       // Each date as a chip in its own colour; a due date in the past is red.
       const today = new Date().toLocaleDateString("sv");
-      const chip = (emoji, day) => taskChip({ emoji, day: escape(day), closed, today });
+      const jalali = isJalaliRule(task.recurring);
+      const chip = (emoji, day) => taskChip({ emoji, day: escape(day), closed, today, jalali });
       const dates = [
         task.due && chip("📅", task.due),
         task.scheduled && chip("⏳", task.scheduled),
@@ -779,9 +781,11 @@ function taskChips(item, today) {
   });
   const nodes = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.data.search(TASK_META) >= 0) nodes.push(node);
+  // Its planned days read as Jalali days when it repeats by Jalali months.
+  const jalali = nodes.some((node) => [...node.data.matchAll(TASK_META)].some((m) => m[3] && isJalaliRule(m[4])));
   for (const node of nodes) {
     const html = escape(node.data).replace(TASK_META, (match, emoji, day, repeat, rule, priority) =>
-      taskChip({ emoji, day, rule: repeat ? rule : undefined, priority, closed, today }),
+      taskChip({ emoji, day, rule: repeat ? rule : undefined, priority, closed, today, jalali }),
     );
     const span = document.createElement("span");
     // Chips side by side keep their gap as a margin: a space between them

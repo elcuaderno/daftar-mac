@@ -4,6 +4,7 @@
 // apart from the page runtime so node can test it.
 
 import { escapeHtml as escape } from "./render.js";
+import { jalaliDate } from "./jalali.js";
 
 /**
  * The language a code block names, as its corner says it: none for a block
@@ -81,6 +82,8 @@ export function foldHint(first, words, sections) {
   return parts.join(" · ") || "…";
 }
 
+/** The days a task is planned for, which a Jalali task shows as Jalali days. */
+const PLANNED = new Set(["📅", "⏳", "🛫"]);
 const DATE_WORDS = { "📅": "due", "⏳": "scheduled", "🛫": "starts", "✅": "done", "❌": "cancelled", "➕": "created" };
 const META_KIND = { "📅": "is-due", "⏳": "is-scheduled", "🛫": "is-start", "✅": "is-done", "❌": "is-cancelled", "➕": "is-created" };
 export const PRIORITY = { "🔺": ["highest", "⇈!"], "⏫": ["high", "⇈"], "🔼": ["medium", "↑"], "🔽": ["low", "↓"], "⏬": ["lowest", "⇊"] };
@@ -117,8 +120,10 @@ export function relativeDay(day, today, due = false) {
  * its tooltip; its icon is its kind (`chips.css`), and only what needs
  * the eye has a colour: a late due date, a day that is today, a
  * scheduled day that slipped. A screen reader hears the kind and the day.
+ * With [jalali], the task repeats by Jalali months, and its planned days
+ * read as Jalali days.
  */
-export function taskChip({ emoji, day, rule, priority, closed, today }) {
+export function taskChip({ emoji, day, rule, priority, closed, today, jalali = false }) {
   if (priority) {
     const [name, arrow] = PRIORITY[priority];
     return `<span class="task-priority is-${name}" title="${name} priority" role="img" aria-label="${name} priority">${arrow}</span>`;
@@ -133,6 +138,9 @@ export function taskChip({ emoji, day, rule, priority, closed, today }) {
   if (kind === "is-due" && closed) kind = "is-past";
   const classes = [kind, slipped && "is-slipped", now && "is-today"].filter(Boolean).join(" ");
   const words = `${DATE_WORDS[emoji]} ${day}${late ? ", overdue" : ""}`;
+  // A Jalali task's planned day is its Jalali day (`jalali-dates-on-tasks.md`).
+  const persian = jalali && PLANNED.has(emoji) ? jalaliDate(day) : null;
+  if (persian) return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}" dir="rtl" lang="fa">${persian}</span>`;
   return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}">${relativeDay(day, today, kind === "is-late")}</span>`;
 }
 
