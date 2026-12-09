@@ -24,7 +24,10 @@ jobs:
       - name: The command table of the specs
         run: |
           specs=https://raw.githubusercontent.com/elcuaderno/daftar-linux
+          # A tag is never a branch name: a release tag can match an old tag of
+          # daftar-linux, so a tag takes main.
           branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          [ "$GITHUB_REF_TYPE" = tag ] && branch=main
           curl -fsSL --retry 4 "$specs/$branch/docs/specs/commands.json" -o "$RUNNER_TEMP/commands.json" \
             || curl -fsSL --retry 4 "$specs/main/docs/specs/commands.json" -o "$RUNNER_TEMP/commands.json"
           echo "COMMANDS_JSON=$RUNNER_TEMP/commands.json" >> "$GITHUB_ENV"
