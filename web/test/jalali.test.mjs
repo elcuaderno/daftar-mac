@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jalaliDate, jalaliRuleText, isJalaliRule, toJalali } from "../src/jalali.js";
+import { jalaliDate, jalaliRelativeDay, jalaliRuleText, isJalaliRule, toJalali } from "../src/jalali.js";
 import { taskChip } from "../src/controls.js";
 
 test("a day is said with its month name in Persian digits", () => {
@@ -41,9 +41,27 @@ test("a Jalali task's planned day is its Jalali day, its label still the Gregori
   assert.match(late, />۱۰ آذر ۱۴۰۵</);
 });
 
-test("a plain task and a Jalali task's done day keep the relative day", () => {
+test("a Jalali task's other days are relative days in Persian", () => {
+  const today = "2026-12-09";
+  assert.equal(jalaliRelativeDay("2026-12-09", today), "امروز");
+  assert.equal(jalaliRelativeDay("2026-12-10", today), "فردا");
+  assert.equal(jalaliRelativeDay("2026-12-08", today), "دیروز");
+  assert.equal(jalaliRelativeDay("2026-12-11", today), "جمعه");
+  assert.equal(jalaliRelativeDay("2026-12-16", today), "۲۵ آذر");
+  assert.equal(jalaliRelativeDay("2027-03-25", today), "۵ فروردین ۱۴۰۶");
+  assert.equal(jalaliRelativeDay("2026-12-04", today), "۵ روز پیش");
+  assert.equal(jalaliRelativeDay("2026-12-04", today, true), "۵ روز تأخیر");
+  assert.equal(jalaliRelativeDay("2026-12-02", today), "۷ روز پیش");
+  assert.equal(jalaliRelativeDay("2026-11-02", today), "۵ هفته پیش");
+  assert.equal(jalaliRelativeDay("2026-06-01", today), "۶ ماه پیش");
+  assert.equal(jalaliRelativeDay("2026-02-30", today), null);
+});
+
+test("a plain task keeps the relative day in English, a Jalali task's done day says it in Persian", () => {
   assert.match(taskChip({ emoji: "⏳", day: "2027-01-02", closed: false, today: "2026-12-09" }), />2 Jan 2027</);
-  assert.match(taskChip({ emoji: "✅", day: "2026-12-09", closed: true, today: "2026-12-09", jalali: true }), />today</);
+  const done = taskChip({ emoji: "✅", day: "2026-11-02", closed: true, today: "2026-12-09", jalali: true });
+  assert.match(done, /aria-label="done 2026-11-02"/);
+  assert.match(done, /dir="rtl" lang="fa">۵ هفته پیش<\/span>$/);
 });
 
 test("a Jalali rule reads in Persian", () => {
@@ -56,7 +74,7 @@ test("a Jalali rule reads in Persian", () => {
 test("every chip of a Jalali task is right to left, and its rule is Persian", () => {
   const rule = taskChip({ rule: " every jalali month", closed: false, today: "2026-12-09", jalali: true });
   assert.match(rule, /aria-label="repeats every jalali month" title="repeats every jalali month" lang="fa" dir="rtl">هر ماه شمسی<\/span>$/);
-  assert.match(taskChip({ emoji: "✅", day: "2026-12-09", closed: true, today: "2026-12-09", jalali: true }), /dir="rtl"><span dir="ltr">today<\/span><\/span>$/);
+  assert.match(taskChip({ emoji: "✅", day: "2026-12-09", closed: true, today: "2026-12-09", jalali: true }), /dir="rtl" lang="fa">امروز<\/span>$/);
   // A plain task's chips stay as they were.
   assert.equal(taskChip({ rule: "every month", closed: false, today: "2026-12-09" }), '<span class="query-date is-repeat" role="img" aria-label="repeats every month">every month</span>');
   assert.doesNotMatch(taskChip({ emoji: "⏳", day: "2027-01-02", closed: false, today: "2026-12-09" }), /dir=/);

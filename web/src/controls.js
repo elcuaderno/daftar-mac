@@ -4,7 +4,7 @@
 // apart from the page runtime so node can test it.
 
 import { escapeHtml as escape } from "./render.js";
-import { jalaliDate, jalaliRuleText } from "./jalali.js";
+import { jalaliDate, jalaliRelativeDay, jalaliRuleText } from "./jalali.js";
 
 /**
  * The language a code block names, as its corner says it: none for a block
@@ -128,7 +128,7 @@ export function taskChip({ emoji, day, rule, priority, closed, today, jalali = f
     const [name, arrow] = PRIORITY[priority];
     return `<span class="task-priority is-${name}" title="${name} priority" role="img" aria-label="${name} priority">${arrow}</span>`;
   }
-  // A Jalali task's chips read right to left, in Persian where they can
+  // A Jalali task's chips read right to left, in Persian
   // (`jalali-dates-on-tasks.md` §3); the labels stay English and Gregorian.
   const rtl = jalali ? ' dir="rtl"' : "";
   // [rule] comes from text escaped already.
@@ -148,10 +148,10 @@ export function taskChip({ emoji, day, rule, priority, closed, today, jalali = f
   // A Jalali task's planned day is its Jalali day (`jalali-dates-on-tasks.md`).
   const persian = jalali && PLANNED.has(emoji) ? jalaliDate(day) : null;
   if (persian) return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}" dir="rtl" lang="fa">${persian}</span>`;
-  // English words in a right-to-left chip keep their own order: "5 weeks ago".
-  const relative = relativeDay(day, today, kind === "is-late");
-  const text = jalali ? `<span dir="ltr">${relative}</span>` : relative;
-  return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}"${rtl}>${text}</span>`;
+  // What it did, said in Persian: `۵ هفته پیش`.
+  const said = jalali ? jalaliRelativeDay(day, today, kind === "is-late") : null;
+  if (said) return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}" dir="rtl" lang="fa">${said}</span>`;
+  return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}"${rtl}>${relativeDay(day, today, kind === "is-late")}</span>`;
 }
 
 /** A base's views as tabs: a tab list, the chosen tab selected and the only one in the Tab order. */

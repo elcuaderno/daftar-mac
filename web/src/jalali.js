@@ -85,6 +85,37 @@ export function jalaliDate(iso) {
   return day ? persianDigits(`${day.day} ${MONTHS[day.month - 1]} ${day.year}`) : null;
 }
 
+/** The weekdays in Persian, Sunday first as `getUTCDay` counts them. */
+const WEEKDAYS = ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"];
+
+/** `۵ روز`, `۲ هفته`, `۳ ماه`: a span of days as the English chip rounds it. */
+function span(days) {
+  const [n, unit] = days < 14 ? [days, "روز"] : days < 70 ? [Math.floor(days / 7), "هفته"] : [Math.floor(days / 30), "ماه"];
+  return `${persianDigits(n)} ${unit}`;
+}
+
+/**
+ * A Jalali task's day as a reader says it, in Persian, as `relativeDay`
+ * says it in English: `امروز`, `فردا`, `پنجشنبه` in the coming week, `۲۱ آذر`
+ * after it; `دیروز`, then `۵ روز تأخیر` for a due day that passed and
+ * `۵ روز پیش` for any other. Null for a day that is not one.
+ */
+export function jalaliRelativeDay(day, today, late = false) {
+  const at = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  const days = Math.round((at(day) - at(today)) / 86400000);
+  const jalali = toJalali(day);
+  if (Number.isNaN(days) || !jalali) return null;
+  if (days === 0) return "امروز";
+  if (days === 1) return "فردا";
+  if (days === -1) return "دیروز";
+  if (days >= 2 && days <= 6) return WEEKDAYS[new Date(at(day)).getUTCDay()];
+  if (days >= 7) {
+    const text = `${jalali.day} ${MONTHS[jalali.month - 1]}`;
+    return persianDigits(jalali.year === toJalali(today)?.year ? text : `${text} ${jalali.year}`);
+  }
+  return `${span(-days)} ${late ? "تأخیر" : "پیش"}`;
+}
+
 /** The parts of a Jalali `🔁` rule (`jalali-recurrence.md` §1), or null. */
 function jalaliRule(rule) {
   const text = (rule ?? "").trim().toLowerCase();
