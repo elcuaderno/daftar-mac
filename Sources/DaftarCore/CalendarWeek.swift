@@ -13,6 +13,8 @@ public struct Meeting: Sendable, Hashable, Identifiable {
     /// The calendar is set to busy only: the time is real, the rest is not here.
     public var busyOnly: Bool
     public var overlaps: String?
+    /// Who organises it: an address, or `me` for the person's own meeting.
+    public var organizer: String? = nil
 
     public var id: String { "\(day) \(start?.timeIntervalSince1970 ?? 0) \(title)" }
     public var allDay: Bool { start == nil }
@@ -114,6 +116,7 @@ public enum CalendarWeek {
                 switch found.1 {
                 case "Join": meeting.join = URL(string: value.trimmingCharacters(in: CharacterSet(charactersIn: "<>")))
                 case "Overlaps": meeting.overlaps = value
+                case "Organizer": meeting.organizer = value.trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
                 default: break
                 }
                 days[days.count - 1].meetings.append(meeting)

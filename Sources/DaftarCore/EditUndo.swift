@@ -51,6 +51,10 @@ public struct EditUndo: Equatable, Sendable {
         case epicMove(epic: String, status: String)
         /// An application moved to the column titled [stage] of the Job Search board.
         case jobMove(company: String, stage: String)
+        /// A time Plan Day wrote at the start of a task's text.
+        case planned
+        /// Clear Time: the time at the start of a task's text taken away.
+        case timeCleared
     }
 
     /// The receipt of an edit that took [old] to [new]: the one run of
@@ -101,7 +105,7 @@ public struct EditUndo: Equatable, Sendable {
         case .sorted(let note): return ("Sorted the tasks of \(note).", "Sort Tasks")
         case .epicMove(let epic, let status): return ("Moved \(epic) to \(status).", "Move Epic")
         case .jobMove(let company, let stage): return ("Moved \(company) to \(stage).", "Move Application")
-        case .tick, .status, .drop, .form: break
+        case .tick, .status, .drop, .form, .planned, .timeCleared: break
         }
         let was = before.lazy.compactMap { TaskLine.fields(clean($0)) }.first
         let lines = after.compactMap { TaskLine.fields(clean($0)) }
@@ -120,6 +124,8 @@ public struct EditUndo: Equatable, Sendable {
                 return (said(name), "Change Status")
             }
         }
+        if what == .planned { return (said("Planned"), "Plan Day") }
+        if what == .timeCleared { return (said("Cleared the time"), "Clear Time") }
         if case .drop(let drop) = what {
             switch drop {
             case .postpone:
@@ -251,10 +257,29 @@ public struct TrashUndo: Equatable, Sendable {
 
 /// One edit made outside an editor that can be taken back: lines of a
 /// note, a move or a rename, or a note sent to the Trash.
+/// Line edits made by one action, each with its own receipt: Plan Day's
+/// Apply writes each task on its own, and its Undo puts each line back,
+/// through the same guard, the last written first.
+public struct EditGroup: Equatable, Sendable {
+    public var edits: [EditUndo]
+    /// What the notice says: "Planned 5 tasks".
+    public var said: String
+    /// What Edit › Undo names: "Plan Day".
+    public var action: String
+
+    public init(edits: [EditUndo], said: String, action: String) {
+        self.edits = edits
+        self.said = said
+        self.action = action
+    }
+}
+
 public enum Undoable: Equatable, Sendable {
     case lines(EditUndo)
     case move(MoveUndo)
     case trash(TrashUndo)
+    /// Several line edits made at once, taken back together: a day's plan.
+    case group(EditGroup)
 
     /// What Edit › Undo names: "Complete Task", "Move Note".
     public var action: String {
@@ -262,6 +287,7 @@ public enum Undoable: Equatable, Sendable {
         case .lines(let edit): edit.action
         case .move(let move): move.action
         case .trash(let trash): trash.action
+        case .group(let group): group.action
         }
     }
 
@@ -271,6 +297,7 @@ public enum Undoable: Equatable, Sendable {
         case .lines(let edit): edit.said
         case .move(let move): move.said
         case .trash(let trash): trash.said
+        case .group(let group): group.said
         }
     }
 
@@ -280,6 +307,7 @@ public enum Undoable: Equatable, Sendable {
         case .lines(let edit): edit.path
         case .move(let move): move.folder?.to ?? move.moves.values.sorted().first ?? ""
         case .trash(let trash): trash.path
+        case .group(let group): group.edits.first?.path ?? ""
         }
     }
 
@@ -289,6 +317,7 @@ public enum Undoable: Equatable, Sendable {
         case .lines(let edit): [edit.path]
         case .move(let move): Set(move.moves.values).union(move.touched.keys)
         case .trash(let trash): [trash.path]
+        case .group(let group): Set(group.edits.map(\.path))
         }
     }
 }

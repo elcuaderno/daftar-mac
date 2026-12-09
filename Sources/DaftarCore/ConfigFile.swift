@@ -425,7 +425,11 @@ public struct ConfigFile: Sendable, Equatable {
         # .daftar.toml only. Its task notes and folders hold its notes; jobs =
         # true gives it the job search's notes. The focus (⇧⌘A) shows one area
         # at a time. color is red, orange, yellow, green, aqua, blue, purple,
-        # pink or grey; icon a Lucide name; order the place in lists.
+        # pink or grey; icon a Lucide name; order the place in lists. A meeting
+        # is the area's by a word of its title, then its organiser (an address or
+        # a domain), then its calendar. hours, on days (mon to sun; Monday to
+        # Friday when left out), make the working day and where Plan Day (⌥⌘P)
+        # puts the area's tasks.
         # [areas.hatchup]
         # name = "HatchUp"
         # tasks = ["Tasks/HatchUp.md"]
@@ -434,6 +438,20 @@ public struct ConfigFile: Sendable, Equatable {
         # icon = "rocket"
         # color = "orange"
         # order = 1
+        # calendars = ["parham@hatchup.capital"]
+        # organizers = ["hatchup.capital"]
+        # titles = ["Standup"]
+        # hours = ["09:00-13:00", "14:00-17:00"]
+        # days = ["mon", "tue", "wed", "thu", "fri"]
+
+        # Plan Day, in the vault's .daftar.toml: a task with no length of its own
+        # takes length minutes (5 to 480), buffer minutes (0 to 60) are left free
+        # after each meeting, and a planned start is a multiple of step minutes
+        # (5, 10, 15, 20 or 30).
+        # [plan]
+        # length = 30
+        # buffer = 5
+        # step = 15
 
         [terminal]
         # Empty is the login shell in $SHELL.

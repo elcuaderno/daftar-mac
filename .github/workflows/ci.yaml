@@ -17,11 +17,16 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: extractions/setup-just@v4
-      # The command table's copy is held to the spec's on daftar-linux's main
-      # (`CommandTableTests.theCopyIsTheSpecs`).
+      # The command table's copy is held to the spec's on daftar-linux
+      # (`CommandTableTests.theCopyIsTheSpecs`): on the branch of the same
+      # name when there is one, as a shared feature has one branch in each
+      # repository, else on main.
       - name: The command table of the specs
         run: |
-          curl -fsSL --retry 4 https://raw.githubusercontent.com/elcuaderno/daftar-linux/main/docs/specs/commands.json -o "$RUNNER_TEMP/commands.json"
+          specs=https://raw.githubusercontent.com/elcuaderno/daftar-linux
+          branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          curl -fsSL --retry 4 "$specs/$branch/docs/specs/commands.json" -o "$RUNNER_TEMP/commands.json" \
+            || curl -fsSL --retry 4 "$specs/main/docs/specs/commands.json" -o "$RUNNER_TEMP/commands.json"
           echo "COMMANDS_JSON=$RUNNER_TEMP/commands.json" >> "$GITHUB_ENV"
       - run: just test
       # The release's build, on every push, so a tag never finds it broken:

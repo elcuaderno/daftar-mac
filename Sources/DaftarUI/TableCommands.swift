@@ -41,7 +41,7 @@ enum CommandSymbols {
         "go.clear-focus": "xmark.circle", "go.updates": "sparkles", "go.home": "house", "go.periodic-note": "calendar.day.timeline.left",
         "go.previous-period": "arrow.left", "go.next-period": "arrow.right", "go.random-note": "dice", "go.quick-open": "magnifyingglass",
         "go.command-palette": "command", "go.link-hints": "character.textbox", "go.link-hints-tab": "plus.rectangle.on.rectangle",
-        "file.new-note": "square.and.pencil", "file.new-task": "checklist", "file.new-folder": "folder.badge.plus",
+        "file.new-note": "square.and.pencil", "file.new-task": "checklist", "file.plan-day": "calendar.day.timeline.left", "file.new-folder": "folder.badge.plus",
         "file.capture": "tray.and.arrow.down", "file.open-scratchpad": "note.text", "file.new-tab": "plus.rectangle.on.rectangle",
         "file.reopen-tab": "arrow.uturn.backward.square", "file.close-tab": "xmark", "file.new-window": "macwindow.badge.plus",
         "file.open-vault": "folder", "file.forget-vault": "minus.circle", "file.sync": "arrow.triangle.2.circlepath",

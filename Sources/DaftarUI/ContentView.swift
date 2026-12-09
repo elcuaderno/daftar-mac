@@ -77,6 +77,7 @@ struct ContentView: View {
         .sheet(item: $model.taskWaiting) { WaitingForSheet(request: $0) }
         .sheet(item: $model.blockerPick) { BlockerPickerSheet(request: $0) }
         .sheet(item: $model.taskNew) { TaskEditSheet(new: $0) }
+        .sheet(isPresented: $model.planDay) { PlanDaySheet(model: model) }
         .sheet(item: $model.fileAction) { action in
             FileActionSheet(action: action, model: model)
         }

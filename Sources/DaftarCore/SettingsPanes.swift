@@ -163,6 +163,7 @@ public enum SettingsPanes {
         listed(.tasks, "Tasks", "tasks.folders", "Task folders", ["checklist"]),
         listed(.tasks, "Tasks", "tasks.statuses", "Task statuses"),
         row(.tasks, "Today", "today.layout", "Today: Show every section", ["full today", "sections"]),
+        listed(.tasks, "Today", "plan", "Plan Day", ["plan the day", "length", "buffer", "step"]),
         listed(.tasks, "Areas", "areas", "Areas", ["focus", "client"]),
         listed(.tasks, "Work", "work", "Work items", ["epics", "archive"]),
         listed(.tasks, "Digest", "notifications.digest_filter", "Digest filter"),

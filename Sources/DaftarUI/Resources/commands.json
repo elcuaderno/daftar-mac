@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "groups": ["Go", "File", "Note", "Edit", "Format", "Structure", "View", "Window", "Help", "App"],
   "android_places": ["bar", "home", "drawer", "tasks", "notes", "note", "note.write", "note.note", "note.share", "note.home-screen", "outline", "editor", "settings", "system"],
   "reserved": {
@@ -119,6 +119,7 @@
 
     {"id": "file.new-note", "title": "New Note", "group": "File", "mac": ["⌘N"], "linux": ["<Ctrl>n"], "android": ["home", "notes"], "aliases": ["create note", "add note"]},
     {"id": "file.new-task", "title": "New Task…", "group": "File", "mac": ["⇧⌘N"], "linux": ["<Ctrl><Shift>n"], "android": ["home", "tasks"], "aliases": ["add task", "create task", "todo"]},
+    {"id": "file.plan-day", "title": "Plan Day…", "group": "File", "mac": ["⌥⌘P"], "linux": ["<Ctrl><Alt>p"], "android": ["home"], "later": [], "aliases": ["plan", "schedule", "time block", "free time"], "note": "Places the day's tasks into its free time and writes their times after a preview (day-planning.md §3)."},
     {"id": "file.new-folder", "title": "New Folder…", "group": "File", "mac": ["⌥⇧⌘N"], "linux": ["<Ctrl><Alt><Shift>n"], "android": ["notes"], "aliases": ["create folder"]},
     {"id": "file.capture", "title": "Capture…", "group": "File", "mac": [], "linux": [], "android": ["home"], "aliases": ["quick capture", "add to inbox", "jot"], "note": "macOS also has the global key set in Settings › Capture; it is not in the table, as it is the person's."},
     {"id": "file.open-scratchpad", "title": "Open Scratchpad", "group": "File", "mac": [], "linux": [], "android": null, "aliases": ["inbox note", "scratch"]},

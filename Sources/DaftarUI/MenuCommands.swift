@@ -64,6 +64,8 @@ struct FileCommands: Commands {
                     .disabled(window == nil || readOnly)
                 TableCommand(id: "file.new-task") { window?.newTask(store: store) }
                     .disabled(window == nil || store.root == nil || readOnly)
+                TableCommand(id: "file.plan-day") { window?.planDay = true }
+                    .disabled(window == nil || store.root == nil || readOnly)
                 TableCommand(id: "file.new-folder") { window?.fileAction = .newFolder(parent: window?.currentFolder ?? "") }
                     .disabled(window == nil || readOnly)
                 TableCommand(id: "file.capture") { QuickCaptureController.shared.show() }

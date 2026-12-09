@@ -98,6 +98,14 @@ extension VaultStore {
     }
 }
 
+extension VaultStore {
+    /// The badge of [meeting]'s area before its title in a list of meetings;
+    /// none in a vault with no area.
+    func meetingBadge(_ meeting: Meeting) -> AreaBadge? {
+        areas.isEmpty ? nil : badge(of: areas.area(of: meeting))
+    }
+}
+
 /// What an area's badge draws.
 struct AreaBadge {
     var logo: String?

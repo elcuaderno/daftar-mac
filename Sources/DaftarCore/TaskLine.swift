@@ -318,6 +318,23 @@ public enum TaskLine {
         raw.wholeMatch(of: pattern) != nil
     }
 
+    /// [raw] with the range [start]–[end] and one space put at the start of
+    /// its text, where a timeline reads it (`docs/specs/day-planning.md`,
+    /// 3.5): `- [ ] 14:00-15:00 Write the review 📅 2026-12-09`. Nil for a
+    /// line that is no task.
+    public static func timed(_ raw: String, start: Int, end: Int) -> String? {
+        guard let match = raw.wholeMatch(of: pattern) else { return nil }
+        let body = match.3.isEmpty ? "" : " " + match.3
+        return raw[..<match.3.startIndex] + TaskTime.written(start: start, end: end) + body
+    }
+
+    /// [raw] without the time at the start of its text (3.7); nil for a line
+    /// that is no task or whose text starts with no time.
+    public static func untimed(_ raw: String) -> String? {
+        guard let match = raw.wholeMatch(of: pattern), let rest = TaskTime.removed(from: String(match.3)) else { return nil }
+        return raw[..<match.3.startIndex] + rest
+    }
+
     static func parse(_ raw: String, line: Int, section: String) -> ParsedTask? {
         guard raw.hasMark("["), let match = raw.wholeMatch(of: pattern), let status = match.2.first else { return nil }
         let body = match.3.hasMark("^") ? String(match.3).replacing(blockId, with: "") : String(match.3)

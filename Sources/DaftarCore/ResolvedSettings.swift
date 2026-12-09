@@ -119,6 +119,12 @@ public struct ResolvedSettings: Sendable, Equatable {
         "sidebar.tags_folded": .bool,
         // Section 2.7.
         "today.layout": .choice(["short", "full"]),
+        // `docs/specs/day-planning.md`: the plan, and the blocks Android writes in the calendars.
+        "plan.length": .int(5...480),
+        "plan.buffer": .int(0...60),
+        "plan.step": .int(5...30),
+        "calendar.block": .bool,
+        "calendar.block_title": .name,
     ]
 
     /// The kind of [key] when a vault may set it on every platform: a key
@@ -186,7 +192,7 @@ public struct ResolvedSettings: Sendable, Equatable {
     /// `[audit]`, `[reader]`, `[agents]`) is not an app setting.
     static let sections: Set<String> = [
         "appearance", "calendar", "editor", "git", "notifications", "terminal", "scratchpad", "capture", "meaning", "home", "files",
-        "wakatime", "export", "daily", "templates", "jobs", "window",
+        "wakatime", "export", "daily", "templates", "jobs", "window", "plan",
     ]
 
     /// The keys at the top of `config.toml`, never the vault's to say.

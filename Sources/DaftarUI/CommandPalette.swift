@@ -134,6 +134,7 @@ enum PaletteCommands {
             // File
             "file.new-note": { c in when(!c.store.readOnly) { c.model.fileAction = .newNote(folder: c.model.currentFolder) } },
             "file.new-task": { c in when(!c.store.readOnly && c.store.root != nil) { c.model.newTask(store: c.store) } },
+            "file.plan-day": { c in when(!c.store.readOnly && c.store.root != nil) { c.model.planDay = true } },
             "file.new-folder": { c in when(!c.store.readOnly) { c.model.fileAction = .newFolder(parent: c.model.currentFolder) } },
             "file.capture": { c in when(!c.store.readOnly) { QuickCaptureController.shared.show() } },
             "file.open-scratchpad": { c in when(c.store.root != nil) { c.model.openScratchpad(store: c.store) } },
