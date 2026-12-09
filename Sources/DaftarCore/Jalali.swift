@@ -133,6 +133,13 @@ public struct Jalali: Sendable, Hashable, CustomStringConvertible {
         return persianDigits("\(weekday) \(jalali.day) \(jalali.monthName) \(jalali.year)")
     }
 
+    /// `۱۴ آذر ۱۴۰۵`: a Jalali task's day as its row shows it
+    /// (`docs/specs/jalali-dates-on-tasks.md` in daftar-linux).
+    public static func date(_ day: Day) -> String {
+        let jalali = Jalali(day)
+        return persianDigits("\(jalali.day) \(jalali.monthName) \(jalali.year)")
+    }
+
     /// A day typed as `1405-08-05`, in Latin or Persian digits, as the
     /// Gregorian day it is; a year before 1700 is a Jalali year.
     public static func parse(_ text: String) -> Day? {

@@ -249,12 +249,15 @@ struct TaskRow: View {
 }
 
 /// A task's days as words next to today, each in the colour of what it
-/// means: a due day that passed is red, a plan that slipped is yellow.
+/// means: a due day that passed is red, a plan that slipped is yellow. A
+/// task that repeats by the Jalali calendar says its days as Jalali days,
+/// `۱۲ دی ۱۴۰۵` (`docs/specs/jalali-dates-on-tasks.md` in daftar-linux).
 struct TaskDayPills: View {
     var task: ParsedTask
     var today: Day = .today()
     /// A closed task's days say nothing urgent.
     var closed = false
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         if let due = task.due { pill(due, due: true) }
@@ -264,14 +267,21 @@ struct TaskDayPills: View {
     private func pill(_ text: String, due: Bool) -> some View {
         let day = Day(text)
         let color = Self.color(day, due: due, today: today, closed: closed)
-        let said = day.map { RelativeDay.label($0, today: today, due: due && !closed) } ?? text
-        return Label(said, systemImage: due ? "calendar" : "hourglass")
-            .foregroundStyle(color)
-            .padding(.horizontal, 5)
-            .background(color.opacity(0.13), in: Capsule())
-            .fixedSize()
-            .help("\(due ? "Due" : "Scheduled") \(text)")
-            .accessibilityLabel("\(due ? "due" : "scheduled") \(said)")
+        let jalali = task.repeatsByJalali ? day.map(Jalali.date) : nil
+        let said = jalali ?? day.map { RelativeDay.label($0, today: today, due: due && !closed) } ?? text
+        return Label {
+            // The Jalali day is right to left: its own run, so the day stays on the right of the month.
+            Text(said).environment(\.layoutDirection, jalali == nil ? direction : .rightToLeft)
+        } icon: {
+            Image(systemName: due ? "calendar" : "hourglass")
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 5)
+        .background(color.opacity(0.13), in: Capsule())
+        .fixedSize()
+        .help("\(due ? "Due" : "Scheduled") \(text)")
+        // As the reader's chip: the tooltip and the spoken label keep the Gregorian day.
+        .accessibilityLabel("\(due ? "due" : "scheduled") \(jalali == nil ? said : text)")
     }
 
     static func color(_ day: Day?, due: Bool, today: Day, closed: Bool) -> Color {

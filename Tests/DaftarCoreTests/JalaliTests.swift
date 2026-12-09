@@ -52,6 +52,14 @@ import Testing
         #expect(Jalali.latinDigits("۱۴۰۵/۰۸/۰۵") == "1405/08/05")
     }
 
+    @Test func aDayIsSaidWithItsMonthNameInPersianDigits() {
+        #expect(Jalali.date(day(2026, 3, 21)) == "۱ فروردین ۱۴۰۵")
+        #expect(Jalali.date(day(2026, 12, 5)) == "۱۴ آذر ۱۴۰۵")
+        #expect(Jalali.date(day(2027, 1, 2)) == "۱۲ دی ۱۴۰۵")
+        #expect(Jalali.date(day(2027, 3, 1)) == "۱۰ اسفند ۱۴۰۵")
+        #expect(Jalali.date(day(2025, 3, 20)) == "۳۰ اسفند ۱۴۰۳")
+    }
+
     @Test func aJalaliDayTypedIsItsGregorianDay() {
         #expect(Jalali.parse("1405-08-05") == day(2026, 10, 27))
         #expect(Jalali.parse("۱۴۰۵/۸/۵") == day(2026, 10, 27))

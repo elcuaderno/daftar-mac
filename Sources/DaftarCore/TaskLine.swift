@@ -423,6 +423,15 @@ public enum TaskLine {
     }
 }
 
+extension ParsedTask {
+    /// It repeats by the Jalali calendar, so its planned days are shown as
+    /// Jalali days (`docs/specs/jalali-dates-on-tasks.md` in daftar-linux).
+    public var repeatsByJalali: Bool {
+        guard let rule = recurring.flatMap(Recurrence.init) else { return false }
+        return rule.unit == .jalaliMonth || rule.unit == .jalaliYear
+    }
+}
+
 /// How often a task comes back: the plain intervals, and months and years
 /// of the Jalali calendar (`docs/specs/jalali-recurrence.md` in daftar-linux).
 /// A rule with weekdays or ordinals is refused rather than guessed at,

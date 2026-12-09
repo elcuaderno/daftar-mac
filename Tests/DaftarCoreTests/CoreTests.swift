@@ -224,6 +224,16 @@ import Testing
         }
     }
 
+    @Test func aTaskRepeatsByJalaliOnlyWithAJalaliRuleItReads() {
+        func jalali(_ line: String) -> Bool? { TaskLine.parse(line, line: 0, section: "")?.repeatsByJalali }
+        #expect(jalali("- [ ] Pay 🔁 every jalali month ⏳ 2027-01-02") == true)
+        #expect(jalali("- [x] Pay 🔁 Every 3 Jalali Months when done ⏳ 2027-01-02 ✅ 2027-01-02") == true)
+        #expect(jalali("- [ ] Pay 🔁 every jalali year 📅 2027-03-20") == true)
+        #expect(jalali("- [ ] Pay 🔁 every month ⏳ 2027-01-02") == false)
+        #expect(jalali("- [ ] Pay 🔁 every jalali week ⏳ 2027-01-02") == false)
+        #expect(jalali("- [ ] Pay ⏳ 2027-01-02") == false)
+    }
+
     @Test func jalaliRepeatKeepsTheDayOfTheJalaliMonth() {
         func next(_ line: String, _ today: String) -> String? { TaskLine.toggled(line, today: today)?.first }
         #expect(next("- [ ] Pay 🔁 every jalali month ⏳ 2026-12-31", "2026-12-31") == "- [ ] Pay 🔁 every jalali month ⏳ 2027-01-30")
