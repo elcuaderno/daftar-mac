@@ -21,9 +21,22 @@ public struct Area: Sendable, Equatable, Hashable, Identifiable {
     /// One of `Areas.colors`.
     public var color: String
     public var order: Int
+    /// Calendars whose meetings are its own, as a week note names them
+    /// (`docs/specs/day-planning.md`, 1.1), compared in any case.
+    public var calendars: [String]
+    /// Organisers whose meetings are its own: an address, or a domain that
+    /// holds the addresses at it and under it.
+    public var organizers: [String]
+    /// Words a meeting's title holds when the meeting is its own.
+    public var titles: [String]
+    /// Its working hours (2.1), in minutes after midnight, joined and in order.
+    public var hours: [Range<Int>]
+    /// The days its hours hold, from Monday (0) to Sunday (6).
+    public var days: Set<Int>
 
     public init(id: String, name: String? = nil, tasks: [String] = [], folders: [String] = [], jobs: Bool = false, icon: String? = nil,
-                color: String = "grey", order: Int = 0) {
+                color: String = "grey", order: Int = 0, calendars: [String] = [], organizers: [String] = [], titles: [String] = [],
+                hours: [Range<Int>] = [], days: Set<Int> = Areas.weekdays) {
         self.id = id
         self.name = name ?? id
         self.tasks = tasks
@@ -32,6 +45,16 @@ public struct Area: Sendable, Equatable, Hashable, Identifiable {
         self.icon = icon
         self.color = color
         self.order = order
+        self.calendars = calendars
+        self.organizers = organizers
+        self.titles = titles
+        self.hours = hours
+        self.days = days
+    }
+
+    /// Its hours on [day]: none on a day its `days` do not hold.
+    public func hours(on day: Day) -> [Range<Int>] {
+        days.contains(day.weekdayFromMonday) ? hours : []
     }
 
     func holdsTaskNote(_ path: String) -> Bool {
@@ -88,7 +111,7 @@ public struct Areas: Sendable, Equatable {
     public enum Problem: Sendable, Equatable, CustomStringConvertible {
         /// A table whose id is not `a–z`, `0–9`, `-` and `_`.
         case badId(String)
-        /// A table none of `tasks`, `folders` and `jobs` gives anything.
+        /// A table none of `tasks`, `folders`, `jobs`, `calendars`, `organizers` and `titles` gives anything.
         case empty(String)
         case missingNote(area: String, path: String)
         case missingFolder(area: String, path: String)
@@ -147,7 +170,11 @@ public struct Areas: Sendable, Equatable {
                 folders.append(folder)
             }
             let jobs = keys["jobs"] == .bool(true)
-            guard !tasks.isEmpty || !folders.isEmpty || jobs else {
+            func words(_ key: String) -> [String] {
+                strings(key).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            }
+            let calendars = words("calendars"), organizers = words("organizers"), titles = words("titles")
+            guard !tasks.isEmpty || !folders.isEmpty || jobs || !calendars.isEmpty || !organizers.isEmpty || !titles.isEmpty else {
                 ignored.append(.empty(id))
                 continue
             }
@@ -157,7 +184,8 @@ public struct Areas: Sendable, Equatable {
             list.append(Area(
                 id: id, name: text("name").flatMap { $0.isEmpty ? nil : $0 }, tasks: tasks, folders: folders, jobs: jobs,
                 icon: text("icon").flatMap { $0.isEmpty ? nil : $0 }, color: color.flatMap { Self.colors.contains($0) ? $0 : nil } ?? "grey",
-                order: order))
+                order: order, calendars: calendars, organizers: organizers, titles: titles, hours: Self.hours(strings("hours")),
+                days: Self.days(strings("days"))))
         }
         list.sort { a, b in
             if a.order != b.order { return a.order < b.order }
@@ -169,6 +197,97 @@ public struct Areas: Sendable, Equatable {
 
     public var isEmpty: Bool { list.isEmpty }
     public var ids: [String] { list.map(\.id) }
+
+    /// Monday to Friday, the days an area's hours hold when it names none.
+    public static let weekdays: Set<Int> = [0, 1, 2, 3, 4]
+
+    /// The ranges of `hours`, `HH:MM-HH:MM` within 00:00–24:00, each start
+    /// before its end: one that does not fit is left out, and ranges that
+    /// overlap or touch are joined.
+    static func hours(_ written: [String]) -> [Range<Int>] {
+        func clock(_ text: Substring) -> Int? {
+            let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
+            guard parts.count == 2, (1...2).contains(parts[0].count), parts[1].count == 2,
+                parts.joined().allSatisfy({ $0.isASCII && $0.isNumber }), let hours = Int(parts[0]), let minutes = Int(parts[1]),
+                minutes < 60, hours < 24 || (hours == 24 && minutes == 0)
+            else { return nil }
+            return hours * 60 + minutes
+        }
+        let ranges = written.compactMap { text -> Range<Int>? in
+            let ends = text.split(separator: "-", omittingEmptySubsequences: false)
+            guard ends.count == 2, let start = clock(ends[0]), let end = clock(ends[1]), start < end else { return nil }
+            return start..<end
+        }
+        return joined(ranges)
+    }
+
+    /// [ranges] in order, those that overlap or touch made one.
+    static func joined(_ ranges: [Range<Int>]) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = out.last, range.lowerBound <= last.upperBound {
+                out[out.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
+            } else {
+                out.append(range)
+            }
+        }
+        return out
+    }
+
+    /// The days of `days`, `mon` to `sun` in any case, from Monday (0): an
+    /// unknown word is left out, and a list left empty is Monday to Friday.
+    static func days(_ written: [String]) -> Set<Int> {
+        let names = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        let days = Set(written.compactMap { names.firstIndex(of: $0.trimmingCharacters(in: .whitespaces).lowercased()) })
+        return days.isEmpty ? weekdays : days
+    }
+
+    /// The working day of [day] (`docs/specs/day-planning.md`, 2.2): the
+    /// union of the hours of every area whose days hold it when an area has
+    /// hours, none on a day no area works; else [fallback], the vault's
+    /// `calendar.working_day`.
+    public func workingDay(on day: Day, fallback: Range<Int>) -> [Range<Int>] {
+        guard list.contains(where: { !$0.hours.isEmpty }) else { return [fallback] }
+        return Self.joined(list.flatMap { $0.hours(on: day) })
+    }
+
+    /// Where [scope]'s free time is counted on [day]: an area's own hours,
+    /// when it has any, else the working day [hours].
+    public func counted(on day: Day, in scope: AreaScope?, hours: [Range<Int>]) -> [Range<Int>] {
+        guard case .area(let id)? = scope, let area = area(id), !area.hours.isEmpty else { return hours }
+        return area.hours(on: day)
+    }
+
+    /// The first day after [day] that has a working day, at most two weeks on; the next day when none has.
+    public func nextWorkingDay(after day: Day, fallback: Range<Int>) -> Day {
+        (1...14).lazy.map { day.adding(days: $0) }.first { !workingDay(on: $0, fallback: fallback).isEmpty } ?? day.adding(days: 1)
+    }
+
+    /// The area [meeting] belongs to (`docs/specs/day-planning.md`, 1.2):
+    /// by its title, then its organiser (an address before a domain,
+    /// whatever the order), then its calendars; nil is No area. A busy-only
+    /// meeting is known by its calendar alone.
+    public func area(of meeting: Meeting) -> Area? {
+        if !meeting.busyOnly {
+            let title = meeting.title.lowercased()
+            if let area = list.first(where: { $0.titles.contains { title.contains($0.lowercased()) } }) { return area }
+            if let organizer = meeting.organizer?.trimmingCharacters(in: .whitespaces).lowercased(), organizer != "me",
+                let at = organizer.lastIndex(of: "@")
+            {
+                let domain = organizer[organizer.index(after: at)...]
+                if let area = list.first(where: { $0.organizers.contains { $0.lowercased() == organizer } }) { return area }
+                let byDomain = list.first { area in
+                    area.organizers.contains { item in
+                        let item = item.lowercased()
+                        return !item.contains("@") && (domain == item || domain.hasSuffix("." + item))
+                    }
+                }
+                if let byDomain { return byDomain }
+            }
+        }
+        let calendars = Set(meeting.calendars.map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+        return list.first { $0.calendars.contains { calendars.contains($0.lowercased()) } }
+    }
 
     public func area(_ id: String) -> Area? { list.first { $0.id == id } }
 

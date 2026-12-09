@@ -26,18 +26,31 @@ public struct TaskTime: Sendable, Hashable {
     /// not) and an end, and then by a space or the end of the text.
     public static func parse(_ text: String) -> TaskTime? {
         let bytes = Array(text.utf8)
-        guard let start = clock(bytes, at: 0) else { return nil }
-        if let end = range(bytes, at: start.next), ends(bytes, at: end.next) {
-            return made(start: start.minutes, end: end.minutes, bytes, from: end.next)
-        }
-        guard ends(bytes, at: start.next) else { return nil }
-        return made(start: start.minutes, end: nil, bytes, from: start.next)
+        guard let found = read(bytes) else { return nil }
+        let finish = found.end.flatMap { $0 > found.start ? $0 : nil } ?? min(found.start + length, 1440)
+        let rest = String(decoding: bytes[found.next...], as: UTF8.self).trimmingCharacters(in: .whitespaces)
+        return TaskTime(start: found.start, end: finish, text: rest)
     }
 
-    private static func made(start: Int, end: Int?, _ bytes: [UInt8], from index: Int) -> TaskTime {
-        let finish = end.flatMap { $0 > start ? $0 : nil } ?? min(start + length, 1440)
-        let rest = String(decoding: bytes[index...], as: UTF8.self).trimmingCharacters(in: .whitespaces)
-        return TaskTime(start: start, end: finish, text: rest)
+    /// [text] without the time it starts with and the spaces after it; nil when it starts with none.
+    public static func removed(from text: String) -> String? {
+        let bytes = Array(text.utf8)
+        guard let found = read(bytes) else { return nil }
+        return String(String(decoding: bytes[found.next...], as: UTF8.self).drop { $0 == " " })
+    }
+
+    /// A range as a plan writes it: `14:00-15:00`.
+    public static func written(start: Int, end: Int) -> String { "\(clock(start))-\(clock(end))" }
+
+    /// `09:30`; 1440 is `24:00`.
+    public static func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
+
+    /// The start, the end when there is one, and the index after them in [bytes].
+    private static func read(_ bytes: [UInt8]) -> (start: Int, end: Int?, next: Int)? {
+        guard let start = clock(bytes, at: 0) else { return nil }
+        if let end = range(bytes, at: start.next), ends(bytes, at: end.next) { return (start.minutes, end.minutes, end.next) }
+        guard ends(bytes, at: start.next) else { return nil }
+        return (start.minutes, nil, start.next)
     }
 
     /// `H:MM` or `HH:MM` at [index]: its minutes and the index after it.
@@ -109,6 +122,12 @@ public struct Timeline: Sendable {
         public var past = false
         /// Started by now and not ended.
         public var current = false
+        /// The id of its area: a meeting's by `Areas.area(of:)`, a task's
+        /// by its note; nil is No area.
+        public var area: String?
+        /// A meeting of another area than the focus's, drawn as faint as
+        /// what is past (`docs/specs/day-planning.md`, 1.3).
+        public var dimmed = false
         public var id: String
 
         public var meeting: Meeting? {
@@ -150,6 +169,10 @@ public struct Timeline: Sendable {
     public static let shortestFree = 15
 
     public var day: Day
+    /// The day's working day (`docs/specs/day-planning.md`, 2.2): the union
+    /// of the areas' hours, or `calendar.working_day`; empty on a day no
+    /// area works.
+    public var workingDay: [Range<Int>]
     /// The meetings and tasks, by start, the longer first, meetings before tasks.
     public var items: [Item]
     /// The day's all-day events, in their order in the note.
@@ -165,11 +188,20 @@ public struct Timeline: Sendable {
     ///   - meetings: the meetings of the day's week note and the day before;
     ///     others are left out.
     ///   - tasks: the vault's tasks; the day's open ones with a time are taken.
+    ///   - workingDay: `calendar.working_day`, the working day when no area has hours.
+    ///   - areas: the vault's areas, whose hours make the working day and
+    ///     which each meeting belongs to.
+    ///   - focus: the window's focus: free time is counted in its area's
+    ///     hours, and the meetings of other areas are dimmed.
+    ///   - taskArea: the area of a task's note, nil for No area.
     public init(
         day: Day, meetings: [Meeting], tasks: [VaultTask], statuses: TaskStatuses = .current,
-        zone: TimeZone = .current, now: Date? = nil, workingDay: Range<Int> = Timeline.workingDay
+        zone: TimeZone = .current, now: Date? = nil, workingDay: Range<Int> = Timeline.workingDay,
+        areas: Areas = Areas(), focus: AreaScope? = nil, taskArea: (VaultTask) -> String? = { _ in nil }
     ) {
         self.day = day
+        let hours = areas.workingDay(on: day, fallback: workingDay)
+        self.workingDay = hours
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let next = day.adding(days: 1)
@@ -189,12 +221,15 @@ public struct Timeline: Sendable {
             let start = minute(from)
             let end = minute(to)
             guard end > start else { continue }
-            found.append(Item(source: .meeting(meeting), start: start, end: end, title: meeting.title, id: "meeting \(offset) \(meeting.id)"))
+            let area = areas.area(of: meeting)?.id
+            found.append(Item(
+                source: .meeting(meeting), start: start, end: end, title: meeting.title, area: area,
+                dimmed: focus.map { area != nil && !$0.holds(area) } ?? false, id: "meeting \(offset) \(meeting.id)"))
         }
         allDay = meetings.filter { $0.allDay && $0.day == day }
         for task in tasks where !statuses.isClosed(task.task.status) {
             guard let text = task.task.day, Day(text) == day, let time = TaskTime.parse(task.task.text) else { continue }
-            found.append(Item(source: .task(task), start: time.start, end: time.end, title: time.text, id: "task \(task.id)"))
+            found.append(Item(source: .task(task), start: time.start, end: time.end, title: time.text, area: taskArea(task), id: "task \(task.id)"))
         }
 
         // By start, the longer first, meetings before tasks, then as they came.
@@ -241,8 +276,9 @@ public struct Timeline: Sendable {
         self.now = nowMinute
         self.items = items
 
-        var low = workingDay.lowerBound
-        var high = workingDay.upperBound
+        // A day with no working day is drawn over the default one.
+        var low = hours.first?.lowerBound ?? Self.workingDay.lowerBound
+        var high = hours.last?.upperBound ?? Self.workingDay.upperBound
         for item in items {
             low = min(low, item.start)
             high = max(high, item.end)
@@ -254,18 +290,24 @@ public struct Timeline: Sendable {
         start = max(0, low / 60 * 60)
         end = min(1440, (high + 59) / 60 * 60)
 
-        // Free time: the working day less every item, tentative meetings too.
+        // Free time: the hours counted less every item, of any area, tentative meetings too.
+        free = Self.free(in: areas.counted(on: day, in: focus, hours: hours), taken: items.map { $0.start..<$0.end })
+    }
+
+    /// The stretches of [hours] that none of [taken] takes, each of
+    /// `shortestFree` minutes or more.
+    static func free(in hours: [Range<Int>], taken: [Range<Int>]) -> [Free] {
+        let taken = taken.sorted { $0.lowerBound < $1.lowerBound }
         var free: [Free] = []
-        var cursor = workingDay.lowerBound
-        func gap(_ from: Int, _ to: Int) {
-            if to - from >= Self.shortestFree { free.append(Free(start: from, end: to)) }
+        for range in hours {
+            var cursor = range.lowerBound
+            for item in taken where item.upperBound > cursor && item.lowerBound < range.upperBound {
+                if item.lowerBound - cursor >= shortestFree { free.append(Free(start: cursor, end: item.lowerBound)) }
+                cursor = max(cursor, item.upperBound)
+            }
+            if range.upperBound - cursor >= shortestFree { free.append(Free(start: cursor, end: range.upperBound)) }
         }
-        for item in items {
-            if item.start > cursor { gap(cursor, min(item.start, workingDay.upperBound)) }
-            cursor = max(cursor, item.end)
-        }
-        gap(cursor, workingDay.upperBound)
-        self.free = free
+        return free
     }
 
     /// A length as free time is labelled: `45m`, `2h`, `1h 30m`.
