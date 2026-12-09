@@ -215,6 +215,16 @@ struct TaskEditSheet: View {
             .textFieldStyle(.roundedBorder).font(.title3).lineLimit(1...3)
             .focused($focused)
             .accessibilityLabel("Task")
+        // A time at the start of the text puts the task on the timeline; Clear Time takes it away (day-planning.md, 3.7).
+        if let time = TaskTime.parse(fields.text), let rest = TaskTime.removed(from: fields.text) {
+            HStack(spacing: 8) {
+                Label("\(TaskTime.clock(time.start))–\(TaskTime.clock(time.end))", systemImage: "clock")
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Button("Clear Time") { fields.text = rest }
+                    .buttonStyle(.borderless)
+                    .help("Takes the time away from the start of the task's text")
+            }
+        }
         if new != nil { place }
         // A scroll view has no baseline: the name would fall to its bottom.
         row("Status", alignment: .center) {

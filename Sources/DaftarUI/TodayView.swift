@@ -186,6 +186,7 @@ struct TodayPage: View {
                 tasks: groups.today, footnote: meetingsListed ? nil : facts.tomorrow,
                 joinable: facts.layout == .short ? (facts.day?.meetings ?? []).filter { meeting in
                     meeting.join.map(Vault.leavesTheApp) == true && (meeting.end ?? .distantFuture) > Date()
+                        && store.areas.lists(meeting, in: model.focus)
                 } : [])
         case .calm:
             calm(facts)
@@ -217,10 +218,12 @@ struct TodayPage: View {
                     {
                         Text(written).font(.caption).subdued()
                     }
-                    if day.meetings.isEmpty {
+                    // Under a focus, the area's meetings and those of No area (day-planning.md, 1.3).
+                    let listed = day.meetings.filter { store.areas.lists($0, in: model.focus) }
+                    if listed.isEmpty {
                         Text("No meetings today.").subdued()
                     }
-                    ForEach(day.meetings) { MeetingRow(meeting: $0) }
+                    ForEach(listed) { MeetingRow(meeting: $0, badge: store.meetingBadge($0)) }
                 } else {
                     EmptyStateView(state: EmptyStates.calendarNotSynced(folder: CalendarWeek.folder), compact: true) { model.run($0, store: store) }
                 }
@@ -408,29 +411,22 @@ struct Card<Content: View>: View {
     var symbol: String
     var color: Color = Palette.accent
     var count: Int?
+    /// A button at the end of the header: the timeline's Plan Day.
+    var action: CardAction?
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 26, height: 26)
-                    .background(LinearGradient(colors: [color, color.opacity(0.7)], startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .accessibilityHidden(true)
-                Text(title).font(.headline).foregroundStyle(color)
-                if let count {
-                    Text("\(count)")
-                        .font(.caption.weight(.bold).monospacedDigit())
-                        .foregroundStyle(color)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(color.opacity(0.16), in: Capsule())
+                header
+                Spacer(minLength: 0)
+                if let action {
+                    Button(action.title, systemImage: action.symbol, action: action.run)
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .help(action.help)
                 }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
             content
         }
         .padding(16)
@@ -440,6 +436,36 @@ struct Card<Content: View>: View {
             in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color.opacity(0.25)))
     }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                .background(LinearGradient(colors: [color, color.opacity(0.7)], startPoint: .top, endPoint: .bottom),
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title).font(.headline).foregroundStyle(color)
+            if let count {
+                Text("\(count)")
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(color.opacity(0.16), in: Capsule())
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A card's header button.
+struct CardAction {
+    var title: String
+    var symbol: String
+    var help: String
+    var run: () -> Void
 }
 
 /// A small coloured pill with an icon: the summary under the date.
@@ -473,6 +499,8 @@ struct TimelineCard: View {
     var joinable: [Meeting] = []
     @Environment(VaultStore.self) private var store
 
+    private var focus: AreaScope? { model.focus }
+
     /// The height of one line of a box's text: the shortest box.
     static let line: CGFloat = 18
     static let hoursWidth: CGFloat = 42
@@ -481,8 +509,8 @@ struct TimelineCard: View {
         TimelineView(.everyMinute) { context in
             let timeline = DaftarCore.Timeline(
                 day: day, meetings: meetings, tasks: tasks, statuses: store.index.statuses, zone: .current, now: context.date,
-                workingDay: store.settings.workingDay)
-            Card(title: "Timeline", symbol: "clock", color: Palette.blue) {
+                workingDay: store.settings.workingDay, areas: store.areas, focus: focus, taskArea: store.areaID)
+            Card(title: "Timeline", symbol: "clock", color: Palette.blue, action: planAction(timeline)) {
                 if !timeline.allDay.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(Array(timeline.allDay.enumerated()), id: \.offset) { _, meeting in
@@ -495,13 +523,43 @@ struct TimelineCard: View {
                 }
                 axis(timeline)
                     .padding(.vertical, 8)
+                if !store.areas.isEmpty {
+                    budget(DayBudget(timeline, areas: store.areas, focus: focus))
+                }
                 if !joinable.isEmpty {
                     Divider()
-                    ForEach(joinable) { MeetingRow(meeting: $0) }
+                    ForEach(joinable) { MeetingRow(meeting: $0, badge: store.meetingBadge($0)) }
                 }
                 if let footnote {
                     Text(footnote).font(.callout).subdued()
                 }
+            }
+        }
+    }
+
+    /// Plan Day, on a day with a working day and a task to place (day-planning.md, 3.6).
+    private func planAction(_ timeline: DaftarCore.Timeline) -> CardAction? {
+        guard !store.readOnly, !timeline.workingDay.isEmpty, store.hasTaskToPlan(day: day, focus: focus) else { return nil }
+        let command = CommandTable.mac("file.plan-day")
+        return CardAction(title: command.title(on: .mac), symbol: CommandSymbols.of(command.id), help: command.help) { model.planDay = true }
+    }
+
+    /// How much of each area's hours the day has booked, under the axis (2.3).
+    private func budget(_ budget: DayBudget) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(budget.rows) { row in
+                let area = row.area.flatMap(store.areas.area)
+                HStack(spacing: 8) {
+                    AreaBadgeView(badge: store.badge(of: area))
+                    Text(area?.name ?? "No area").lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(row.said)
+                        .monospacedDigit()
+                        .foregroundStyle(row.over ? Palette.red : .secondary)
+                }
+                .font(.callout)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(area?.name ?? "No area"), \(row.said)\(row.over ? ", over its hours" : "")")
             }
         }
     }
@@ -512,7 +570,7 @@ struct TimelineCard: View {
         return HStack(alignment: .top, spacing: 6) {
             ZStack(alignment: .topTrailing) {
                 ForEach(hours, id: \.self) { minute in
-                    Text(Self.clock(minute))
+                    Text(TaskTime.clock(minute))
                         .font(.caption2.monospacedDigit())
                         .faint()
                         .offset(y: CGFloat(minute - timeline.start) - 7)
@@ -539,7 +597,7 @@ struct TimelineCard: View {
                         let lane = width / CGFloat(max(item.lanes, 1))
                         box(item, height: max(CGFloat(item.end - item.start), Self.line))
                             .frame(width: max(lane - 3, 1), height: max(CGFloat(item.end - item.start), Self.line))
-                            .opacity(item.past ? 0.5 : 1)
+                            .opacity(item.past || item.dimmed ? 0.5 : 1)
                             .offset(x: lane * CGFloat(item.lane), y: CGFloat(item.start - timeline.start))
                     }
                     if let now = timeline.now {
@@ -551,7 +609,7 @@ struct TimelineCard: View {
                         .offset(y: CGFloat(now - timeline.start) - 4)
                         .allowsHitTesting(false)
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Now, \(Self.clock(now))")
+                        .accessibilityLabel("Now, \(TaskTime.clock(now))")
                     }
                 }
             }
@@ -575,7 +633,7 @@ struct TimelineCard: View {
             }
             .allowsHitTesting(false)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Self.clock(free.start))–\(Self.clock(free.end)), \(label)")
+            .accessibilityLabel("\(TaskTime.clock(free.start))–\(TaskTime.clock(free.end)), \(label)")
     }
 
     @ViewBuilder
@@ -592,7 +650,9 @@ struct TimelineCard: View {
 
     @ViewBuilder
     private func meetingBox(_ item: DaftarCore.Timeline.Item, _ meeting: Meeting, height: CGFloat) -> some View {
-        let color = meeting.busyOnly ? Palette.muted : Palette.blue
+        // The area's colour; No area keeps the meetings' blue, and busy only is grey.
+        let area = item.area.flatMap(store.areas.area)
+        let color = meeting.busyOnly ? Palette.muted : area.map { store.badge(of: $0).color } ?? Palette.blue
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         let label = HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(Self.ownTime(meeting, item))
@@ -617,13 +677,13 @@ struct TimelineCard: View {
         if let join = meeting.join, Vault.leavesTheApp(join) {
             Button { NSWorkspace.shared.open(join) } label: { label }
                 .buttonStyle(.plain)
-                .help(Self.details(meeting, joins: true))
+                .help(Self.details(meeting, area: area?.name, joins: true))
                 .accessibilityLabel(spoken)
                 .accessibilityValue(Self.state(item, meeting))
                 .accessibilityHint("Joins the meeting")
         } else {
             label
-                .help(Self.details(meeting))
+                .help(Self.details(meeting, area: area?.name))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spoken)
                 .accessibilityValue(Self.state(item, meeting))
@@ -648,7 +708,7 @@ struct TimelineCard: View {
             .accessibilityHint("Completes the task")
             Button { model.open(task.path, line: task.task.line, store: store) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(Self.clock(item.start))–\(Self.clock(item.end))")
+                    Text("\(TaskTime.clock(item.start))–\(TaskTime.clock(item.end))")
                         .monospacedDigit()
                         .foregroundStyle(Palette.accent)
                         .fixedSize()
@@ -660,7 +720,7 @@ struct TimelineCard: View {
             }
             .buttonStyle(.plain)
             .help("Open \(Vault.title(of: task.path)) at the task")
-            .accessibilityLabel("\(Self.clock(item.start)) to \(Self.clock(item.end)), \(TaskRow.plain(item.title))")
+            .accessibilityLabel("\(TaskTime.clock(item.start)) to \(TaskTime.clock(item.end)), \(TaskRow.plain(item.title))")
             .accessibilityHint("Opens the note at the task")
         }
         .font(.caption.weight(item.current ? .semibold : .regular))
@@ -672,25 +732,23 @@ struct TimelineCard: View {
         .contextMenu { TaskRowMenu(task: task, model: model) }
     }
 
-    /// `09:30`; 1440 is `24:00`.
-    static func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
-
     /// A meeting's own start and end on this Mac's clock, not the times cut at
     /// midnight: the 00:00–01:00 box of a meeting from 23:00 says `23:00–01:00`.
     static func ownTime(_ meeting: Meeting, _ item: DaftarCore.Timeline.Item) -> String {
-        guard let start = meeting.start, let end = meeting.end else { return "\(clock(item.start))–\(clock(item.end))" }
+        guard let start = meeting.start, let end = meeting.end else { return "\(TaskTime.clock(item.start))–\(TaskTime.clock(item.end))" }
         let calendar = Calendar.current
         func minute(_ date: Date) -> Int {
             let parts = calendar.dateComponents([.hour, .minute], from: date)
             return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         }
-        return "\(clock(minute(start)))–\(clock(minute(end)))"
+        return "\(TaskTime.clock(minute(start)))–\(TaskTime.clock(minute(end)))"
     }
 
-    /// The tooltip of a meeting: its calendars and what it overlaps.
-    static func details(_ meeting: Meeting, joins: Bool = false) -> String {
+    /// The tooltip of a meeting: its calendars, its area and what it overlaps.
+    static func details(_ meeting: Meeting, area: String? = nil, joins: Bool = false) -> String {
         var lines: [String] = []
         if !meeting.calendars.isEmpty { lines.append(meeting.calendars.joined(separator: ", ")) }
+        if let area { lines.append(area) }
         if meeting.tentative { lines.append("Maybe") }
         if meeting.busyOnly { lines.append("Busy only") }
         if let overlaps = meeting.overlaps { lines.append("Overlaps \(overlaps)") }
@@ -707,6 +765,8 @@ struct TimelineCard: View {
 
 struct MeetingRow: View {
     var meeting: Meeting
+    /// Its area's badge, before the title (day-planning.md, 1.3); none in a vault with no area.
+    var badge: AreaBadge?
     /// The time as wide as it is, not a column: the menu bar's narrow popover.
     var compact = false
 
@@ -730,6 +790,7 @@ struct MeetingRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
+                    if let badge { AreaBadgeView(badge: badge) }
                     Text(meeting.title).fontWeight(live ? .semibold : .regular)
                     if live {
                     Text("now").font(.caption.weight(.bold)).foregroundStyle(.white)

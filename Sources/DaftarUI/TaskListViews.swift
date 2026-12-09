@@ -495,6 +495,9 @@ struct TaskRowMenu: View {
             if day != today { Button("Do Today") { store.setDay(of: task, to: today) } }
             if day != today.adding(days: 1) { Button("Do Tomorrow") { store.setDay(of: task, to: today.adding(days: 1)) } }
             PostponeMenu(task: task)
+            if TaskTime.parse(task.task.text) != nil {
+                Button("Clear Time") { store.clearTime(task) }
+            }
         }
         if let model {
             Divider()

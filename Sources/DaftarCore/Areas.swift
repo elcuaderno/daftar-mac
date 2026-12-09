@@ -263,6 +263,14 @@ public struct Areas: Sendable, Equatable {
         (1...14).lazy.map { day.adding(days: $0) }.first { !workingDay(on: $0, fallback: fallback).isEmpty } ?? day.adding(days: 1)
     }
 
+    /// Whether a list of meetings under [focus] shows [meeting] (1.3): the
+    /// focused area's and those of No area, or only No area's under its focus.
+    public func lists(_ meeting: Meeting, in focus: AreaScope?) -> Bool {
+        guard let focus else { return true }
+        let area = area(of: meeting)?.id
+        return area == nil || focus.holds(area)
+    }
+
     /// The area [meeting] belongs to (`docs/specs/day-planning.md`, 1.2):
     /// by its title, then its organiser (an address before a domain,
     /// whatever the order), then its calendars; nil is No area. A busy-only
