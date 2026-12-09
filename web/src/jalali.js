@@ -85,9 +85,22 @@ export function jalaliDate(iso) {
   return day ? persianDigits(`${day.day} ${MONTHS[day.month - 1]} ${day.year}`) : null;
 }
 
+/** The parts of a Jalali `🔁` rule (`jalali-recurrence.md` §1), or null. */
+function jalaliRule(rule) {
+  const text = (rule ?? "").trim().toLowerCase();
+  const match = /^every(?:\s+(\d+))?\s+jalali\s+(month|year)s?(\s+when done)?$/.exec(text);
+  if (!match || (match[1] !== undefined && (+match[1] < 1 || +match[1] > 10000))) return null;
+  return { every: match[1] === undefined ? 1 : +match[1], unit: match[2], whenDone: !!match[3] };
+}
+
 /** A `🔁` rule of the Jalali calendar that the apps repeat (`jalali-recurrence.md` §1). */
-export function isJalaliRule(rule) {
-  const text = (rule ?? "").trim().toLowerCase().replace(/\s*when done$/, "").trim();
-  const match = /^every(?:\s+(\d+))?\s+jalali\s+(month|year)s?$/.exec(text);
-  return !!match && (match[1] === undefined || (+match[1] >= 1 && +match[1] <= 10000));
+export const isJalaliRule = (rule) => jalaliRule(rule) !== null;
+
+/** `هر ماه شمسی`: a Jalali rule as its chip shows it, in Persian, or null. */
+export function jalaliRuleText(rule) {
+  const parts = jalaliRule(rule);
+  if (!parts) return null;
+  const unit = parts.unit === "month" ? "ماه" : "سال";
+  const every = parts.every === 1 ? "" : `${persianDigits(parts.every)} `;
+  return `هر ${every}${unit} شمسی${parts.whenDone ? "، پس از انجام" : ""}`;
 }

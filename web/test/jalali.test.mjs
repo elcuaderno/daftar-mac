@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jalaliDate, isJalaliRule, toJalali } from "../src/jalali.js";
+import { jalaliDate, jalaliRuleText, isJalaliRule, toJalali } from "../src/jalali.js";
 import { taskChip } from "../src/controls.js";
 
 test("a day is said with its month name in Persian digits", () => {
@@ -35,8 +35,7 @@ test("a task repeats by jalali only with a jalali rule it reads", () => {
 test("a Jalali task's planned day is its Jalali day, its label still the Gregorian day", () => {
   const chip = taskChip({ emoji: "⏳", day: "2027-01-02", closed: false, today: "2026-12-09", jalali: true });
   assert.match(chip, /aria-label="scheduled 2027-01-02"/);
-  // The chip is left to right in the CSS, so the day has a right-to-left run inside it.
-  assert.match(chip, /data-day="2027-01-02"><span dir="rtl" lang="fa">۱۲ دی ۱۴۰۵<\/span><\/span>$/);
+  assert.match(chip, /data-day="2027-01-02" dir="rtl" lang="fa">۱۲ دی ۱۴۰۵<\/span>$/);
   const late = taskChip({ emoji: "📅", day: "2026-12-01", closed: false, today: "2026-12-09", jalali: true });
   assert.match(late, /class="query-date is-late"/);
   assert.match(late, />۱۰ آذر ۱۴۰۵</);
@@ -45,4 +44,20 @@ test("a Jalali task's planned day is its Jalali day, its label still the Gregori
 test("a plain task and a Jalali task's done day keep the relative day", () => {
   assert.match(taskChip({ emoji: "⏳", day: "2027-01-02", closed: false, today: "2026-12-09" }), />2 Jan 2027</);
   assert.match(taskChip({ emoji: "✅", day: "2026-12-09", closed: true, today: "2026-12-09", jalali: true }), />today</);
+});
+
+test("a Jalali rule reads in Persian", () => {
+  assert.equal(jalaliRuleText("every jalali month"), "هر ماه شمسی");
+  assert.equal(jalaliRuleText(" Every 3 Jalali Months when done "), "هر ۳ ماه شمسی، پس از انجام");
+  assert.equal(jalaliRuleText("every jalali year"), "هر سال شمسی");
+  assert.equal(jalaliRuleText("every month"), null);
+});
+
+test("every chip of a Jalali task is right to left, and its rule is Persian", () => {
+  const rule = taskChip({ rule: " every jalali month", closed: false, today: "2026-12-09", jalali: true });
+  assert.match(rule, /aria-label="repeats every jalali month" title="repeats every jalali month" lang="fa" dir="rtl">هر ماه شمسی<\/span>$/);
+  assert.match(taskChip({ emoji: "✅", day: "2026-12-09", closed: true, today: "2026-12-09", jalali: true }), /dir="rtl"><span dir="ltr">today<\/span><\/span>$/);
+  // A plain task's chips stay as they were.
+  assert.equal(taskChip({ rule: "every month", closed: false, today: "2026-12-09" }), '<span class="query-date is-repeat" role="img" aria-label="repeats every month">every month</span>');
+  assert.doesNotMatch(taskChip({ emoji: "⏳", day: "2027-01-02", closed: false, today: "2026-12-09" }), /dir=/);
 });

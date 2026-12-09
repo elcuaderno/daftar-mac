@@ -813,6 +813,8 @@ iframe.media-pdf { width: 100%; height: 75vh; border: 1px solid var(--table-hair
 .query-date { --date-color: var(--text-muted); color: color-mix(in srgb, var(--date-color) var(--chip-ink), var(--text)); border-radius: 1em; font-size: 0.86em; }
 /* A date reads left to right in a Persian line too. */
 .query-date { unicode-bidi: isolate; direction: ltr; }
+/* A Jalali task's chips read right to left: the icon on the right, the day as ۱۲ دی ۱۴۰۵. */
+.query-date[dir="rtl"] { direction: rtl; }
 /* A chip is one piece: it never breaks between its icon and its day, and a done task's strike does not cross it. */
 .query-date { display: inline-block; white-space: nowrap; text-decoration: none; }
 .query-date::before { content: ""; display: inline-block; width: 0.95em; height: 0.95em; margin-inline-end: 0.28em; vertical-align: -0.12em; background-color: currentColor; -webkit-mask: var(--chip-icon) center / contain no-repeat; mask: var(--chip-icon) center / contain no-repeat; opacity: 0.85; }
