@@ -754,6 +754,12 @@ final class VaultStore {
     /// With [undo], what the person did, the edit is kept to be taken
     /// back and the notice says it with Undo.
     private func ownEdit(_ path: String, in root: URL, undo what: EditUndo.What? = nil, _ change: (String) throws -> String) throws {
+        if let receipt = try receiptOfEdit(path, in: root, what: what, change) { keep(.lines(receipt)) }
+    }
+
+    /// The edit of `ownEdit`, and its receipt for [what], which is not kept:
+    /// an action that writes several lines keeps them as one.
+    private func receiptOfEdit(_ path: String, in root: URL, what: EditUndo.What?, _ change: (String) throws -> String) throws -> EditUndo? {
         var texts: (old: String, new: String)?
         try VaultEdits.apply(path, in: root) { text in
             let result = try change(text)
@@ -761,10 +767,8 @@ final class VaultStore {
             return result
         }
         places.markRead(path)
-        guard let what, let texts,
-            let receipt = EditUndo.receipt(path: path, old: texts.old, new: texts.new, what: what, statuses: index.statuses)
-        else { return }
-        keep(.lines(receipt))
+        guard let what, let texts else { return nil }
+        return EditUndo.receipt(path: path, old: texts.old, new: texts.new, what: what, statuses: index.statuses)
     }
 
     /// Keeps [edit] to be taken back, the last of at most `undoDepth`, and says it with Undo.
@@ -794,7 +798,37 @@ final class VaultStore {
             guard writable() else { return false }
             Task { await undoTrash(trash) }
             return true
+        case .group(let group): return afterEditors { self.undoGroupNow(group) }
         }
+    }
+
+    /// Puts back each line of [group], the last written first, through the
+    /// guard of every undo: a line changed since keeps what it has, and is named.
+    private func undoGroupNow(_ group: EditGroup) -> Bool {
+        guard let at = undoable.lastIndex(of: .group(group)), let root else { return false }
+        undoableSince = nil
+        undoable.remove(at: at)
+        var kept: [String] = []
+        var undone: Set<String> = []
+        for entry in group.edits.reversed() {
+            do {
+                guard url(of: entry.path) != nil, index.files.contains(entry.path) else { throw VaultEdits.Failure.unreadable }
+                _ = try receiptOfEdit(entry.path, in: root, what: nil) { try EditUndo.reverted($0, entry) }
+                undone.insert(entry.path)
+            } catch {
+                kept.append(Vault.title(of: entry.path))
+            }
+        }
+        changed(undone.union(group.edits.map(\.path)))
+        if !undone.isEmpty { requestSync() }
+        guard !kept.isEmpty else {
+            report("Undid \(group.action)", .info)
+            return true
+        }
+        let notes = Array(Set(kept)).sorted().joined(separator: ", ")
+        report(undone.isEmpty ? "\(notes) changed since; nothing was undone." : "Undid \(group.action), but not in \(notes), which changed since.",
+               undone.isEmpty ? .failure : .info)
+        return !undone.isEmpty
     }
 
     private func undoNow(_ entry: EditUndo) -> Bool {
@@ -1291,6 +1325,67 @@ final class VaultStore {
             return true
         } catch {
             report("\(TaskRow.plain(task.task.text)) changed in its note before the drop. Nothing was written.", .failure)
+            changed([task.path])
+            return false
+        }
+    }
+
+    /// Writes each task of [plan] with its time at the start of its text
+    /// (`docs/specs/day-planning.md`, 3.5), each through the guard that
+    /// refuses a line that no longer holds the task; the rest are written.
+    /// One notice says how many, with one Undo for them all.
+    func applyPlan(_ plan: [DayPlan.Placed]) {
+        afterEditors { self.applyPlanNow(plan) }
+    }
+
+    @discardableResult
+    private func applyPlanNow(_ plan: [DayPlan.Placed]) -> Bool {
+        guard let root else { return false }
+        var edits: [EditUndo] = []
+        var refused: [String] = []
+        for placed in plan {
+            let task = placed.task
+            do {
+                guard url(of: task.path) != nil, index.files.contains(task.path) else { throw VaultEdits.Failure.taskMoved }
+                let receipt = try receiptOfEdit(task.path, in: root, what: .planned) { text in
+                    try VaultEdits.editLine(in: text, line: task.task.line, expected: task.task.text) {
+                        TaskLine.timed($0, start: placed.start, end: placed.end)
+                    }
+                }
+                if let receipt { edits.append(receipt) }
+            } catch {
+                refused.append(TaskRow.plain(task.task.text))
+            }
+        }
+        changed(Set(plan.map(\.task.path)))
+        if !edits.isEmpty { requestSync() }
+        let said = edits.count == 1 ? "Planned 1 task" : "Planned \(edits.count) tasks"
+        let named = refused.map { "“\($0)”" }.joined(separator: ", ")
+        guard !edits.isEmpty else {
+            report("Nothing was planned: \(named) changed in its note.", .failure)
+            return false
+        }
+        keep(.group(EditGroup(edits: edits, said: said, action: "Plan Day")),
+             saying: refused.isEmpty ? said : "\(said); \(named) changed in its note and was not planned.")
+        return true
+    }
+
+    /// Takes away the time at the start of [task]'s text (3.7), with Undo.
+    func clearTime(_ task: VaultTask) {
+        afterEditors { self.clearTimeNow(task) }
+    }
+
+    private func clearTimeNow(_ task: VaultTask) -> Bool {
+        guard let root, url(of: task.path) != nil, index.files.contains(task.path) else { return false }
+        do {
+            try ownEdit(task.path, in: root, undo: .timeCleared) { text in
+                try VaultEdits.editLine(in: text, line: task.task.line, expected: task.task.text, TaskLine.untimed)
+            }
+            changed([task.path])
+            requestSync()
+            return true
+        } catch {
+            report("\(TaskRow.plain(task.task.text)) changed in its note. Nothing was written.", .failure)
             changed([task.path])
             return false
         }
