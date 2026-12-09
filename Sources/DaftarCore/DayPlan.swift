@@ -102,14 +102,17 @@ public enum DayPlan {
     /// of the vault's open tasks), and one that starts after the day.
     public static func candidates(_ tasks: [VaultTask], day: Day, statuses: TaskStatuses = .current, openIDs: Set<String> = []) -> [VaultTask] {
         var seen = Set<String>()
-        let kept = tasks.filter { task in
-            let type = statuses.type(task.task.status)
-            guard !type.isFinished, type != .nonTask, type != .onHold, task.task.waiting == nil, seen.insert(task.id).inserted else { return false }
-            guard TaskTime.parse(task.task.text) == nil, task.task.dependsOn.allSatisfy({ !openIDs.contains($0) }) else { return false }
-            if let start = task.task.start.flatMap(Day.init), start > day { return false }
-            return type == .inProgress || task.task.day.flatMap(Day.init).map { $0 <= day } == true
-        }
+        let kept = tasks.filter { isCandidate($0, day: day, statuses: statuses, openIDs: openIDs) && seen.insert($0.id).inserted }
         return ordered(kept, day: day, statuses: statuses)
+    }
+
+    /// Whether Plan Day on [day] places [task] (see `candidates`).
+    public static func isCandidate(_ task: VaultTask, day: Day, statuses: TaskStatuses = .current, openIDs: Set<String> = []) -> Bool {
+        let type = statuses.type(task.task.status)
+        guard !type.isFinished, type != .nonTask, type != .onHold, task.task.waiting == nil else { return false }
+        guard TaskTime.parse(task.task.text) == nil, task.task.dependsOn.allSatisfy({ !openIDs.contains($0) }) else { return false }
+        if let start = task.task.start.flatMap(Day.init), start > day { return false }
+        return type == .inProgress || task.task.day.flatMap(Day.init).map { $0 <= day } == true
     }
 
     /// [tasks] in the plan's order: by priority, under way first, overdue

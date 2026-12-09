@@ -119,7 +119,7 @@ public struct CommandTable: Sendable, Equatable {
         "Go", "Clear", "Show", "Open", "New", "Capture", "Reopen", "Close", "Clip", "Save", "Forget", "Sync", "Pull", "Resolve", "Edit",
         "Bookmark", "Rename", "Move", "Extract", "Set", "Copy", "Export", "Share", "Mark", "Add", "Pin", "Find", "Search", "Replace",
         "Select", "Paste", "Format", "Fix", "Translate", "Read", "Ask", "Sort", "Split", "Focus", "Use", "Check", "Zoom", "Merge",
-        "About", "Quit",
+        "About", "Quit", "Plan",
     ]
 
     /// The commands whose keys are the places' numbers, from 1 to 9.

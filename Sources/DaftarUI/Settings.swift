@@ -106,6 +106,8 @@ final class AppSettings {
     private(set) var digestFilter: [String] = []
     /// `calendar.working_day`, in minutes after midnight: where Today's timeline counts free time.
     private(set) var workingDay = Timeline.workingDay
+    /// `[plan]`: Plan Day's length, buffer and step (`docs/specs/day-planning.md`, 3.2).
+    private(set) var plan = PlanSettings()
     /// `tasks.default_scheduled`: the days after today a new task's ⏳ starts at; 0 for none.
     private(set) var defaultScheduled = 0
     /// `tasks.folders`: the folders whose notes are task files; none for every note.
@@ -377,6 +379,8 @@ final class AppSettings {
         if filter != digestFilter { digestFilter = filter }
         let working = Timeline.workingDay(resolved.string("calendar.working_day"))
         if working != workingDay { workingDay = working }
+        let plan = PlanSettings(settings: resolved)
+        if plan != self.plan { self.plan = plan }
         let scheduled = resolved.int("tasks.default_scheduled").map { max(0, min(365, $0)) } ?? 0
         if scheduled != defaultScheduled { defaultScheduled = scheduled }
         let taskFolders = TaskLists.folders(resolved.strings("tasks.folders") ?? [])

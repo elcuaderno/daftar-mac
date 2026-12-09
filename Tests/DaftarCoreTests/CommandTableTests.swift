@@ -47,7 +47,7 @@ import Testing
         #expect(table.sharedKeys(.mac) == [])
         #expect(table.sharedKeys(.linux) == [])
         let count = { (platform: CommandTable.Platform) in table.commands.reduce(0) { $0 + $1.keys(platform).count } }
-        #expect(count(.mac) == 87 && count(.linux) == 102)
+        #expect(count(.mac) == 88 && count(.linux) == 103)
         // The key a menu writes is the key: every macOS key reads as one by `KeyCombo`.
         for command in table.commands { for key in command.keys(.mac) { #expect(KeyCombo.parse(key) != nil, "\(command.id): \(key)") } }
         #expect(try Self.edited("\"linux\": [\"<Ctrl><Alt>f\"]", "\"linux\": [\"<Ctrl><Shift>H\"]").sharedKeys(.linux)

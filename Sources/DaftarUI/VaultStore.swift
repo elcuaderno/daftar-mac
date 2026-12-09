@@ -164,6 +164,8 @@ final class VaultStore {
     let focusBook = FocusBook()
     /// The job search's notes, for the index they were found in (`jobNotes`).
     @ObservationIgnored var jobNotesMemo: (generation: Int, notes: JobNotes)?
+    /// The `🆔` of every open task, for each version of the index (`openTaskIDs`).
+    @ObservationIgnored var openIDsMemo: (generation: Int, ids: Set<String>)?
     /// Which folders of the sidebar's tree are open, for every window.
     @ObservationIgnored let treeBook = TreeBook()
     /// How the views of this vault were left (the inspector, a panel's filter), kept across launches.

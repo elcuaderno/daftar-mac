@@ -292,6 +292,8 @@ final class WindowModel {
         guard let web = view as? WKWebView else { return nil }
         return try? await web.evaluateJavaScript("getSelection().toString()") as? String
     }
+    /// Plan Day's sheet is up (`PlanDaySheet`).
+    var planDay = false
     /// The task whose edit form is open.
     var taskEdit: TaskRef?
     /// The task being cancelled, while its reason is asked for.
