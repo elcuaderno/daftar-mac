@@ -249,6 +249,22 @@ import Testing
             == "- [x] Pay 🔁 every jalali month ⏳ 2026-12-31 ✅ 2026-12-31")
     }
 
+    @Test func aJalaliRepeatMovesTheDayNamedInItsText() {
+        func next(_ line: String, _ today: String) -> String? { TaskLine.toggled(line, today: today)?.first }
+        let named = TaskLine.toggled("- [ ] Pay instalment of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05", today: "2027-02-05")
+        #expect(named?.first == "- [ ] Pay instalment of ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07")
+        #expect(named?.last == "- [x] Pay instalment of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05")
+        #expect(next("- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07 📅 2027-03-08", "2027-03-07")
+            == "- [ ] Pay of ۱۶ فروردین ۱۴۰۶ 🔁 every jalali month ⏳ 2027-04-05 📅 2027-04-06")
+        let withID = TaskLine.toggled("- [ ] Pay of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 🆔 pay1", today: "2027-02-05")
+        #expect(withID?.first == "- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07 🆔 pay1")
+        #expect(withID?.last == "- [x] Pay of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05")
+        #expect(next("- [ ] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07", "2027-03-07")
+            == "- [ ] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-04-05")
+        #expect(next("- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every month ⏳ 2027-03-07", "2027-03-07")
+            == "- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every month ⏳ 2027-04-07")
+    }
+
     @Test func aJalaliRepeatOffTheCalendarCompletesWithoutOne() {
         #expect(TaskLine.toggled("- [ ] Far 🔁 every 9000 jalali years ⏳ 2026-12-31", today: "2026-12-31")
             == ["- [x] Far 🔁 every 9000 jalali years ⏳ 2026-12-31 ✅ 2026-12-31"])

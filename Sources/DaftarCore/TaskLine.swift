@@ -412,7 +412,11 @@ public enum TaskLine {
                 next.append(meta)
             }
         }
-        let rebuilt = ([trimmedEnd(split.text)] + next.map { trimmedEnd("\($0.emoji) \($0.value)") })
+        // The next one names its own days; the one done keeps its text.
+        let nextText = recurrence.unit == .jalaliMonth || recurrence.unit == .jalaliYear
+            ? moveJalaliDays(split.text, days: moved.compactMap { dates[$0] }, shift: shift)
+            : split.text
+        let rebuilt = ([trimmedEnd(nextText)] + next.map { trimmedEnd("\($0.emoji) \($0.value)") })
             .filter { !$0.isEmpty }.joined(separator: " ")
         // The ID and the dependencies stay with the work still to do, so a
         // link to the task points at it and the ID stays the vault's only one.
@@ -422,6 +426,26 @@ public enum TaskLine {
                 .map { trimmedEnd("\($0.emoji) \($0.value)") }).filter { !$0.isEmpty }.joined(separator: " ")
         }
         return [prefix + "[ ] " + rebuilt, prefix + "[x] " + finished + " \(done) \(today)"]
+    }
+
+    /// A Jalali task that names a planned day in its text, `مورخ ۱۶ آذر ۱۴۰۵`,
+    /// names the next occurrence's (`jalali-recurrence.md` §2 in daftar-linux):
+    /// each of [days] said as its chip says it moves by [shift], in one pass,
+    /// so a day moved is not moved again.
+    static func moveJalaliDays(_ text: String, days: [Day], shift: Int) -> String {
+        let moves = days.compactMap { day in day.checkedAdding(days: shift).map { (Jalali.date(day), Jalali.date($0)) } }
+        var out = ""
+        var rest = Substring(text)
+        while let first = rest.first {
+            if let (old, new) = moves.first(where: { rest.hasPrefix($0.0) }) {
+                out += new
+                rest = rest.dropFirst(old.count)
+            } else {
+                out.append(first)
+                rest = rest.dropFirst()
+            }
+        }
+        return out
     }
 
     private static func trimmedEnd(_ text: String) -> String {
