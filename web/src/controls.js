@@ -139,8 +139,10 @@ export function taskChip({ emoji, day, rule, priority, closed, today, jalali = f
   const classes = [kind, slipped && "is-slipped", now && "is-today"].filter(Boolean).join(" ");
   const words = `${DATE_WORDS[emoji]} ${day}${late ? ", overdue" : ""}`;
   // A Jalali task's planned day is its Jalali day (`jalali-dates-on-tasks.md`).
+  // The chip stays left to right, as every chip is, so the day reads right
+  // to left in a run of its own: day, month, year.
   const persian = jalali && PLANNED.has(emoji) ? jalaliDate(day) : null;
-  if (persian) return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}" dir="rtl" lang="fa">${persian}</span>`;
+  if (persian) return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}"><span dir="rtl" lang="fa">${persian}</span></span>`;
   return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}">${relativeDay(day, today, kind === "is-late")}</span>`;
 }
 

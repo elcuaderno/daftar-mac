@@ -35,7 +35,8 @@ test("a task repeats by jalali only with a jalali rule it reads", () => {
 test("a Jalali task's planned day is its Jalali day, its label still the Gregorian day", () => {
   const chip = taskChip({ emoji: "⏳", day: "2027-01-02", closed: false, today: "2026-12-09", jalali: true });
   assert.match(chip, /aria-label="scheduled 2027-01-02"/);
-  assert.match(chip, /dir="rtl" lang="fa">۱۲ دی ۱۴۰۵<\/span>$/);
+  // The chip is left to right in the CSS, so the day has a right-to-left run inside it.
+  assert.match(chip, /data-day="2027-01-02"><span dir="rtl" lang="fa">۱۲ دی ۱۴۰۵<\/span><\/span>$/);
   const late = taskChip({ emoji: "📅", day: "2026-12-01", closed: false, today: "2026-12-09", jalali: true });
   assert.match(late, /class="query-date is-late"/);
   assert.match(late, />۱۰ آذر ۱۴۰۵</);
