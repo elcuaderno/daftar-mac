@@ -261,8 +261,27 @@ import Testing
         #expect(withID?.last == "- [x] Pay of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05")
         #expect(next("- [ ] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07", "2027-03-07")
             == "- [ ] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-04-05")
+    }
+
+    @Test func aRepeatMovesTheDayNamedInItsText() {
+        func next(_ line: String, _ today: String) -> String? { TaskLine.toggled(line, today: today)?.first }
+        let rent = TaskLine.toggled("- [ ] Pay rent for 16 Dec 2026 🔁 every month ⏳ 2026-12-16", today: "2026-12-16")
+        #expect(rent?.first == "- [ ] Pay rent for 16 Jan 2027 🔁 every month ⏳ 2027-01-16")
+        #expect(rent?.last == "- [x] Pay rent for 16 Dec 2026 🔁 every month ⏳ 2026-12-16 ✅ 2026-12-16")
+        #expect(next("- [ ] Report of 30 September 2026 🔁 every week ⏳ 2026-09-30", "2026-09-30")
+            == "- [ ] Report of 7 October 2026 🔁 every week ⏳ 2026-10-07")
+        #expect(next("- [ ] Pay 06 Jan 2027 🔁 every day ⏳ 2027-01-06", "2027-01-06")
+            == "- [ ] Pay 07 Jan 2027 🔁 every day ⏳ 2027-01-07")
+        #expect(next("- [ ] Renew 2026-12-16 to 2027-01-15 🔁 every year ⏳ 2026-12-16 📅 2027-01-15", "2026-12-16")
+            == "- [ ] Renew 2027-12-16 to 2028-01-15 🔁 every year ⏳ 2027-12-16 📅 2028-01-15")
+        // A Jalali day names the new day under any rule.
         #expect(next("- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every month ⏳ 2027-03-07", "2027-03-07")
-            == "- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every month ⏳ 2027-04-07")
+            == "- [ ] Pay of ۱۸ فروردین ۱۴۰۶ 🔁 every month ⏳ 2027-04-07")
+        // Another day, or a planned one inside a longer word, stays.
+        #expect(next("- [ ] Pay 17 Dec 2026 and 116 Dec 2026 🔁 every month ⏳ 2026-12-16", "2026-12-16")
+            == "- [ ] Pay 17 Dec 2026 and 116 Dec 2026 🔁 every month ⏳ 2027-01-16")
+        #expect(next("- [ ] Pay 16 Dec 20260 🔁 every month ⏳ 2026-12-16", "2026-12-16")
+            == "- [ ] Pay 16 Dec 20260 🔁 every month ⏳ 2027-01-16")
     }
 
     @Test func aJalaliRepeatOffTheCalendarCompletesWithoutOne() {

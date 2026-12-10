@@ -413,9 +413,7 @@ public enum TaskLine {
             }
         }
         // The next one names its own days; the one done keeps its text.
-        let nextText = recurrence.unit == .jalaliMonth || recurrence.unit == .jalaliYear
-            ? moveJalaliDays(split.text, days: moved.compactMap { dates[$0] }, shift: shift)
-            : split.text
+        let nextText = moveNamedDays(split.text, days: moved.compactMap { dates[$0] }, shift: shift)
         let rebuilt = ([trimmedEnd(nextText)] + next.map { trimmedEnd("\($0.emoji) \($0.value)") })
             .filter { !$0.isEmpty }.joined(separator: " ")
         // The ID and the dependencies stay with the work still to do, so a
@@ -428,16 +426,24 @@ public enum TaskLine {
         return [prefix + "[ ] " + rebuilt, prefix + "[x] " + finished + " \(done) \(today)"]
     }
 
-    /// A Jalali task that names a planned day in its text, `مورخ ۱۶ آذر ۱۴۰۵`,
-    /// names the next occurrence's (`jalali-recurrence.md` §2 in daftar-linux):
-    /// each of [days] said as its chip says it moves by [shift], in one pass,
-    /// so a day moved is not moved again.
-    static func moveJalaliDays(_ text: String, days: [Day], shift: Int) -> String {
-        let moves = days.compactMap { day in day.checkedAdding(days: shift).map { (Jalali.date(day), Jalali.date($0)) } }
+    /// A task that names a planned day in its text, `Rent of 16 Dec 2026`
+    /// or `مورخ ۱۶ آذر ۱۴۰۵`, names the next occurrence's
+    /// (`jalali-recurrence.md` §2 in daftar-linux): each of [days], said in
+    /// any of [dayForms], moves by [shift] and keeps its form, in one pass,
+    /// so a day moved is not moved again. A form counts only as a whole
+    /// word: `116 Dec 2026` stays.
+    static func moveNamedDays(_ text: String, days: [Day], shift: Int) -> String {
+        let moves = days.flatMap { day in
+            day.checkedAdding(days: shift).map { Array(zip(dayForms(day), dayForms($0))) } ?? []
+        }
+        func word(_ c: Character?) -> Bool { c.map { $0.isLetter || $0.isNumber } ?? false }
         var out = ""
         var rest = Substring(text)
         while let first = rest.first {
-            if let (old, new) = moves.first(where: { rest.hasPrefix($0.0) }) {
+            let before = out.last
+            if let (old, new) = moves.first(where: {
+                rest.hasPrefix($0.0) && !word(before) && !word(rest.dropFirst($0.0.count).first)
+            }) {
                 out += new
                 rest = rest.dropFirst(old.count)
             } else {
@@ -446,6 +452,26 @@ public enum TaskLine {
             }
         }
         return out
+    }
+
+    private static let monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    ]
+
+    /// The ways a task's text names [day]: `16 Dec 2026`, `16 December
+    /// 2026` (each also with the day as `06`), `2026-12-16`, and its Jalali
+    /// chip, `۱۶ آذر ۱۴۰۵`. Each form of a day lines up with the same form
+    /// of another.
+    static func dayForms(_ day: Day) -> [String] {
+        let long = monthNames[day.month - 1]
+        let short = String(long.prefix(3))
+        let padded = day.day < 10 ? "0\(day.day)" : "\(day.day)"
+        return [
+            "\(day.day) \(short) \(day.year)", "\(padded) \(short) \(day.year)",
+            "\(day.day) \(long) \(day.year)", "\(padded) \(long) \(day.year)",
+            day.description, Jalali.date(day),
+        ]
     }
 
     private static func trimmedEnd(_ text: String) -> String {
