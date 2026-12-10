@@ -5,7 +5,7 @@
 import { render, renderInline, taskField, taskBlocked, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
 import { renderView } from "./bases.js";
 import { renderCanvas, bounds, fit } from "./canvas.js";
-import { isJalaliRule } from "./jalali.js";
+import { isJalaliRule, isPersianText } from "./jalali.js";
 import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress, hintLabels, linkHint, HINT_LETTERS } from "./controls.js";
 import { headingPath, leftOut } from "./sectionbar.js";
 import { sortOrder, nextSort, sortMark, sortWord, keptSorts } from "./tablesort.js";
@@ -304,13 +304,14 @@ async function fillQueries(root) {
       // Each date as a chip in its own colour; a due date in the past is red.
       const today = new Date().toLocaleDateString("sv");
       const jalali = isJalaliRule(task.recurring);
-      const chip = (emoji, day) => taskChip({ emoji, day: escape(day), closed, today, jalali });
+      const persian = jalali || isPersianText(task.text);
+      const chip = (emoji, day) => taskChip({ emoji, day: escape(day), closed, today, jalali, persian });
       const dates = [
         task.due && chip("📅", task.due),
         task.scheduled && chip("⏳", task.scheduled),
         task.done && chip("✅", task.done),
         // That it repeats and its priority, as a note's own task line shows them.
-        task.recurring && taskChip({ rule: escape(task.recurring) }),
+        task.recurring && taskChip({ rule: escape(task.recurring), jalali, persian }),
         task.priority && taskChip({ priority: task.priority }),
       ].filter(Boolean).join("");
       parts.push(
@@ -772,6 +773,16 @@ const motion = () => (window.matchMedia?.("(prefers-reduced-motion: reduce)").ma
 /** The Tasks plugin's signifiers, each drawn as a chip in its colour. */
 const TASK_META = /(📅|⏳|🛫|✅|❌|➕)\uFE0F?\s*(\d{4}-\d{2}-\d{2})|(🔁)\uFE0F?\s*([^📅⏳🛫✅❌➕🔺⏫🔼🔽⏬#]+?)(?=\s*(?:[📅⏳🛫✅❌➕🔺⏫🔼🔽⏬#]|$))|(🔺|⏫|🔼|🔽|⏬)\uFE0F?/gu;
 
+/** A task's own words: its line's text, not that of the tasks nested under it. */
+function ownText(item) {
+  const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (node.parentElement.closest("li") === item ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+  });
+  let text = "";
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) text += node.data;
+  return text;
+}
+
 function taskChips(item, today) {
   const closed = isClosed(item.dataset.task ?? " ");
   const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT, {
@@ -783,9 +794,11 @@ function taskChips(item, today) {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.data.search(TASK_META) >= 0) nodes.push(node);
   // Its planned days read as Jalali days when it repeats by Jalali months.
   const jalali = nodes.some((node) => [...node.data.matchAll(TASK_META)].some((m) => m[3] && isJalaliRule(m[4])));
+  // A task written in Persian says its days in Persian too.
+  const persian = jalali || isPersianText(ownText(item));
   for (const node of nodes) {
     const html = escape(node.data).replace(TASK_META, (match, emoji, day, repeat, rule, priority) =>
-      taskChip({ emoji, day, rule: repeat ? rule : undefined, priority, closed, today, jalali }),
+      taskChip({ emoji, day, rule: repeat ? rule : undefined, priority, closed, today, jalali, persian }),
     );
     const span = document.createElement("span");
     // Chips side by side keep their gap as a margin: a space between them

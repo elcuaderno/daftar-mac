@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jalaliDate, jalaliRelativeDay, jalaliRuleText, isJalaliRule, toJalali } from "../src/jalali.js";
+import { jalaliDate, jalaliRelativeDay, jalaliRuleText, isJalaliRule, isPersianText, toJalali } from "../src/jalali.js";
 import { taskChip } from "../src/controls.js";
 
 test("a day is said with its month name in Persian digits", () => {
@@ -78,4 +78,19 @@ test("every chip of a Jalali task is right to left, and its rule is Persian", ()
   // A plain task's chips stay as they were.
   assert.equal(taskChip({ rule: "every month", closed: false, today: "2026-12-09" }), '<span class="query-date is-repeat" role="img" aria-label="repeats every month">every month</span>');
   assert.doesNotMatch(taskChip({ emoji: "⏳", day: "2027-01-02", closed: false, today: "2026-12-09" }), /dir=/);
+});
+
+test("a task written in Persian has Persian chips whatever its rule", () => {
+  assert.ok(isPersianText("پرداخت قسط وام ازدواج بانک سامان"));
+  assert.ok(isPersianText("  ۱۲ پرداخت"));
+  assert.ok(isPersianText("[[وام]] قسط"));
+  assert.ok(!isPersianText("Pay rent پرداخت"));
+  assert.ok(!isPersianText("12 Pay"));
+  assert.ok(!isPersianText(""));
+  const done = taskChip({ emoji: "✅", day: "2025-10-04", closed: true, today: "2026-12-10", persian: true });
+  assert.match(done, /aria-label="done 2025-10-04"/);
+  assert.match(done, /dir="rtl" lang="fa">۱۴ ماه پیش<\/span>$/);
+  // Its plain rule and planned days stay Gregorian, right to left.
+  assert.match(taskChip({ rule: "every month", persian: true }), /dir="rtl">every month<\/span>$/);
+  assert.doesNotMatch(taskChip({ emoji: "⏳", day: "2025-10-05", closed: true, today: "2026-12-10", persian: true }), /۵ مهر/);
 });

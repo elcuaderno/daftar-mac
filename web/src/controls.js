@@ -121,21 +121,22 @@ export function relativeDay(day, today, due = false) {
  * the eye has a colour: a late due date, a day that is today, a
  * scheduled day that slipped. A screen reader hears the kind and the day.
  * With [jalali], the task repeats by Jalali months, and its planned days
- * read as Jalali days.
+ * read as Jalali days. With [persian] (a Jalali task, or one written in
+ * Persian), its chips read right to left and say their days in Persian.
  */
-export function taskChip({ emoji, day, rule, priority, closed, today, jalali = false }) {
+export function taskChip({ emoji, day, rule, priority, closed, today, jalali = false, persian = jalali }) {
   if (priority) {
     const [name, arrow] = PRIORITY[priority];
     return `<span class="task-priority is-${name}" title="${name} priority" role="img" aria-label="${name} priority">${arrow}</span>`;
   }
-  // A Jalali task's chips read right to left, in Persian
+  // A Jalali or Persian task's chips read right to left, in Persian
   // (`jalali-dates-on-tasks.md` §3); the labels stay English and Gregorian.
-  const rtl = jalali ? ' dir="rtl"' : "";
+  const rtl = persian ? ' dir="rtl"' : "";
   // [rule] comes from text escaped already.
   if (rule !== undefined) {
-    const persian = jalali ? jalaliRuleText(rule) : null;
-    const said = persian ? ` title="repeats ${rule.trim()}" lang="fa"` : "";
-    return `<span class="query-date is-repeat" role="img" aria-label="repeats ${rule.trim()}"${said}${rtl}>${persian ?? rule.trim()}</span>`;
+    const text = jalali ? jalaliRuleText(rule) : null;
+    const said = text ? ` title="repeats ${rule.trim()}" lang="fa"` : "";
+    return `<span class="query-date is-repeat" role="img" aria-label="repeats ${rule.trim()}"${said}${rtl}>${text ?? rule.trim()}</span>`;
   }
   let kind = META_KIND[emoji];
   const late = kind === "is-due" && !closed && day < today;
@@ -146,10 +147,10 @@ export function taskChip({ emoji, day, rule, priority, closed, today, jalali = f
   const classes = [kind, slipped && "is-slipped", now && "is-today"].filter(Boolean).join(" ");
   const words = `${DATE_WORDS[emoji]} ${day}${late ? ", overdue" : ""}`;
   // A Jalali task's planned day is its Jalali day (`jalali-dates-on-tasks.md`).
-  const persian = jalali && PLANNED.has(emoji) ? jalaliDate(day) : null;
-  if (persian) return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}" dir="rtl" lang="fa">${persian}</span>`;
+  const named = jalali && PLANNED.has(emoji) ? jalaliDate(day) : null;
+  if (named) return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}" dir="rtl" lang="fa">${named}</span>`;
   // What it did, said in Persian: `۵ هفته پیش`.
-  const said = jalali ? jalaliRelativeDay(day, today, kind === "is-late") : null;
+  const said = persian ? jalaliRelativeDay(day, today, kind === "is-late") : null;
   if (said) return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}" dir="rtl" lang="fa">${said}</span>`;
   return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}"${rtl}>${relativeDay(day, today, kind === "is-late")}</span>`;
 }

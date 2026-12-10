@@ -116,6 +116,13 @@ export function jalaliRelativeDay(day, today, late = false) {
   return `${span(-days)} ${late ? "تأخیر" : "پیش"}`;
 }
 
+/**
+ * Text that reads right to left: its first letter is Persian, Arabic or
+ * Hebrew. A task in such words has Persian chips whatever its rule
+ * (`jalali-dates-on-tasks.md` §3).
+ */
+export const isPersianText = (text) => /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u.test(text ?? "");
+
 /** The parts of a Jalali `🔁` rule (`jalali-recurrence.md` §1), or null. */
 function jalaliRule(rule) {
   const text = (rule ?? "").trim().toLowerCase();
