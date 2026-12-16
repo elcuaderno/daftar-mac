@@ -94,7 +94,7 @@
     {"id": "go.today", "title": "Go to Today", "group": "Go", "mac": ["⌘2"], "linux": ["<Ctrl>2"], "android": ["home", "drawer"], "aliases": ["agenda", "due", "overdue", "meetings", "slipped", "waiting today"]},
     {"id": "go.upcoming", "title": "Go to Upcoming", "group": "Go", "mac": ["⌘3"], "linux": ["<Ctrl>3"], "android": ["home", "drawer"], "aliases": ["next 7 days", "this week", "later", "holidays"]},
     {"id": "go.tasks", "title": "Go to Tasks", "group": "Go", "mac": ["⌘4"], "linux": ["<Ctrl>4"], "android": ["bar", "drawer"], "aliases": ["todo", "work"]},
-    {"id": "go.job-search", "title": "Go to Job Search", "group": "Go", "mac": ["⌘5"], "linux": ["<Ctrl>5"], "android": ["drawer"], "later": ["linux", "android"], "aliases": ["jobs", "applications", "interviews", "job board"]},
+    {"id": "go.job-search", "title": "Go to Job Search", "group": "Go", "mac": ["⌘5"], "linux": ["<Ctrl>5"], "android": ["drawer"], "later": ["linux"], "aliases": ["jobs", "applications", "interviews", "job board"]},
     {"id": "go.review", "title": "Go to Review", "group": "Go", "mac": ["⌘6"], "linux": ["<Ctrl>6"], "android": ["drawer"], "later": ["linux", "android"], "aliases": ["weekly review", "cards", "drill", "flashcards"]},
     {"id": "go.ready", "title": "Show Ready", "group": "Go", "mac": [], "linux": [], "android": ["tasks"], "aliases": ["ready tasks", "next actions", "do now"]},
     {"id": "go.waiting", "title": "Show Waiting", "group": "Go", "mac": ["⌘7"], "linux": ["<Ctrl>7"], "android": ["tasks"], "aliases": ["waiting for", "on hold", "delegated"]},
@@ -115,7 +115,7 @@
     {"id": "go.link-hints", "title": "Show Link Hints", "group": "Go", "mac": [], "linux": null, "android": null, "aliases": ["follow link", "vimium"]},
     {"id": "go.link-hints-tab", "title": "Show Link Hints for New Tab", "group": "Go", "mac": [], "linux": null, "android": null, "aliases": ["follow link in tab"]},
     {"id": "go.notes", "title": "Go to Notes", "group": "Go", "mac": null, "linux": null, "android": ["bar"], "aliases": ["browse", "files", "folders"]},
-    {"id": "go.calendar", "title": "Go to Calendar", "group": "Go", "mac": null, "linux": null, "android": ["bar"], "aliases": ["month", "meetings"]},
+    {"id": "go.calendar", "title": "Go to Calendar", "group": "Go", "mac": null, "linux": null, "android": ["home"], "aliases": ["month", "meetings"]},
 
     {"id": "file.new-note", "title": "New Note", "group": "File", "mac": ["⌘N"], "linux": ["<Ctrl>n"], "android": ["home", "notes"], "aliases": ["create note", "add note"]},
     {"id": "file.new-task", "title": "New Task…", "group": "File", "mac": ["⇧⌘N"], "linux": ["<Ctrl><Shift>n"], "android": ["home", "tasks"], "aliases": ["add task", "create task", "todo"]},
