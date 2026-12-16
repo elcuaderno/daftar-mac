@@ -7,7 +7,7 @@
 
 Daftar is a native macOS app for an [Obsidian](https://obsidian.md) vault that is kept in a Git repository. It is the Mac part of [Daftar for Android](https://github.com/elcuaderno/daftar-android), and it uses the same colors (the naz palette on dark, Daylight on light) and the same rules for links, tasks and the calendar week notes.
 
-The aim is to replace Obsidian on the Mac. It has the reader, the daily tool and the editor; the Neovim mode comes next.
+The aim is to replace Obsidian on the Mac. It has the reader, the daily tool, the editor and an optional Neovim mode with your own config.
 
 ## Features
 
