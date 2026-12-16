@@ -377,33 +377,9 @@ struct TaskListCard: View {
         let fold = TodayFolds.id(card: cardID, section: section.id)
         // The heading the page's keys stand on.
         let chosen = model.todaySelected == fold
-        return Button { flip(fold) } label: {
-            HStack(spacing: 6) {
-                Image(systemName: open ? "chevron.down" : "chevron.right")
-                    .font(.caption2.weight(.bold)).subdued().frame(width: 12)
-                Text(Vault.title(of: section.path)).foregroundStyle(Palette.aqua)
-                if !section.project.isEmpty { Text("› \(section.project)").subdued() }
-                Text("\(section.count)")
-                    .font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(color.opacity(0.14), in: Capsule())
-                Spacer(minLength: 0)
-            }
-            .font(.callout.weight(.medium)).lineLimit(1)
-            .contentShape(Rectangle())
-        }
+        return Button { flip(fold) } label: { headingLabel(section, open: open) }
         .buttonStyle(.plain)
-        .overlay(alignment: .trailing) {
-            if !section.project.isEmpty, hoveredSection == section.id || shownAdd == section.id {
-                Button { add(in: section) } label: {
-                    Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(color)
-                        .frame(width: 22, height: 22).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("New task in \(section.project)")
-                .accessibilityLabel("New task in \(section.project)")
-            }
-        }
+        .overlay(alignment: .trailing) { addButton(section) }
         .onHover { inside in
             if inside { hoveredSection = section.id } else if hoveredSection == section.id { hoveredSection = nil }
         }
@@ -419,6 +395,37 @@ struct TaskListCard: View {
         .accessibilityHint(open ? "Folds the project" : "Shows the project's tasks")
         .accessibilityActions {
             if !section.project.isEmpty { Button("New Task in \(section.project)") { add(in: section) } }
+        }
+    }
+
+    /// A project's heading: its fold, its note, its project and how many tasks it has.
+    private func headingLabel(_ section: TaskLists.Section, open: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: open ? "chevron.down" : "chevron.right")
+                .font(.caption2.weight(.bold)).subdued().frame(width: 12)
+            Text(Vault.title(of: section.path)).foregroundStyle(Palette.aqua)
+            if !section.project.isEmpty { Text("› \(section.project)").subdued() }
+            Text("\(section.count)")
+                .font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .background(color.opacity(0.14), in: Capsule())
+            Spacer(minLength: 0)
+        }
+        .font(.callout.weight(.medium)).lineLimit(1)
+        .contentShape(Rectangle())
+    }
+
+    /// The + at the end of a project's heading, under the pointer or picked by the keys.
+    @ViewBuilder private func addButton(_ section: TaskLists.Section) -> some View {
+        let shown: Bool = !section.project.isEmpty && (hoveredSection == section.id || shownAdd == section.id)
+        if shown {
+            Button { add(in: section) } label: {
+                Image(systemName: "plus").font(.caption.weight(.bold)).foregroundStyle(color)
+                    .frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("New task in \(section.project)")
+            .accessibilityLabel("New task in \(section.project)")
         }
     }
 
