@@ -8,6 +8,7 @@ import { renderCanvas, bounds, fit } from "./canvas.js";
 import { isJalaliRule, isPersianText } from "./jalali.js";
 import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress, hintLabels, linkHint, HINT_LETTERS } from "./controls.js";
 import { headingPath, leftOut } from "./sectionbar.js";
+import { letters, wordStart, nearest, arrowStep } from "./caret.js";
 import { sortOrder, nextSort, sortMark, sortWord, keptSorts } from "./tablesort.js";
 import { PanZoom, percent, svgSize } from "./viewer.js";
 
@@ -1945,6 +1946,7 @@ window.daftar = {
       reading.strength = Math.max(0, Math.min(100, note.readingLine));
       root.setProperty("--reading-line", `${reading.strength}%`);
     }
+    if (typeof note.readingCaret === "boolean") caret.on = note.readingCaret;
     const main = document.getElementById("note");
     main.classList.toggle("is-canvas", Boolean(note.canvas));
     main.classList.toggle("is-image", Boolean(note.image));
@@ -2473,6 +2475,22 @@ const reading = {
   band: null,
   /** The band's strength, in percent of the accent (`appearance.reading_line`); 0 is no band. */
   strength: 18,
+  /**
+   * The lines and text nodes of each block measured while one key is
+   * handled (`measuring`): a caret's key asks for them several times, and
+   * nothing is laid out again in between.
+   */
+  kept: null,
+
+  /** [act] with each block measured once. */
+  measuring(act) {
+    this.kept = new Map();
+    try {
+      act();
+    } finally {
+      this.kept = null;
+    }
+  },
 
   /** The blocks in order: the innermost with a source line, not an embed's nor a folded callout's body. */
   blocks() {
@@ -2509,23 +2527,41 @@ const reading = {
     return { ...vertical, left: left + window.scrollX, width: Math.max(main.right, outer.right) + 14 - left };
   },
 
+  /** The text nodes of [block] that are read: not a nested list's, hidden math text or a heading's controls. */
+  texts(block) {
+    const kept = this.kept?.get(block)?.texts;
+    if (kept) return kept;
+    const nested = block.tagName === "LI" ? block.querySelector(":scope > ul, :scope > ol") : null;
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        (nested && nested.contains(node)) || node.parentElement.closest(".katex-mathml, .fold-toggle, .heading-link, .code-head, .fold-hint")
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+    });
+    const nodes = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
+    this.keep(block, { texts: nodes });
+    return nodes;
+  },
+
   /**
    * The lines [block]'s text is laid out in, top to bottom, on the page:
    * its letters only, not a nested list's, a picture or hidden math text.
    * Two pieces of text are on one line when they share most of their height.
    */
+  /** Keeps [what] of [block] while a key is handled. */
+  keep(block, what) {
+    if (this.kept) this.kept.set(block, { ...this.kept.get(block), ...what });
+  },
+
   rows(block) {
-    if (!block?.isConnected || this.strength <= 0) return [];
-    const nested = block.tagName === "LI" ? block.querySelector(":scope > ul, :scope > ol") : null;
-    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) =>
-        (nested && nested.contains(node)) || node.parentElement.closest(".katex-mathml, .fold-toggle, .heading-link, .code-head")
-          ? NodeFilter.FILTER_REJECT
-          : NodeFilter.FILTER_ACCEPT,
-    });
+    // With the caret on, the lines are counted with no band too: the caret goes by them.
+    if (!block?.isConnected || (this.strength <= 0 && !caret.on)) return [];
+    const kept = this.kept?.get(block)?.rows;
+    if (kept) return kept;
     const rects = [];
     const range = document.createRange();
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const node of this.texts(block)) {
       if (!node.data.trim()) continue;
       range.selectNodeContents(node);
       for (const r of range.getClientRects()) {
@@ -2543,6 +2579,7 @@ const reading = {
         last.right = Math.max(last.right, r.right);
       } else rows.push({ ...r });
     }
+    this.keep(block, { rows });
     return rows;
   },
 
@@ -2619,6 +2656,7 @@ const reading = {
     if (!this.block?.isConnected) {
       this.box.classList.remove("is-on");
       this.band.classList.remove("is-on");
+      caret.hide();
       return;
     }
     const { top, height, left, width } = this.rect(this.block);
@@ -2628,13 +2666,14 @@ const reading = {
     this.box.classList.add("is-on");
     // A note laid out again (a resize, a picture loaded) may have fewer lines.
     rows ??= this.rows(this.block);
-    if (rows.length > 1) {
-      this.row = Math.min(this.row, rows.length - 1);
+    if (rows.length > 1) this.row = Math.min(this.row, rows.length - 1);
+    if (rows.length > 1 && this.strength > 0) {
       const row = rows[this.row];
       Object.assign(this.band.style, { top: `${row.top - 2}px`, height: `${row.bottom - row.top + 4}px`, left: `${left}px`, width: `${width}px` });
       this.band.classList.toggle("is-rtl", rtl);
       this.band.classList.add("is-on");
     } else this.band.classList.remove("is-on");
+    caret.follow(rows);
   },
 
   /** On the line of the file [line], after the note was drawn again; on the
@@ -2724,6 +2763,251 @@ const reading = {
       const first = blocks.find((b) => b.getBoundingClientRect().bottom >= 70) ?? blocks.at(step > 0 ? -1 : 0);
       this.place(first, false, first ? this.rowAt(first, window.scrollY + 70) : 0);
     }, 350);
+  },
+};
+
+/**
+ * The reading caret, with `appearance.reading_caret` on: a block on one
+ * letter of the line the reading cursor is on, which `h` and `l` move a
+ * letter at a time, `w` and `b` a word, `0` and `$` to the line's ends, and
+ * `j` and `k` a line, keeping its place across the screen. The reading
+ * cursor follows it (its block and line are the caret's), and it follows the
+ * reading cursor: any other move puts it on the first letter of the line
+ * read. It changes nothing and selects nothing.
+ */
+const caret = {
+  on: false,
+  el: null,
+  /** Where it is: a text node and the offset of its letter there. */
+  node: null,
+  offset: 0,
+  /** The place across the screen `j` and `k` keep, in page pixels; null when the next vertical move sets it. */
+  goal: null,
+
+  /**
+   * The letters of [block] that are drawn, in order, each with its box on
+   * the page: whitespace the page does not draw has no box and is no place.
+   * With [band] (`{ top, bottom }` on the page), only the letters in it: a
+   * code block of thousands of lines is not measured whole at each key.
+   */
+  cells(block, band = null) {
+    const cells = [];
+    const range = document.createRange();
+    const box = (node, letter) => {
+      range.setStart(node, letter.start);
+      range.setEnd(node, letter.end);
+      return [...range.getClientRects()].find((r) => r.width >= 1 && r.height >= 4);
+    };
+    const above = (r) => r.bottom + window.scrollY < band.top;
+    const rects = (node) => {
+      range.selectNodeContents(node);
+      return [...range.getClientRects()];
+    };
+    const nodes = reading.texts(block);
+    // The first node not wholly above the band, by halves: the nodes go down the page in order.
+    let first = 0;
+    for (let to = band ? nodes.length : 0; first < to; ) {
+      const middle = (first + to) >> 1;
+      const all = rects(nodes[middle]);
+      if (all.length && all.every(above)) first = middle + 1;
+      else to = middle;
+    }
+    for (const node of nodes.slice(first)) {
+      if (band) {
+        const all = rects(node);
+        if (all.length && all.every((r) => r.top + window.scrollY > band.bottom)) break;
+        if (!all.some((r) => !above(r) && r.top + window.scrollY <= band.bottom)) continue;
+      }
+      const all = letters(node.data);
+      // The first letter not above the band, by halves: a node's letters go down the page in order.
+      let from = 0;
+      for (let to = band ? all.length : 0; from < to; ) {
+        const middle = (from + to) >> 1;
+        const r = box(node, all[middle]);
+        if (r && above(r)) from = middle + 1;
+        else to = middle;
+      }
+      for (let index = from; index < all.length; index++) {
+        const r = box(node, all[index]);
+        if (!r || (band && above(r))) continue;
+        if (band && r.top + window.scrollY > band.bottom) break;
+        cells.push({
+          node,
+          offset: all[index].start,
+          text: node.data.slice(all[index].start, all[index].end),
+          left: r.left + window.scrollX,
+          right: r.right + window.scrollX,
+          top: r.top + window.scrollY,
+          bottom: r.bottom + window.scrollY,
+        });
+      }
+    }
+    return cells;
+  },
+
+  /** The part of the page from the [from]th to the [to]th of [rows], or null for the whole block when it is one line. */
+  band(rows, from, to) {
+    if (rows.length <= 1) return null;
+    return { top: rows[Math.max(0, from)].top - 1, bottom: rows[Math.min(rows.length - 1, to)].bottom + 1 };
+  },
+
+  /** The index of the line in [rows] [cell] is on: the one its middle is in, else the nearest. */
+  rowOf(rows, cell) {
+    if (rows.length <= 1) return 0;
+    const middle = (cell.top + cell.bottom) / 2;
+    const at = rows.findIndex((row) => middle >= row.top - 1 && middle <= row.bottom + 1);
+    return at >= 0 ? at : nearest(rows.map((row) => (row.top + row.bottom) / 2), middle);
+  },
+
+  /** The letters of the [row]th of [block]'s [rows]. */
+  row(block, rows, row) {
+    return this.cells(block, this.band(rows, row, row)).filter((cell) => rows.length <= 1 || this.rowOf(rows, cell) === row);
+  },
+
+  /** The index in [cells] of the letter it is on; -1 when it is on none of them. */
+  index(cells) {
+    return cells.findIndex((cell) => cell.node === this.node && cell.offset === this.offset);
+  },
+
+  set(cell) {
+    this.node = cell.node;
+    this.offset = cell.offset;
+  },
+
+  hide() {
+    this.el?.classList.remove("is-on");
+  },
+
+  draw(cell) {
+    if (!this.el) {
+      this.el = Object.assign(document.createElement("div"), { id: "reading-caret" });
+      document.getElementById("reading-layer")?.append(this.el);
+    }
+    Object.assign(this.el.style, { top: `${cell.top}px`, height: `${cell.bottom - cell.top}px`, left: `${cell.left}px`, width: `${cell.right - cell.left}px` });
+    this.el.classList.add("is-on");
+  },
+
+  /**
+   * After the reading cursor was drawn ([rows] are its block's lines): on
+   * the letter it was on when that is on the line read, else on the line's
+   * first letter.
+   */
+  follow(rows) {
+    if (!this.on || !reading.block?.isConnected) return this.hide();
+    const row = this.row(reading.block, rows, reading.row);
+    const cell = row.find((c) => c.node === this.node && c.offset === this.offset) ?? row[0] ?? this.cells(reading.block)[0];
+    if (!cell) return this.hide();
+    this.set(cell);
+    this.draw(cell);
+  },
+
+  /** On [cell] of [block], with the reading cursor on its line, seen. */
+  put(block, cell, rows = reading.rows(block)) {
+    this.set(cell);
+    reading.block = block;
+    reading.row = this.rowOf(rows, cell);
+    reading.show(true, rows);
+  },
+
+  /** The cells of the line read and the lines beside it, with the block's lines. */
+  near() {
+    const block = reading.block;
+    const rows = reading.rows(block);
+    const band = this.band(rows, reading.row - 1, reading.row + 1);
+    // The band is the whole block when it starts at its first line and ends at its last.
+    const whole = !band || (reading.row <= 1 && reading.row >= rows.length - 2);
+    return { block, rows, cells: this.cells(block, band), whole };
+  },
+
+  /**
+   * The next block after [block] with a letter ([step] 1), or before it
+   * (-1), with the cells of its first or last line; null at the note's end.
+   */
+  neighbour(block, step) {
+    const blocks = reading.blocks();
+    for (let at = blocks.indexOf(block) + step; at >= 0 && at < blocks.length; at += step) {
+      const rows = reading.rows(blocks[at]);
+      const cells = this.row(blocks[at], rows, step > 0 ? 0 : Math.max(0, rows.length - 1));
+      if (cells.length) return { block: blocks[at], rows, cells };
+    }
+    return null;
+  },
+
+  /**
+   * `h` and `l`: [step] letters on, into the next block or the one before
+   * past an end. The lines beside the one read hold the letter before and
+   * after, so a step out of them is a step out of the block.
+   */
+  step(step) {
+    if (!reading.block?.isConnected) return reading.move(step);
+    const { block, rows, cells } = this.near();
+    const at = this.index(cells);
+    // On no letter of the line read: the line's first, as after any other move.
+    if (at < 0) return reading.show(true, rows);
+    if (at + step >= 0 && at + step < cells.length) return this.put(block, cells[at + step], rows);
+    const next = this.neighbour(block, step);
+    if (next) this.put(next.block, step > 0 ? next.cells[0] : next.cells.at(-1), next.rows);
+  },
+
+  /** `w` and `b`: the next word's start, or this word's or the one before's. */
+  word(step) {
+    if (!reading.block?.isConnected) return;
+    let { block, rows, cells, whole } = this.near();
+    let to = wordStart(
+      cells.map((cell) => cell.text),
+      Math.max(0, this.index(cells)),
+      step,
+    );
+    // A word longer than the lines beside the one read: the whole block is asked.
+    if (to < 0 && !whole) {
+      cells = this.cells(block);
+      to = wordStart(
+        cells.map((cell) => cell.text),
+        Math.max(0, this.index(cells)),
+        step,
+      );
+    }
+    if (to >= 0) return this.put(block, cells[to], rows);
+    const next = this.neighbour(block, step);
+    if (!next) return;
+    const texts = next.cells.map((cell) => cell.text);
+    this.put(next.block, next.cells[step > 0 ? 0 : Math.max(0, wordStart(texts, texts.length, -1))], next.rows);
+  },
+
+  /** `0` and `$`: the first or the last letter of the line read. */
+  edge(last) {
+    const block = reading.block;
+    if (!block?.isConnected) return;
+    const rows = reading.rows(block);
+    const row = this.row(block, rows, reading.row);
+    if (row.length) this.put(block, last ? row.at(-1) : row[0], rows);
+  },
+
+  /** `j` and `k`: the reading cursor's line moves, and the caret to the letter nearest its place across the screen. */
+  vertical(step) {
+    if (this.goal == null && reading.block?.isConnected) {
+      const cell = this.row(reading.block, reading.rows(reading.block), reading.row).find((c) => c.node === this.node && c.offset === this.offset);
+      if (cell) this.goal = (cell.left + cell.right) / 2;
+    }
+    const goal = this.goal;
+    reading.move(step);
+    if (goal == null) return;
+    this.goal = goal;
+    this.toward(goal);
+  },
+
+  /** On the letter of the line read nearest [x] on the page. */
+  toward(x) {
+    const block = reading.block;
+    if (!this.on || !block?.isConnected) return;
+    const row = this.row(block, reading.rows(block), reading.row);
+    const at = nearest(
+      row.map((cell) => (cell.left + cell.right) / 2),
+      x,
+    );
+    if (at < 0) return;
+    this.set(row[at]);
+    this.draw(row[at]);
   },
 };
 
@@ -2887,6 +3171,24 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   const moves = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 };
+  // Only `j` and `k` keep the caret's place across the screen.
+  if (!(event.key in moves)) caret.goal = null;
+  if (caret.on) {
+    const rtl = reading.block?.isConnected && getComputedStyle(reading.block).direction === "rtl";
+    const step = { h: -1, l: 1 }[event.key] ?? arrowStep(event.key, rtl);
+    const word = { w: 1, b: -1 }[event.key];
+    const edge = { 0: false, $: true }[event.key];
+    reading.measuring(() => {
+      if (step) caret.step(step);
+      else if (word) caret.word(word);
+      else if (edge !== undefined) caret.edge(edge);
+      else if (event.key in moves) caret.vertical(moves[event.key]);
+    });
+    if (step || word || edge !== undefined || event.key in moves) {
+      event.preventDefault();
+      return;
+    }
+  }
   if (event.key in moves) reading.move(moves[event.key]);
   else if (event.key === "[" || event.key === "]") {
     // The previous or the next heading, as a reading cursor move.
@@ -2925,7 +3227,10 @@ document.addEventListener("mousedown", (event) => {
   if (event.button !== 0) return;
   const blocks = reading.blocks();
   for (let el = event.target; el && el.id !== "note"; el = el.parentElement) {
-    if (blocks.includes(el)) return reading.place(el, false, reading.rowAt(el, event.pageY));
+    if (!blocks.includes(el)) continue;
+    reading.place(el, false, reading.rowAt(el, event.pageY));
+    caret.toward(event.pageX);
+    return;
   }
 });
 window.addEventListener("resize", () => reading.redraw());

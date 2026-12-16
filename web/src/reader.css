@@ -993,6 +993,16 @@ body { position: relative; }
   transition: top 0.1s ease-out, height 0.1s ease-out, opacity 0.2s;
 }
 #reading-line.is-on { opacity: 1; }
+/* The reading caret (`appearance.reading_caret`): a block on one letter,
+   behind it, so the letter keeps its colour. It does not slide or blink. */
+#reading-caret {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  opacity: 0;
+}
+#reading-caret.is-on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   #reading-cursor, #reading-line { transition: none; }
 }
@@ -1056,7 +1066,7 @@ body { position: relative; }
 @media print {
   :root { color-scheme: light; }
   html, body { background: #ffffff !important; }
-  #progress, #reading-cursor, #reading-line, #link-hints, .fold-toggle, .heading-link, .code-copy, .code-wrap, .find-bar, .preview, #section-bar, #table-head, .sort-mark { display: none !important; }
+  #progress, #reading-cursor, #reading-line, #reading-caret, #link-hints, .fold-toggle, .heading-link, .code-copy, .code-wrap, .find-bar, .preview, #section-bar, #table-head, .sort-mark { display: none !important; }
   .folded-away { display: revert !important; }
   .fold-hint { display: none; }
   .is-speaking { background: none !important; box-shadow: none !important; }

@@ -27,21 +27,21 @@ struct ReaderRequest: Equatable {
 /// network or the rest of the disk.
 struct ReaderView: NSViewRepresentable {
     /// What every `daftar.show(note)` carries from the settings: the text's
-    /// size, fonts and measure, the reading band, and whether pictures from
+    /// size, fonts and measure, the reading band and caret, and whether pictures from
     /// the web are asked for (`docs/specs/remote-images.md` in daftar-linux).
     @MainActor static func appearance(_ settings: AppSettings) -> [String: Any] {
         [
             "textSize": settings.textSize, "fontText": Fonts.css.text, "fontCode": Fonts.css.code,
             "readingLine": settings.readingLine, "textWidth": settings.textWidth, "blockWidth": settings.blockWidth, "remoteImages": settings.remoteImages,
             "palette": settings.darkPalette == .soft ? "soft" : "naz",
-            "linkPreview": settings.linkPreview, "sectionBar": settings.sectionBar,
+            "linkPreview": settings.linkPreview, "sectionBar": settings.sectionBar, "readingCaret": settings.readingCaret,
         ]
     }
 
     /// The settings the note on screen was drawn with: a change to one draws it again.
     @MainActor static func shownKey(_ settings: AppSettings, folded: Bool = false) -> String {
         "\(settings.textSize)|\(settings.font)|\(settings.codeFont)|\(settings.readingLine)|\(settings.textWidth)|\(settings.blockWidth)|\(settings.remoteImages)|\(settings.darkPalette.rawValue)|\(folded)"
-            + "|\(settings.linkPreview)|\(settings.sectionBar)"
+            + "|\(settings.linkPreview)|\(settings.sectionBar)|\(settings.readingCaret)"
     }
 
     /// The reader's one page.
@@ -316,6 +316,7 @@ struct ReaderView: NSViewRepresentable {
             // Text that is not the file's has no reading place to mark, and no path of headings to show.
             if request.text != nil {
                 note["readingLine"] = 0
+                note["readingCaret"] = false
                 note["sectionBar"] = false
             }
             if !keepScroll {

@@ -27,6 +27,8 @@ import WebKit
             + (1...60).map { "Paragraph \($0)." }.joined(separator: "\n\n") + "\n"
         try note.write(to: root.appending(path: "Long.md"), atomically: true, encoding: .utf8)
         try "# Box\n\n> [!warning] A title\n>\n> The callout's body.\n\nAfter it.\n".write(to: root.appending(path: "Callout.md"), atomically: true, encoding: .utf8)
+        let code = (1...4000).map { "let value\($0) = \($0) * 2" }.joined(separator: "\n")
+        try "# Code\n\n```swift\n\(code)\n```\n".write(to: root.appending(path: "Code.md"), atomically: true, encoding: .utf8)
         store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
         store.openSynchronously(root)
     }
@@ -200,5 +202,140 @@ import WebKit
         // A paragraph at a time.
         try await key(web, "j")
         #expect(lines.all.last == 6)
+    }
+
+    // The reading caret (`docs/specs/look.md` in daftar-linux, "Tests every app has (the reading caret)").
+
+    /// The letter the caret is on, read from the page at the caret's place; "" with no caret.
+    func letter(_ web: WKWebView) async throws -> String {
+        try await run(web, """
+            (() => { const c = document.querySelector('#reading-caret');
+              if (!c || !c.classList.contains('is-on')) return '';
+              const x = parseFloat(c.style.left) + 1 - window.scrollX, y = parseFloat(c.style.top) + parseFloat(c.style.height) / 2 - window.scrollY;
+              const r = document.caretRangeFromPoint(x, y);
+              return r && r.startContainer.data ? r.startContainer.data[r.startOffset] : ''; })()
+            """)
+    }
+
+    /// The caret's left edge on the page.
+    func caretLeft(_ web: WKWebView) async throws -> Double {
+        Double(try await run(web, "parseFloat(document.querySelector('#reading-caret').style.left)")) ?? -1
+    }
+
+    @Test func theCaretGoesALetterAtATime() async throws {
+        store.settings.readingCaret = true
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        try await key(web, "g")
+        #expect(try await letter(web) == "L")
+        try await key(web, "j")
+        for _ in 0..<3 { try await key(web, "l") }
+        #expect(try await letter(web) == "d")
+        #expect(lines.all.last == 2)
+        try await key(web, "h")
+        #expect(try await letter(web) == "r")
+    }
+
+    @Test func theCaretGoesOnToTheNextBlock() async throws {
+        store.settings.readingCaret = true
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        try await key(web, "g")
+        var guard_ = 0
+        while lines.all.last ?? 0 < 6, guard_ < 30 {
+            try await key(web, "j")
+            guard_ += 1
+        }
+        // The paragraph's last line, then its last letter.
+        try await key(web, "k")
+        try await key(web, "$")
+        #expect(lines.all.last == 4)
+        #expect(try await letter(web) == "d")
+        try await key(web, "l")
+        #expect(try await letter(web) == "S")
+        #expect(lines.all.last == 6)
+        try await key(web, "h")
+        #expect(try await letter(web) == "d")
+        #expect(lines.all.last == 4)
+    }
+
+    @Test func theCaretKeepsItsPlaceAcrossLines() async throws {
+        store.settings.readingCaret = true
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        try await key(web, "g")
+        try await key(web, "j")
+        for _ in 0..<5 { try await key(web, "w") }
+        #expect(try await letter(web) == "w")
+        let left = try await caretLeft(web)
+        try await key(web, "j")
+        #expect(lines.all.last == 2)
+        #expect(abs(try await caretLeft(web) - left) < 40)
+        try await key(web, "k")
+        #expect(try await caretLeft(web) == left)
+        #expect(try await letter(web) == "w")
+    }
+
+    @Test func theCaretIsOffWithNoSetting() async throws {
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        try await key(web, "g")
+        try await key(web, "j")
+        try await key(web, "l")
+        #expect(try await letter(web) == "")
+        #expect(lines.all.last == 2)
+        try await key(web, "j")
+        #expect(try await band(web).on)
+    }
+
+    @Test func aClickPutsTheCaretOnTheLetter() async throws {
+        store.settings.readingCaret = true
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        let inside = try await run(web, """
+            (() => { const p = [...document.querySelectorAll('#note p')].find((el) => el.textContent.includes('word7 '));
+              const node = p.firstChild; const at = node.data.indexOf('word7 ');
+              const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + 5);
+              const box = range.getBoundingClientRect();
+              p.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+              const c = document.querySelector('#reading-caret');
+              const middle = parseFloat(c.style.left) + parseFloat(c.style.width) / 2 - window.scrollX;
+              return c.classList.contains('is-on') && middle > box.left && middle < box.right; })()
+            """)
+        #expect(inside == "1")
+        #expect(lines.all.last == 2)
+    }
+
+    @Test func theCaretMovesTheLineWithNoBand() async throws {
+        store.settings.readingLine = 0
+        store.settings.readingCaret = true
+        let (web, window) = try await page()
+        defer { window.orderOut(nil) }
+        try await key(web, "g")
+        try await key(web, "j")
+        try await key(web, "j")
+        // The paragraph's second line, not the short one under it.
+        #expect(lines.all.last == 2)
+        #expect(try await band(web).on == false)
+        #expect(try await letter(web) == "w")
+    }
+
+    /// A key measures the lines beside the caret, not a code block of thousands of lines.
+    @Test func theCaretInALongCodeBlockIsQuick() async throws {
+        store.settings.readingCaret = true
+        let (web, window) = try await page("Code.md")
+        defer { window.orderOut(nil) }
+        try await key(web, "g")
+        try await key(web, "j")
+        // Ten lines down, still on the first screen.
+        for _ in 0..<10 { try await key(web, "j") }
+        let took = Double(try await run(web, """
+            (() => { const start = performance.now();
+              for (const key of ['l', 'l', 'w', 'h', '$', '0']) document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+              return (performance.now() - start) / 6; })()
+            """)) ?? 1000
+        #expect(took < 100)
+        #expect(try await letter(web) == "l")
+        #expect(lines.all.last == 13)
     }
 }

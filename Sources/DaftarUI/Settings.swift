@@ -77,6 +77,8 @@ final class AppSettings {
     var linkPreview: Bool { didSet { write("appearance.link_preview", .bool(linkPreview)) } }
     /// The reader shows the heading path of the place being read, at the top of the note.
     var sectionBar: Bool { didSet { write("appearance.section_bar", .bool(sectionBar)) } }
+    /// A caret on one letter of the line being read, which the keys move a letter at a time.
+    var readingCaret: Bool { didSet { write("appearance.reading_caret", .bool(readingCaret)) } }
     /// The Jalali date beside the Gregorian one, and the Jalali month in the day picker.
     var persianCalendar: Bool { didSet { write("appearance.persian_calendar", .bool(persianCalendar)) } }
     /// `calendar.place` as the file has it: whose holidays and feasts are shown.
@@ -250,6 +252,7 @@ final class AppSettings {
         foldSections = .vault
         linkPreview = true
         sectionBar = true
+        readingCaret = false
         persianCalendar = false
         calendarPlace = ""
         dockBadge = true
@@ -358,6 +361,7 @@ final class AppSettings {
         foldSections = resolved.string("appearance.fold_sections").flatMap(FoldSections.init(rawValue:)) ?? .vault
         linkPreview = resolved.bool("appearance.link_preview") ?? true
         sectionBar = resolved.bool("appearance.section_bar") ?? true
+        readingCaret = resolved.bool("appearance.reading_caret") ?? false
         persianCalendar = resolved.bool("appearance.persian_calendar") ?? false
         calendarPlace = resolved.string("calendar.place") ?? ""
         dockBadge = resolved.bool("appearance.dock_badge") ?? true

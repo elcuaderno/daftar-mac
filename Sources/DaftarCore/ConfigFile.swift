@@ -259,6 +259,10 @@ public struct ConfigFile: Sendable, Equatable {
         # Pictures from the web in a note: true shows them; false asks no site
         # for one until you click it, so opening a note tells no one.
         remote_images = true
+        # A caret on one letter of the line being read: h and l move it a
+        # letter at a time, w and b a word, 0 and $ to the line's ends, and
+        # j and k a line. The reader still changes nothing.
+        reading_caret = false
         # A note opens with its sections folded, each heading saying what is
         # under it: "vault" as the vault says (reader.folded in its
         # .daftar.toml), "always" or "never". A note whose sections you fold

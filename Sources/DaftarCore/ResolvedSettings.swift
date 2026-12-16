@@ -55,6 +55,7 @@ public struct ResolvedSettings: Sendable, Equatable {
         "appearance.fold_sections": .choice(["vault", "always", "never"]),
         "appearance.link_preview": .bool,
         "appearance.section_bar": .bool,
+        "appearance.reading_caret": .bool,
         "appearance.persian_calendar": .bool,
         "appearance.remote_images": .onlyFalse,
         "calendar.place": .place,

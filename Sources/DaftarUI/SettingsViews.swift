@@ -339,6 +339,10 @@ struct SettingControl: View {
             Toggle("Section bar in the reader", isOn: $settings.sectionBar)
                 .help("The heading path of the place being read, at the top of the note. A click on a heading goes to it.")
                 .fromVault(key, settings)
+        case "appearance.reading_caret":
+            Toggle("Caret in the reader", isOn: $settings.readingCaret)
+                .help("A caret on one letter of the line being read: h and l move it a letter at a time, w and b a word, 0 and $ to the line's ends, j and k a line.")
+                .fromVault(key, settings)
         case "appearance.link_preview":
             Toggle("Preview a link under the pointer", isOn: $settings.linkPreview)
                 .help("Resting the pointer on a link to a note shows the note's title and its first lines in a small card.")

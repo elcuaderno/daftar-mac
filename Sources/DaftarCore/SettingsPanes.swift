@@ -117,6 +117,7 @@ public enum SettingsPanes {
         row(.appearance, "Text", "appearance.reading_line", "Reading line", ["band", "cursor"]),
         row(.reading, "Notes", "appearance.fold_sections", "Notes open folded", ["fold", "collapse"]),
         row(.reading, "Notes", "appearance.section_bar", "Section bar", []),
+        row(.reading, "Notes", "appearance.reading_caret", "Reading caret", ["cursor", "letter", "caret browsing"]),
         row(.reading, "Notes", "appearance.link_preview", "Link preview", ["hover", "card"]),
         row(.reading, "Notes", "appearance.remote_images", "Pictures from the web", ["images", "remote"]),
         row(.reading, "Export as PDF", "export.contents", "Table of contents", ["pdf"]),
