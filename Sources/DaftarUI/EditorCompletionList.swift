@@ -128,7 +128,7 @@ final class CompletionList: NSView {
         case .note: ("doc.text", NSPalette.link)
         case .alias: ("arrow.turn.down.right", NSPalette.link)
         case .newNote: ("plus.circle", NSPalette.green)
-        case .heading: ("number", NSPalette.heading3)
+        case .heading: ("number", NSPalette.blue)
         case .block: ("paragraphsign", NSPalette.purple)
         case .tag: ("tag", NSPalette.accent)
         }

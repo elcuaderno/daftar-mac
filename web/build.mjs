@@ -134,3 +134,5 @@ cpSync("src/index.html", `${out}/index.html`);
 cpSync("src/reader.css", `${out}/reader.css`);
 cpSync("node_modules/katex/dist/katex.min.css", `${out}/katex.min.css`);
 cpSync("node_modules/katex/dist/fonts", `${out}/fonts`, { recursive: true });
+// The page's own faces, each with its licence beside it.
+cpSync("src/fonts", `${out}/fonts`, { recursive: true });

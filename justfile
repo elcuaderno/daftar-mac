@@ -40,11 +40,15 @@ app: web
     if [ -f Support/Daftar.icns ]; then cp Support/Daftar.icns {{ APP }}/Contents/Resources/; fi
     # Shortcuts' and Spotlight's actions (Intents.swift); with Xcode only.
     Support/app-intents.sh metadata {{ APP }}
-    # The Quick Look extension: its executable, its Info.plist, the renderer and the reader's styles.
+    # The Quick Look extension: its executable, its Info.plist, the renderer, and the reader's styles and fonts.
     mkdir -p {{ QL }}/Contents/MacOS {{ QL }}/Contents/Resources
     cp "$(swift build -c release --arch arm64 --show-bin-path)/DaftarQuickLook" {{ QL }}/Contents/MacOS/
     sed 's/VERSION/{{ VERSION }}/g' Support/QuickLook/Info.plist > {{ QL }}/Contents/Info.plist
     cp web/dist/quicklook.js Sources/DaftarUI/Reader/reader.css Sources/DaftarUI/Reader/tasks.css Sources/DaftarUI/Reader/callouts.css {{ QL }}/Contents/Resources/
+    # Its fonts, each with its licence; Literata's italic is the app's alone.
+    for font in literata vazirmatn; do mkdir -p {{ QL }}/Contents/Resources/fonts/$font && cp Sources/DaftarUI/Reader/fonts/$font/OFL.txt {{ QL }}/Contents/Resources/fonts/$font/; done
+    cp Sources/DaftarUI/Reader/fonts/literata/Literata.ttf {{ QL }}/Contents/Resources/fonts/literata/
+    cp Sources/DaftarUI/Reader/fonts/vazirmatn/Vazirmatn.ttf {{ QL }}/Contents/Resources/fonts/vazirmatn/
     # Inside out, and without --deep: --deep signs the extension again without its sandbox, and Quick Look refuses it.
     codesign --force --sign - --entitlements Support/QuickLook/QuickLook.entitlements {{ QL }}
     codesign --force --sign - {{ APP }}

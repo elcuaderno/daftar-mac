@@ -2082,6 +2082,9 @@ window.daftar = {
     }
     if (note.textSize) root.setProperty("--text-size", `${note.textSize}px`);
     if (note.fontText) root.setProperty("--font-text", note.fontText);
+    // The font the person or the vault chose, for the headings too; with none chosen they are in reader.css's Literata.
+    if (note.fontHeading) root.setProperty("--font-heading", note.fontHeading);
+    else root.removeProperty("--font-heading");
     // SF Pro's alternates mean other things in other fonts.
     root.setProperty("--font-features", note.fontText?.startsWith("-apple-system") === false ? "normal" : '"ss01" 1, "ss07" 1, "cv07" 1');
     if (note.fontCode) root.setProperty("--font-mono", note.fontCode);
@@ -3445,7 +3448,14 @@ function decoded(text) {
   }
 }
 
-post({ kind: "ready" });
+/**
+ * The faces the page ships are there before the first note is: a note is
+ * measured and scrolled to its place as it is drawn, and a face that came
+ * after would wrap its lines again. A face that does not load holds the
+ * page up for a moment only, and the stack's next one is used.
+ */
+const faces = Promise.allSettled([document.fonts.load("650 16px Literata", "A"), document.fonts.load('16px "Persian Fallback"', "\u0627")]);
+Promise.race([faces, new Promise((resolve) => setTimeout(resolve, 300))]).then(() => post({ kind: "ready" }));
 
 // A picture from the web left out by `appearance.remote_images = false` loads
 // when its placeholder is clicked, and the click goes no further: a picture

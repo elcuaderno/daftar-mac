@@ -617,7 +617,7 @@ enum SettingsFooters {
     static func text(_ page: SettingsPanes.Page, _ section: String, store: VaultStore) -> String? {
         switch (page, section) {
         case (.general, "This Mac"): "Every setting of this Mac is in this file. Edit it in any editor; the app follows the change at once."
-        case (.appearance, "Text"): "The reader and the editor share the font, the size and the width. Persian always uses Vazirmatn."
+        case (.appearance, "Text"): "The reader and the editor share the font, the size and the width. With SF Pro, a note's title and headings are in Literata; any other font is used for them too. Persian always uses Vazirmatn."
         case (.reading, "Export as PDF"):
             "What the export panel starts with: the headings before the note, each with its page, and the page on its side. The panel keeps its last choice here."
         case (.editor, "Neovim"):
