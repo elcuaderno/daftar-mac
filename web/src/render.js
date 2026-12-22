@@ -806,9 +806,11 @@ function languageAttribute(token) {
  * A date written with hyphens, in a right-to-left block, kept in its own
  * order: after a Persian word its numbers would otherwise read backwards
  * (`2026-10-30` as `30-10-2026`). A task's dates are left for the page,
- * which draws them as chips that keep their order themselves.
+ * which draws them as chips that keep their order themselves. The emoji are
+ * alternatives and not a class: WebKitGTK 2.54 does not find 📅 or 🛫, which
+ * are two UTF-16 units, in a class that is looked back at.
  */
-const HYPHEN_DATE = /(?<![📅⏳🛫✅❌➕]\uFE0F?\s*)[\d۰-۹]{4}-[\d۰-۹]{1,2}-[\d۰-۹]{1,2}/gu;
+const HYPHEN_DATE = /(?<!(?:📅|⏳|🛫|✅|❌|➕)\uFE0F?\s*)[\d۰-۹]{4}-[\d۰-۹]{1,2}-[\d۰-۹]{1,2}/gu;
 
 function isolateDates(md) {
   md.core.ruler.push("isolate_dates", (state) => {
