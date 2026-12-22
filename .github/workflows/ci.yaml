@@ -6,17 +6,29 @@ on:
     tags: ["v*"]
   pull_request:
 
+# A job that needs more says so itself.
+permissions:
+  contents: read
+
 jobs:
+  actionlint:
+    uses: elcuaderno/.github/.github/workflows/actionlint.yaml@main # zizmor: ignore[unpinned-uses]
+
   test:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Nothing this job builds is released.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 # zizmor: ignore[cache-poisoning]
         with:
           node-version: lts/*
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: extractions/setup-just@v4
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.60.0
       # The command table's copy is held to the spec's on daftar-linux
       # (`CommandTableTests.theCopyIsTheSpecs`): on the branch of the same
       # name when there is one, as a shared feature has one branch in each
@@ -39,29 +51,76 @@ jobs:
       - run: just app
       - name: The App Intents metadata is in the app
         run: test -s build/Daftar.app/Contents/Resources/Metadata.appintents/extract.actionsdata
+      # A lower one in Info.plist lets an older macOS open an app it cannot run.
+      - name: Info.plist asks for the macOS the app is built for
+        run: |
+          built=$(vtool -show-build build/Daftar.app/Contents/MacOS/Daftar | awk '$1 == "minos" { print $2 }')
+          test "$(plutil -extract LSMinimumSystemVersion raw build/Daftar.app/Contents/Info.plist)" = "$built"
+      # A high advisory against a library of the reader page fails the job.
+      - run: npm audit --audit-level=high
+        working-directory: web
 
-  release:
+  app:
+    # The release's zip. The build runs the code of every Swift and npm
+    # package, so it has no token that writes: `release` publishes what it
+    # uploads, and builds nothing.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: macos-26
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
-      - uses: extractions/setup-just@v4
+          # A release is built from the lock file, never from a cache.
+          package-manager-cache: false
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.60.0
       - name: The tag matches VERSION
         run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
       - run: just app
       - run: ditto -c -k --keepParent build/Daftar.app "Daftar-$(cat VERSION).zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Daftar
+          path: Daftar-*.zip
+          if-no-files-found: error
+
+  release:
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # The attestation: a signing certificate for this run, and its record.
+      id-token: write
+      attestations: write
+    steps:
+      # ditto's zip keeps the app's modes and links inside it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Daftar
+      - name: The checksum, for `shasum -a 256 -c`
+        run: |
+          zip="Daftar-${GITHUB_REF_NAME#v}.zip"
+          sha256sum "$zip" > "$zip.sha256"
+      # `gh attestation verify <file> -R elcuaderno/daftar-mac` then says
+      # that this workflow made the file, and from which commit.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            Daftar-*.zip
+            Daftar-*.zip.sha256
       # GitHub fails a call now and then for some minutes: 0.9.0's upload
       # stopped half way and left an empty draft. Each call is tried again,
-      # and the release stays a draft until its zip is there and checked.
+      # and the release stays a draft until every file is there and checked.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          # There is no checkout for gh to read the repository from.
+          GH_REPO: ${{ github.repository }}
         run: |
           retry() {
             for wait in 10 20 40 80 0; do
@@ -71,15 +130,17 @@ jobs:
               sleep "$wait"
             done
           }
-          zip="Daftar-$(cat VERSION).zip"
           tag="$GITHUB_REF_NAME"
+          zip="Daftar-${tag#v}.zip"
           # A create that made the release and then failed is not made twice.
           draft() { gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --verify-tag --title "$tag" --generate-notes; }
           retry draft
-          retry gh release upload "$tag" "$zip" --clobber
+          retry gh release upload "$tag" "$zip" "$zip.sha256" --clobber
           # What is on the release is what was built.
-          want=$(shasum -a 256 "$zip" | cut -d' ' -f1)
-          retry sh -c "gh release view '$tag' --json assets -q '.assets[] | select(.name == \"$zip\") | .digest' | grep -qx 'sha256:$want'"
+          for file in "$zip" "$zip.sha256"; do
+            want=$(sha256sum "$file" | cut -d' ' -f1)
+            retry sh -c "gh release view '$tag' --json assets -q '.assets[] | select(.name == \"$file\") | .digest' | grep -qx 'sha256:$want'"
+          done
           retry gh release edit "$tag" --draft=false --latest
 
   brew:
