@@ -186,6 +186,8 @@ jobs:
           sha256=${digest#sha256:}
           test ${#sha256} -eq 64
           sed -i -E "s/^  version \".*\"/  version \"$version\"/; s/^  sha256 \".*\"/  sha256 \"$sha256\"/" Casks/daftar.rb
+          # Until 0.38.8 the cask said macOS 15; the app needs 26, and `brew audit` holds the two together.
+          sed -i "s/^  depends_on macos: :sequoia/  depends_on macos: :tahoe/" Casks/daftar.rb
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "daftar $version"
           # The tap's own bump, or the Linux release, may have pushed meanwhile.
           retry sh -c 'git pull -q --rebase && git push -q'
