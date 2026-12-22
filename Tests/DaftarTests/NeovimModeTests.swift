@@ -575,6 +575,30 @@ let hasNeovim = NeovimClient.locate() != nil
         view.hideNeovimMenu()
     }
 
+    @Test func voiceOverHearsNeovimsMenuAndCommandLine() async throws {
+        var said: [String] = []
+        view.extras.speaker.say = { said.append($0) }
+        let items = [NeovimMenu.Item(word: "alpha", detail: "buffer"), NeovimMenu.Item(word: "beta", detail: "")]
+        view.showNeovimMenu(items, selected: -1, forCommandLine: false)
+        #expect(await eventually { said == ["Completions, 2 rows"] })
+        view.selectNeovimMenu(0)
+        #expect(await eventually { said.last == "alpha, buffer, 1 of 2" })
+        let rows = try #require(view.extras.menu?.accessibilityChildren() as? [DrawnRow])
+        #expect(rows.map { $0.accessibilityLabel() } == ["alpha, buffer", "beta"] && rows[0].isAccessibilitySelected())
+        view.hideNeovimMenu()
+        // The command line says that it opened, not each letter.
+        let container = try #require(window.contentView as? EditorContainer)
+        said = []
+        container.say = { said.append($0) }
+        container.setCommandLine(.init(prefix: ":", text: "", position: 0))
+        container.setCommandLine(.init(prefix: ":", text: "w", position: 1))
+        #expect(said == ["Command line"] && container.commandPanel?.accessibilityValue() as? String == ":w")
+        container.setCommandLine(nil)
+        container.setStatus("written", mode: "NORMAL")
+        container.setStatus("written", mode: "NORMAL")
+        #expect(said == ["Command line", "written"])
+    }
+
     @Test func controlKeysAndVisualSelection() async throws {
         controller.load("Note.md")
         let session = try #require(controller.session)

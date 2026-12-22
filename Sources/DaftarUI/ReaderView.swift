@@ -578,7 +578,7 @@ struct ReaderView: NSViewRepresentable {
             case "openExternal":
                 // The picture on screen, never a path the page names.
                 guard let path = shown?.path, Vault.isImage(path), let url = parent.store.url(of: path) else { return }
-                NSWorkspace.shared.open(url)
+                NSWorkspace.shared.openOutside(url)
             case "folds":
                 // Where notes open folded, "none shut" is a choice to keep too.
                 if let shown, shown.text == nil, let folds = body["folds"] as? [String] {

@@ -6,6 +6,7 @@
 // colours are worked out from reader.css as the page paints them
 // (`css.mjs`), so a palette or a rule changed later is measured again.
 
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { all, palettes, styleOf, scope, paint, over, contrast } from "./css.mjs";
@@ -26,6 +27,18 @@ function ground(palette, vars, ...layers) {
     at = over(paint(background, vars), at);
   }
   return at;
+}
+
+/** What a highlight can hold, by the rules that colour each: every one reads on the tint. A tag has no ground of its own there. */
+const inMark = { words: "mark", bold: "mark strong", "a link": "mark a:not(.tag)", "a tag": "mark a.tag" };
+
+function markReads(colour, name, vars, on, where) {
+  for (const [what, selector] of Object.entries(inMark)) {
+    const { color } = styleOf(selector);
+    assert.ok(color, `${selector} has no colour in reader.css`);
+    reads(`${what} in a ${colour || "plain"} highlight${where}`, paint(color === "inherit" ? "var(--text)" : color, vars), on, name);
+  }
+  reads(`a link to no note in a ${colour || "plain"} highlight${where}`, words(vars, "a.internal-link.is-unresolved"), on, name);
 }
 
 /** The colour [selectors] give their words, under [vars]. */
@@ -91,7 +104,7 @@ test("a callout's chips and highlights read on its tint and their own", () => {
       }
       for (const colour of highlights) {
         const markVars = scope(vars, "mark", ...(colour ? [`mark[data-highlight="${colour}"]`] : []));
-        reads(`a ${colour || "plain"} highlight in ${kind}`, paint("var(--text)", markVars), over(paint(styleOf("mark").background, markVars), tint), name);
+        markReads(colour, name, markVars, over(paint(styleOf("mark").background, markVars), tint), ` in ${kind}`);
       }
       reads(`an epic's link in ${kind}`, words(vars, "a", "a.internal-link"), over(paint(styleOf(".task-epic").background, vars), tint), name);
     }
@@ -115,9 +128,38 @@ test("a highlight's words read on each of its colours", () => {
   for (const colour of colours) {
     for (const [name, palette] of Object.entries(palettes)) {
       const vars = scope(palette, "mark", ...(colour ? [`mark[data-highlight="${colour}"]`] : []));
-      reads(`a ${colour || "plain"} highlight`, paint("var(--text)", vars), ground(palette, vars, ["mark"]), name);
+      markReads(colour, name, vars, ground(palette, vars, ["mark"]), "");
     }
   }
+});
+
+test("a highlight in muted words takes the text's colour", () => {
+  // A done task, a footnote and a figure's caption are muted: on the tint they fell under 4.5:1.
+  const rule = all.find((one) => !one.media && one.selector === ":is(li.task-list-item.is-checked, .footnotes, figcaption) mark");
+  assert.match(rule?.body ?? "", /color: var\(--text\)/);
+});
+
+test("under more contrast each highlight's colour has a line of its own kind", () => {
+  const more = all.filter((rule) => rule.media.includes("prefers-contrast: more") && rule.selector.startsWith("mark[data-highlight"));
+  const kinds = more.filter((rule) => rule.selector.includes("=")).map((rule) => rule.body.trim());
+  assert.equal(kinds.length, 5);
+  assert.equal(new Set(kinds).size, 5);
+  // Without it, the colour is only a tint.
+  assert.equal(styleOf("mark", 'mark[data-highlight="red"]')["text-decoration"], undefined);
+});
+
+test("a message in red reads, and a status's box is told from the page", () => {
+  const statuses = [...readFileSync(new URL("../build.mjs", import.meta.url), "utf8").matchAll(/^ {2}\["(.)", "[\w-]+", "(--[\w-]+)"\]/gm)];
+  assert.ok(statuses.length >= 5, `${statuses.length} statuses in build.mjs`);
+  for (const [name, palette] of Object.entries(palettes)) {
+    const vars = scope(palette);
+    reads("a find with no match", words(vars, ".find-bar.is-empty .find-count"), ground(palette, vars, [".find-bar"]), name);
+    reads("a canvas's missing file", words(vars, ".canvas-missing"), ground(palette, vars, [".canvas-node"]), name);
+    reads("a diagram's mistake", words(vars, "pre.mermaid.mermaid-error"), page(palette), name);
+    for (const [, status, colour] of statuses) reads(`the box of [${status}]`, paint(vars[colour], vars), page(palette), name, 3);
+  }
+  // A link faded with opacity is under what its colour was measured at.
+  for (const faded of [".query-source", ".embed-anchor"]) assert.equal(styleOf(faded).opacity, undefined, faded);
 });
 
 test("code reads on the code's ground, every colour of it", () => {

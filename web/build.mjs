@@ -50,9 +50,10 @@ await build({
 // colour is a CSS value and follows the theme.
 const statuses = [
   [" ", "square", "--list-marker"],
-  ["x", "square-check-big", "--done-color"],
-  ["X", "square-check-big", "--done-color"],
-  ["-", "square-x", "--done-color"],
+  // Not the palette's done colour, which is 2.6:1 in naz: a box needs 3:1.
+  ["x", "square-check-big", "--text-muted"],
+  ["X", "square-check-big", "--text-muted"],
+  ["-", "square-x", "--text-muted"],
   ["/", "square-dot", "--accent"],
   // In Review, as the vault names `[r]`: under way, as the editor draws it, and not the unknown status's dashed box.
   ["r", "square-dot", "--purple"],

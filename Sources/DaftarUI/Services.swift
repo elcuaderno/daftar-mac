@@ -104,6 +104,20 @@ final class DaftarServices: NSObject {
     }
 }
 
+extension NSWorkspace {
+    /// Opens the vault's file at [url] in the app the system gives it to when
+    /// `Vault.outsideFile` says it is a document. Any other file could run,
+    /// from a link in a note or a `daftar://` address, so it is only shown
+    /// in Finder.
+    func openOutside(_ url: URL) {
+        if let file = Vault.outsideFile(url) {
+            open(file)
+        } else {
+            activateFileViewerSelecting([url])
+        }
+    }
+}
+
 extension VaultStore {
     /// Adds [line] to the scratchpad (`scratchpad.note`), made when it is
     /// not there, at the end of [day]'s `## YYYY-MM-DD` section, made at the

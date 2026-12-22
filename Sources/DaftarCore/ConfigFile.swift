@@ -349,6 +349,10 @@ public struct ConfigFile: Sendable, Equatable {
         nvim_config = "user"
 
         [git]
+        # `daftar-cli doctor` says when git runs its hooks from a folder the
+        # repository tracks (core.hooksPath), as whoever can push can then run a
+        # program here. false when that is your choice; a vault cannot set it.
+        tracked_hooks_note = true
         # Minutes between commit-pull-push runs; 0 is off. Keep it off while
         # Obsidian's git plugin syncs the same folder.
         sync_interval = 0

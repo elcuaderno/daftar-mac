@@ -497,9 +497,9 @@ struct TaskEditSheet: View {
                 .font(.callout.weight(on ? .semibold : .regular))
                 .lineLimit(1)
                 .fixedSize()
-                .foregroundStyle(on ? .white : color)
+                .foregroundStyle(on ? Palette.onFill : color)
                 .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(on ? AnyShapeStyle(color.gradient) : AnyShapeStyle(color.opacity(0.12)), in: Capsule())
+                .background(on ? color : color.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
         // The filled pill is the choice: VoiceOver hears it as selected.

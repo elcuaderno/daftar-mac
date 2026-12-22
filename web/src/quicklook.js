@@ -3,7 +3,7 @@
 // JavaScriptCore and hands Quick Look the finished HTML. No DOM here: what
 // reader.js does to the page after `render` is done on the string.
 
-import { render, hue, languageColor, setRemoteImages } from "./render.js";
+import { render, hue, languageColor, setRemoteImages, writtenInPersian } from "./render.js";
 import { codeLabel, codePanel } from "./controls.js";
 
 function escapeHtml(text) {
@@ -44,8 +44,9 @@ export function preview({ title = "", text = "", path = "", links = {}, properti
       `<pre${pre}><code${code}>${inner}</code></pre></div>`
     );
   });
-  const rows = properties.map(([key, value]) => `<tr><th>${escapeHtml(key)}</th><td dir="auto">${escapeHtml(value)}</td></tr>`).join("");
-  return `<h1 class="inline-title" dir="${RTL_FIRST.test(title) ? "rtl" : "auto"}">${escapeHtml(title)}</h1>` + (rows ? `<table class="properties">${rows}</table>` : "") + body;
+  const language = (words) => (writtenInPersian(String(words)) ? ' lang="fa"' : "");
+  const rows = properties.map(([key, value]) => `<tr><th>${escapeHtml(key)}</th><td dir="auto"${language(value)}>${escapeHtml(value)}</td></tr>`).join("");
+  return `<h1 class="inline-title" dir="${RTL_FIRST.test(title) ? "rtl" : "auto"}"${language(title)}>${escapeHtml(title)}</h1>` + (rows ? `<table class="properties">${rows}</table>` : "") + body;
 }
 
 // What the extension calls, with the note as JSON.

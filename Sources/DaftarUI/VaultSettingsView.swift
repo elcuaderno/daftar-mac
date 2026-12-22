@@ -18,6 +18,8 @@ struct CloneSettingsRows: View {
     /// The public key of the key in use, shown to copy to the remote.
     @ViewState private var publicKey: String?
     @ViewState private var generating = false
+    /// The question about a clone whose git is off is open.
+    @ViewState private var asking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -25,10 +27,21 @@ struct CloneSettingsRows: View {
                 if part == "git.read_only" { readOnly(clone) } else { git(clone) }
             } else {
                 LabeledContent(part == "git.read_only" ? "Read-only" : "Address") {
-                    Text(store.isRepository ? "Reading…" : "Not a Git repository").subdued()
+                    if store.gitWaits.isEmpty {
+                        Text(store.isRepository ? "Reading…" : "Not a Git repository").subdued()
+                    } else {
+                        HStack {
+                            Text("Git is off for this vault").subdued()
+                            if part != "git.read_only" {
+                                Button("Review…") { asking = true }
+                                    .help("Show what this clone's git settings run, and choose again")
+                            }
+                        }
+                    }
                 }
             }
         }
+        .sheet(isPresented: $asking) { GitTrustSheet() }
         .task(id: store.root) { await load() }
         .onChange(of: store.readOnly) { Task { await load() } }
         .onChange(of: store.isRepository) { Task { await load() } }

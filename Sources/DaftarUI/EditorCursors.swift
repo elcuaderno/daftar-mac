@@ -27,6 +27,8 @@ final class EditorExtras {
     var linkHover: LinkHover?
     /// A key was pressed since the pointer last moved: no card opens under a still pointer.
     var keySincePointer = false
+    /// What VoiceOver hears of the list that shows: one is open at a time.
+    let speaker = ListSpeaker()
     /// Neovim's completion menu while it shows (`NeovimMenu.swift`).
     var menu: NeovimMenu?
     /// Neovim mode's cursor, block or bar, that slides (`NeovimOverlays.swift`).

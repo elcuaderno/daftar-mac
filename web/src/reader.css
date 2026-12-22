@@ -30,6 +30,9 @@
      text: on the tint the palette's own grey falls under 4.5:1. */
   --muted-on-tint: color-mix(in srgb, var(--text-muted) 70%, var(--text));
   --strong-on-tint: color-mix(in srgb, var(--strong-color) 85%, var(--text));
+  /* Red for words (no match, not in the vault, a mistake in a diagram or in
+     TeX), taken toward the text: naz's own red is 3.6:1 on the panel. */
+  --error-ink: color-mix(in srgb, var(--red) 70%, var(--text));
   /* How much of its own colour a chip's words keep (a tag, a date, a
      priority; the rest is the text), and how strong a highlight is. A
      callout takes both down: there a chip's tint lies over the callout's. */
@@ -284,7 +287,15 @@ p, li { text-wrap: pretty; }
 /* A highlight is its colour at 24% (20% in a callout) under the words: at
    32% naz's light words lost their contrast on the bright tints, and
    Daylight's tints were muddy. */
-mark { background: color-mix(in oklch, var(--highlight-bg) var(--mark-tint), transparent); color: inherit; border-radius: 3px; padding: 0.05em 0.15em; }
+mark { background: color-mix(in oklch, var(--highlight-bg) var(--mark-tint), transparent); color: inherit; border-radius: 3px; padding: 0.05em 0.15em; --text-muted: var(--text); }
+/* On the tint, bold words, links and muted words fell under 4.5:1 in their
+   own colours: they take the text's, and keep the weight and an underline. */
+mark strong, mark a:not(.tag) { color: inherit; }
+mark a:not(.tag) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
+mark a.internal-link:not(.attachment) { text-decoration-color: currentColor; }
+/* A tag's own tint on a third ground read in no mix: here its colour is its outline. */
+mark a.tag { color: inherit; background: none; box-shadow: inset 0 0 0 1px var(--tag-color); }
+:is(li.task-list-item.is-checked, .footnotes, figcaption) mark { color: var(--text); }
 hr { height: 1px; border: none; background: var(--rule-color); margin: 2em 0; }
 del { color: var(--strike-color); }
 
@@ -435,7 +446,7 @@ figure.figure .figure-number { color: var(--accent); font-weight: 600; }
 }
 /* An embed's title is a link to where its text is from: the note, then the heading. */
 .embed-title { display: block; width: fit-content; max-width: 100%; font-size: 0.8em; color: var(--text-muted); margin-bottom: 0.3em; }
-.embed-anchor { font-weight: 500; opacity: 0.85; }
+.embed-anchor { font-weight: 500; }
 /* An embed is never an empty box: while its note is asked for it says so, on
    the line its first line will take, so the page does not jump when it comes.
    Only the page sets `is-loading`: Quick Look fills no embed, and shows its title alone. */
@@ -447,7 +458,7 @@ figure.figure .figure-number { color: var(--accent); font-weight: 600; }
 .math-block { overflow-x: auto; margin: 0 0 1em; }
 pre.mermaid { background: none; text-align: center; }
 pre.mermaid:not([data-processed]) { color: transparent; }
-pre.mermaid.mermaid-error { color: var(--red); text-align: left; }
+pre.mermaid.mermaid-error { color: var(--error-ink); text-align: left; }
 
 .footnotes { font-size: 0.88em; color: var(--text-muted); }
 
@@ -457,7 +468,7 @@ pre.mermaid.mermaid-error { color: var(--red); text-align: left; }
 .query-group.level-1 { margin-inline-start: -0.8em; color: var(--h3-color); font-weight: 600; }
 .query-group.level-2 { margin-inline-start: 0; color: var(--text-muted); }
 .query-dates { font-size: 0.8em; color: var(--text-muted); white-space: nowrap; }
-.query-source { font-size: 0.8em; opacity: 0.8; }
+.query-source { font-size: 0.8em; }
 .query-count, .query-empty { list-style: none; margin: 0.6em 0 0 -1.6em; font-size: 0.8em; color: var(--text-muted); }
 .query-warning ul { margin: 0.3em 0 0; }
 .footnotes-sep { border-top: 1px solid var(--rule-color); }
@@ -513,11 +524,14 @@ pre code { color: var(--code-text); }
 /* A picture clicked to see it large, zoomed and panned by `PanZoom`
    (viewer.js), which places it; a click on the backdrop or Escape closes it. */
 #note img, #note pre.mermaid svg { cursor: zoom-in; }
+/* It is a modal `<dialog>`, over the whole window: without a dialog's own box. */
 .zoom {
   position: fixed; inset: 0; z-index: 100; overflow: hidden; cursor: zoom-out; touch-action: none;
+  width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: none; color: inherit;
   background: color-mix(in srgb, var(--background) 92%, transparent);
   backdrop-filter: blur(6px);
 }
+.zoom::backdrop { background: none; }
 .zoom > img, .zoom > svg { border: none; border-radius: 6px; cursor: default; user-select: none; -webkit-user-drag: none; }
 .zoom.is-pannable > img, .zoom.is-pannable > svg { cursor: grab; }
 .zoom.is-panning > img, .zoom.is-panning > svg { cursor: grabbing; }
@@ -557,7 +571,7 @@ pre code { color: var(--code-text); }
 .image-bar button:hover { border-color: var(--accent); color: var(--accent); }
 .image-bar button:disabled { opacity: 0.5; cursor: default; }
 .image-percent { min-width: 4.2em; text-align: center; font-size: 0.85em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.image-external { margin-left: 0.6em; }
+.image-external, .image-close { margin-left: 0.6em; }
 
 /* ==========================================================================
    Colour. Everything below takes the palette above, so naz and Daylight
@@ -791,7 +805,7 @@ iframe.media-pdf { width: 100%; height: 75vh; border: 1px solid var(--table-hair
   -webkit-mask: var(--icon-search) center / contain no-repeat;
 }
 .find-count { color: var(--text-muted); font-size: 0.85em; font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: end; }
-.find-bar.is-empty .find-count { color: var(--red); }
+.find-bar.is-empty .find-count { color: var(--error-ink); }
 .find-bar button { background: none; border: none; padding: 0.3em; border-radius: 6px; cursor: pointer; }
 .find-bar button:hover { background: color-mix(in oklch, var(--accent) 16%, transparent); }
 .find-bar button::before { content: ""; background: var(--text-muted); }
@@ -843,7 +857,7 @@ a.query-source {
   color: var(--accent);
   background: var(--panel);
 }
-.base-group-count { color: var(--accent); background: color-mix(in oklch, var(--accent) 18%, transparent); border-radius: 1em; padding: 0 0.5em; }
+.base-group-count { color: color-mix(in srgb, var(--accent) 70%, var(--text)); background: color-mix(in oklch, var(--accent) 18%, transparent); border-radius: 1em; padding: 0 0.5em; }
 .base-table td.numeric { color: var(--aqua); font-weight: 500; }
 .base-table input[type=checkbox] { accent-color: var(--spring-green); }
 .base-query .query-count, .base-file .query-count { color: var(--accent); }
@@ -959,6 +973,8 @@ li.task-list-item.is-checked > p > .task-line > :is(.query-date:not(.is-done, .i
 #note table:not(.properties):not(.base-table) thead th, #table-head th { cursor: pointer; }
 .sort-mark { margin-inline-start: 0.35em; color: var(--accent); font-size: 0.8em; font-weight: 600; user-select: none; }
 .preview .sort-mark { display: none; }
+/* The keyboard's focus is drawn inside what scrolls in its own box, which would cut it. */
+th:focus-visible, table:focus-visible, .math-block:focus-visible { outline-offset: -2px; }
 .preview thead th { cursor: auto; }
 
 /* The soft change between two notes: the page's own crossfade, 120 ms, with no movement. */
@@ -1125,7 +1141,7 @@ a.detected:hover { color: var(--link-color, var(--accent)); }
   position: absolute; bottom: 100%; left: 0; margin-bottom: 4px; max-width: 100%;
   font-size: 0.8em; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.canvas-file-name.is-missing, .canvas-missing { color: var(--red); }
+.canvas-file-name.is-missing, .canvas-missing { color: var(--error-ink); }
 .canvas-link-card {
   display: flex; flex-direction: column; gap: 0.2em; text-decoration: none !important;
   padding: 0.5em 0.7em; border-radius: 6px; background: var(--panel);
@@ -1170,10 +1186,11 @@ a.detected:hover { color: var(--link-color, var(--accent)); }
    Tab order, and Reduce Motion and Increase Contrast are kept.
    ========================================================================== */
 
-/* Read by VoiceOver, not drawn. */
+/* Read by a screen reader, not drawn, and not in what is copied. */
 .sr-only {
   position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+  -webkit-user-select: none; user-select: none;
 }
 
 :focus { outline: none; }
@@ -1214,6 +1231,13 @@ a.detected:hover { color: var(--link-color, var(--accent)); }
 @media (prefers-contrast: more) {
   :root { --text-faint: var(--text-muted); --rule-color: var(--text-muted); --table-hairline: var(--text-muted); }
   .heading-link, .fold-toggle { color: var(--text-muted); }
+  /* A highlight's colour is a meaning: a line of its own kind says it too, not the hue alone. */
+  mark[data-highlight] { text-decoration: underline 2px var(--highlight-bg); text-underline-offset: 0.3em; }
+  mark[data-highlight="red"] { text-decoration-style: wavy; }
+  mark[data-highlight="orange"] { text-decoration-style: dashed; }
+  mark[data-highlight="yellow"] { text-decoration-line: overline underline; }
+  mark[data-highlight="blue"] { text-decoration-style: dotted; }
+  mark[data-highlight="purple"] { text-decoration-style: double; }
 }
 
 /* The block a `[[Note#^id]]` link names, marked a moment when the link opens it. */

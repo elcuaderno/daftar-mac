@@ -47,8 +47,9 @@ final class SlashList: NSView {
         rows.layer?.cornerRadius = 11
         rows.layer?.masksToBounds = true
         addSubview(rows)
+        setAccessibilityElement(true)
         setAccessibilityRole(.list)
-        setAccessibilityLabel("Slash commands")
+        setAccessibilityLabel(Self.name)
         show(bar)
     }
 
@@ -117,6 +118,22 @@ final class SlashList: NSView {
         return nil
     }
 
+    static let name = "Slash commands"
+
+    /// A row as VoiceOver says it: its title and its group.
+    static func spoken(_ snippet: Snippet) -> String { "\(snippet.title), \(snippet.group)" }
+
+    /// The rows; a group's header is said with each row of it.
+    override func accessibilityChildren() -> [Any]? {
+        frames().compactMap { line, frame -> DrawnRow? in
+            guard case .row(let index) = line, bar.rows.indices.contains(index) else { return nil }
+            let snippet = bar.rows[index]
+            return DrawnRow(Self.spoken(snippet), in: self, frame: frame.offsetBy(dx: 1, dy: 1 - scrolled), selected: index == bar.chosen) { [weak self] in
+                self?.textView?.insertSlash(snippet)
+            }
+        }
+    }
+
     /// A click on a row inserts it. The keys stay in the text.
     override func mouseDown(with event: NSEvent) {
         guard let index = row(at: convert(event.locationInWindow, from: nil)), bar.rows.indices.contains(index) else { return }
@@ -132,7 +149,7 @@ final class SlashList: NSView {
             guard frame.intersects(dirty) else { continue }
             switch line {
             case .header(let group):
-                let text = NSAttributedString(string: group, attributes: [.font: NSFont.systemFont(ofSize: em * 0.82, weight: .semibold), .foregroundColor: NSPalette.faint])
+                let text = NSAttributedString(string: group, attributes: [.font: NSFont.systemFont(ofSize: em * 0.82, weight: .semibold), .foregroundColor: NSPalette.secondaryText])
                 text.draw(at: NSPoint(x: 12, y: frame.maxY - text.size().height - 3))
             case .row(let index):
                 guard bar.rows.indices.contains(index) else { continue }
@@ -149,7 +166,7 @@ final class SlashList: NSView {
                     let box = NSSize(width: size.width * scale, height: size.height * scale)
                     icon.draw(in: NSRect(x: 12 + (16 - box.width) / 2, y: frame.midY - box.height / 2, width: box.width, height: box.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 }
-                let group = NSAttributedString(string: snippet.group, attributes: [.font: small, .foregroundColor: NSPalette.faint])
+                let group = NSAttributedString(string: snippet.group, attributes: [.font: small, .foregroundColor: index == bar.chosen ? NSPalette.text : NSPalette.secondaryText])
                 let groupSize = group.size()
                 group.draw(at: NSPoint(x: frame.maxX - 12 - groupSize.width, y: frame.midY - groupSize.height / 2))
                 let paragraph = NSMutableParagraphStyle()
@@ -198,6 +215,7 @@ extension NoteTextView {
         extras.slash = nil
         extras.slashList?.removeFromSuperview()
         extras.slashList = nil
+        extras.speaker.closes()
     }
 
     /// The text or the caret changed: the bar filters by what is typed
@@ -217,6 +235,7 @@ extension NoteTextView {
     private func showSlashList() {
         guard let bar = extras.slash, !bar.rows.isEmpty, let slash = letterCaret(at: bar.slash) else {
             extras.slashList?.isHidden = true
+            extras.speaker.closes()
             return
         }
         let list = extras.slashList ?? {
@@ -233,6 +252,11 @@ extension NoteTextView {
         origin.x = max(visible.minX + 8, min(origin.x, visible.maxX - list.frame.width - 8))
         list.setFrameOrigin(origin)
         list.isHidden = false
+        speak(bar)
+    }
+
+    private func speak(_ bar: SlashBar) {
+        extras.speaker.shows(SlashList.name, rows: bar.rows.count, chosen: bar.choice.map(SlashList.spoken), at: bar.chosen)
     }
 
     /// The keys the bar uses while it shows rows: Down and Up (Ctrl+N and
@@ -250,6 +274,7 @@ extension NoteTextView {
             bar.move(by: selector == #selector(moveDown(_:)) ? 1 : -1)
             extras.slash = bar
             extras.slashList?.show(bar)
+            speak(bar)
             return true
         case #selector(insertNewline(_:)), #selector(insertTab(_:)):
             guard let choice = bar.choice else { return false }

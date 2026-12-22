@@ -38,8 +38,9 @@ final class CompletionList: NSView {
         rows.layer?.cornerRadius = 11
         rows.layer?.masksToBounds = true
         addSubview(rows)
+        setAccessibilityElement(true)
         setAccessibilityRole(.list)
-        setAccessibilityLabel(bar.kind == .tag ? "Tags" : "Links")
+        setAccessibilityLabel(name)
         show(bar, force: true)
     }
 
@@ -61,7 +62,23 @@ final class CompletionList: NSView {
         }
         reveal(bar.chosen)
         rows.needsDisplay = true
-        setAccessibilityValue(bar.choice?.title)
+    }
+
+    /// What the list is called.
+    var name: String { bar.kind == .tag ? "Tags" : "Links" }
+
+    /// A row as VoiceOver says it: its title and its folder or count.
+    static func spoken(_ item: LinkCompletion.Item) -> String {
+        let title = item.kind == .newNote ? "New note \(item.title)" : item.title
+        return [title, item.detail ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        bar.rows.enumerated().map { index, item in
+            DrawnRow(Self.spoken(item), in: self, frame: frame(of: index).offsetBy(dx: 1, dy: 1 - scrolled), selected: index == bar.chosen) { [weak self] in
+                self?.write(index)
+            }
+        }
     }
 
     private var contentHeight: CGFloat { CGFloat(bar.rows.count) * Self.rowHeight }
@@ -96,6 +113,10 @@ final class CompletionList: NSView {
     /// A click on a row writes it. The keys stay in the text.
     override func mouseDown(with event: NSEvent) {
         guard let index = row(at: convert(event.locationInWindow, from: nil)) else { return }
+        write(index)
+    }
+
+    private func write(_ index: Int) {
         var bar = bar
         bar.choose(index)
         textView?.insertChosenCompletion(bar)
@@ -135,7 +156,7 @@ final class CompletionList: NSView {
             truncating.lineBreakMode = .byTruncatingHead
             var detailWidth: CGFloat = 0
             if let detail = item.detail, !detail.isEmpty {
-                let text = NSAttributedString(string: detail, attributes: [.font: small, .foregroundColor: NSPalette.faint, .paragraphStyle: truncating])
+                let text = NSAttributedString(string: detail, attributes: [.font: small, .foregroundColor: index == bar.chosen ? NSPalette.text : NSPalette.secondaryText, .paragraphStyle: truncating])
                 let size = text.size()
                 // A long folder gives way to the title: at most 40% of the row, cut at its start.
                 detailWidth = min(size.width, (frame.width - 50) * 0.4)
@@ -176,6 +197,7 @@ extension NoteTextView {
         extras.linkBar = nil
         extras.linkList?.removeFromSuperview()
         extras.linkList = nil
+        extras.speaker.closes()
         completion = CompletionState()
     }
 
@@ -204,6 +226,7 @@ extension NoteTextView {
     private func showCompletionList() {
         guard let bar = extras.linkBar, !bar.rows.isEmpty, let start = letterCaret(at: bar.start) else {
             extras.linkList?.isHidden = true
+            extras.speaker.closes()
             return
         }
         let list = extras.linkList ?? {
@@ -220,6 +243,12 @@ extension NoteTextView {
         origin.x = max(visible.minX + 8, min(origin.x, visible.maxX - list.frame.width - 8))
         list.setFrameOrigin(origin)
         list.isHidden = false
+        speak(list)
+    }
+
+    private func speak(_ list: CompletionList) {
+        let bar = list.bar
+        extras.speaker.shows(list.name, rows: bar.rows.count, chosen: bar.choice.map(CompletionList.spoken), at: bar.chosen)
     }
 
     /// The keys the list uses while it shows rows: Down and Up (⌃N and ⌃P
@@ -236,6 +265,7 @@ extension NoteTextView {
             bar.move(by: selector == #selector(moveDown(_:)) ? 1 : -1)
             extras.linkBar = bar
             extras.linkList?.show(bar)
+            if let list = extras.linkList { speak(list) }
             return true
         case #selector(insertNewline(_:)), #selector(insertTab(_:)):
             guard bar.choice != nil else { return false }

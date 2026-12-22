@@ -61,6 +61,26 @@ import Testing
         #expect(PeriodicNotes(daily).path(for: Day(year: 2026, month: 11, day: 25)) == "2026-W48.md")
     }
 
+    /// The files of `.obsidian/` come with a shared vault: a path of theirs
+    /// that leads outside it is as not set, a link's target too.
+    @Test func aPathOfTheOldPlaceThatLeavesTheVaultIsAsNotSet() throws {
+        for folder in ["../media", "/tmp", "~/media", "a/../../b"] {
+            try write(".obsidian/app.json", "{\"attachmentFolderPath\": \"\(folder)\"}")
+            #expect(DaftarFolder.attachments(root) == "", "\(folder)")
+        }
+        try write(".obsidian/daily-notes.json", #"{"folder": "../out", "template": "../secret"}"#)
+        #expect(DailyNotes.read(root: root) == DailyNotes())
+        // `T.md` is a link out of the vault while `T` is nothing: the file that is read decides.
+        try write("Out/secret.md", "secret")
+        let vault = root.appending(path: "Vault")
+        try FileManager.default.createDirectory(at: vault.appending(path: ".obsidian"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: vault.appending(path: "T.md"), withDestinationURL: root.appending(path: "Out/secret.md"))
+        try write("Vault/.obsidian/daily-notes.json", #"{"folder": "Daily", "template": "T"}"#)
+        #expect(DailyNotes.read(root: vault) == DailyNotes(folder: "Daily"))
+        #expect(!Vault.holdsNote("T", in: vault) && Vault.holdsNote("Other", in: vault))
+        #expect(!ResolvedSettings.accepts(.string("T"), as: .note, root: vault))
+    }
+
     @Test func iconsFromTheFolder() throws {
         let json = #"{"fileIcons": {"Notes/A.md": {"icon": "lucide-book", "color": "cyan"}}}"#
         try write(Iconic.obsidianFile, json)

@@ -63,6 +63,18 @@ final class VaultStore {
     private(set) var lastSync: Date?
     private(set) var syncError: String?
     private(set) var isRepository = false
+    /// What the vault's clone has that could run a program, while the
+    /// person has not said yes to it (`GitTrust`): no git runs here until
+    /// then, and [isRepository] is false.
+    private(set) var gitWaits: [GitTrust.Item] = [] {
+        didSet {
+            guard let root else { return }
+            DaftarCLI.withoutGit.withLock { if gitWaits.isEmpty { _ = $0.remove(root.path) } else { $0.insert(root.path) } }
+        }
+    }
+    /// The question about [gitWaits] is open, for the window in front to show.
+    var gitAsked = false
+    @ObservationIgnored private var gitTrust: GitTrust.Book?
     /// The branch and how it stands, refreshed after each sync and file change.
     private(set) var gitStatus: Git.Status?
     /// A pull's rebase stopped on a conflict and is still open, or the
@@ -207,7 +219,7 @@ final class VaultStore {
     /// Whether the clone is read-only now, as its git config says. The
     /// answer is kept until that file changes, so asking is cheap.
     func refreshReadOnly() {
-        let now = root.map { isRepository && VaultEdits.isReadOnly($0) } ?? false
+        let now = root.map { (isRepository || !gitWaits.isEmpty) && VaultEdits.isReadOnly($0) } ?? false
         if now != readOnly { readOnly = now }
         if now, pushRefused { pushRefused = false }
         tellWritable()
@@ -408,6 +420,8 @@ final class VaultStore {
         taskGroupsMemo = []
         aheadMemo = nil
         isRepository = false
+        gitWaits = []
+        gitAsked = false
         gitStatus = nil
         rebasing = false
         unstashing = false
@@ -431,6 +445,8 @@ final class VaultStore {
         let url = url.standardizedFileURL
         if root != nil { leave() }
         root = url
+        // Before the vault is written to the list: the ones on it are the ones known.
+        readGitTrust()
         // Only a new vault is written: the file may say `~/org` for this one.
         if settings.vaultPath.map({ URL(filePath: $0).standardizedFileURL.path }) != url.path { settings.vaultPath = url.path }
         iconic = Iconic.load(url)
@@ -471,32 +487,97 @@ final class VaultStore {
                 self.checks.opened(url)
             }
         }
-        Task {
-            // The answer is of this vault: after a change of vault it is not the open one's.
-            let repository = await Git(root: url).isRepository()
+        Task { await startGit(url) }
+    }
+
+    /// The vault's git, when it is a repository the person trusts: what was
+    /// left open, the pull at launch, the status and the automatic sync.
+    private func startGit(_ url: URL) async {
+        // The answer is of this vault: after a change of vault it is not the open one's.
+        let repository = await Git(root: url).isRepository()
+        guard root == url else { return }
+        guard repository else { return tellWritable() }
+        guard await trustsGit(url), root == url else { return }
+        isRepository = true
+        tellWritable()
+        refreshReadOnly()
+        if readOnly {
+            // A read-only clone only fast-forwards; what another tool
+            // left open in it is the person's to mend in a shell.
+            if settings.pullOnLaunch { await run(checked: true) { _ = try await self.clone(url).pullOnly() } }
+        } else {
+            let stop = try? await Git(root: url).openStop()
             guard root == url else { return }
-            isRepository = repository
-            tellWritable()
-            guard isRepository else { return }
-            refreshReadOnly()
-            if readOnly {
-                // A read-only clone only fast-forwards; what another tool
-                // left open in it is the person's to mend in a shell.
-                if settings.pullOnLaunch { await run { _ = try await self.clone(url).pullOnly() } }
-            } else {
-                let stop = try? await Git(root: url).openStop()
-                guard root == url else { return }
-                if stop != nil {
-                    // A rebase left open, by Daftar or in a terminal, is shown, not pulled over.
-                    await refreshConflicts(show: true)
-                } else if settings.pullOnLaunch {
-                    await run { try await self.clone(url).pull() }
-                }
+            if stop != nil {
+                // A rebase left open, by Daftar or in a terminal, is shown, not pulled over.
+                await refreshConflicts(show: true)
+            } else if settings.pullOnLaunch {
+                await run(checked: true) { try await self.clone(url).pull() }
             }
-            guard root == url else { return }
-            await refreshStatus()
-            scheduleAutoSync()
         }
+        guard root == url else { return }
+        await refreshStatus()
+        scheduleAutoSync()
+    }
+
+    // MARK: Whether git may run here
+
+    /// Reads what the person answered for each vault, once. The vaults the
+    /// app knew before it asked are trusted.
+    private func readGitTrust() {
+        guard gitTrust == nil else { return }
+        let vaults = settings.vaults
+        keepGitTrust(GitTrust.Book.read(in: settings.stateDirectory, known: vaults.folders.map(vaults.path(of:))))
+    }
+
+    private func keepGitTrust(_ book: GitTrust.Book) {
+        guard book != gitTrust else { return }
+        gitTrust = book
+        book.write(in: settings.stateDirectory)
+    }
+
+    /// Whether git may run in the vault at [url]: its clone is read again,
+    /// and what the person has not seen opens the question. A no turns the
+    /// vault's git off.
+    private func trustsGit(_ url: URL) async -> Bool {
+        let items = await GitTrust.read(Git(root: url))
+        guard root == url, var book = gitTrust else { return false }
+        let answer = items.map { book.answer(for: $0, of: url.path) } ?? .refused
+        keepGitTrust(book)
+        if answer == .trusted {
+            gitWaits = []
+            return true
+        }
+        autoSync?.cancel()
+        syncSoon?.cancel()
+        isRepository = false
+        gitStatus = nil
+        gitWaits = items ?? []
+        refreshReadOnly()
+        if answer == .ask { gitAsked = true }
+        return false
+    }
+
+    /// The person's answer to the question about [gitWaits]. Yes starts the
+    /// vault's git; no is kept too, and Settings asks again.
+    func answerGit(_ yes: Bool) async {
+        gitAsked = false
+        guard let root, !gitWaits.isEmpty, var book = gitTrust else { return }
+        if yes { book.accept(gitWaits, of: root.path) } else { book.refuse(gitWaits, of: root.path) }
+        keepGitTrust(book)
+        if yes { await startGit(root) }
+    }
+
+    /// What the app itself wrote in the clone's config on the person's word
+    /// is not asked about: the items whose key starts with one of [keys].
+    private func trustOwn(_ keys: [String]) async {
+        guard let root, let items = await GitTrust.read(Git(root: root)), root == self.root, var book = gitTrust else { return }
+        let own = items.filter { item in keys.contains { item.key.hasPrefix($0) } }
+        guard !own.isEmpty else { return }
+        // The answer first: a vault known from before accepts all it has.
+        _ = book.answer(for: items, of: root.path)
+        book.accept(own, of: root.path)
+        keepGitTrust(book)
     }
 
     private func loadHidden(_ url: URL) {
@@ -542,7 +623,8 @@ final class VaultStore {
     /// The folder at [path] in the shown tree; "" is the vault itself.
     func folder(_ path: String) -> [TreeNode]? { Vault.folder(path, in: tree) }
 
-    /// For tests: the vault indexed before this returns, with no watcher and no git.
+    /// For tests: the vault indexed before this returns, with no watcher and
+    /// no git, and trusted as a vault known from before.
     func openSynchronously(_ url: URL) {
         root = url.standardizedFileURL
         loadHidden(url)
@@ -561,6 +643,7 @@ final class VaultStore {
         index = Vault.index(url, search: search)
         treeBook.prune(to: TreeExpansion.folders(in: index.tree))
         isRepository = FileManager.default.fileExists(atPath: url.appending(path: ".git").path)
+        gitTrust = GitTrust.Book(known: [url.standardizedFileURL.path])
         refreshReadOnly()
         revision += 1
     }
@@ -1897,10 +1980,16 @@ final class VaultStore {
         if let brought, !quiet { report(brought ? "Pulled" : "Up to date", brought ? .success : .info) }
     }
 
-    private func run(_ work: () async throws -> Void) async {
-        guard isRepository, !syncing else { return }
+    /// Runs a sync or a pull and says how it ended. The clone's config is
+    /// read again first, unless it was just [checked]: what is new in it
+    /// since the person's word asks again.
+    private func run(checked: Bool = false, _ work: () async throws -> Void) async {
+        guard let root, isRepository, !syncing else { return }
         syncing = true
         defer { syncing = false }
+        if !checked {
+            guard await trustsGit(root) else { return }
+        }
         do {
             try await work()
             lastSync = Date()
@@ -1933,7 +2022,7 @@ final class VaultStore {
             }
         }
         // The vault's own settings may have come with the pull.
-        if let root { readVaultSettings(root) }
+        if let root = self.root { readVaultSettings(root) }
         await refreshStatus()
     }
 
@@ -1980,6 +2069,7 @@ final class VaultStore {
         guard let root, isRepository else { return nil }
         do {
             try await clone(root).setLocalConfig(key, value)
+            await trustOwn([key.lowercased()])
             return nil
         } catch {
             return String(describing: error)
@@ -1992,6 +2082,7 @@ final class VaultStore {
         guard let root, isRepository else { return nil }
         do {
             try await clone(root).setAddress(address)
+            await trustOwn(["remote.", "branch."])
             return nil
         } catch {
             return (error as? LocalizedError)?.errorDescription ?? String(describing: error)

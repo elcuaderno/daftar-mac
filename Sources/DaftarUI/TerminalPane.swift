@@ -10,6 +10,10 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
     private(set) var view: LocalProcessTerminalView?
     private(set) var title = "Terminal"
     private var dark: Bool?
+    /// The view keeps its delegate weakly, so the session holds it.
+    private var gate: TerminalGate?
+    /// Hears that a program in the pane wrote the clipboard.
+    var copied: (() -> Void)?
 
     func view(in folder: URL?, dark: Bool) -> LocalProcessTerminalView {
         if let view {
@@ -19,6 +23,9 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
         let view = LocalProcessTerminalView(frame: .zero)
         view.font = Fonts.code(size: CGFloat(AppSettings.shared.terminalFontSize))
         view.processDelegate = self
+        let gate = TerminalGate(view: view) { [weak self] in self?.copied?() }
+        view.terminalDelegate = gate
+        self.gate = gate
         paint(view, dark: dark)
         start(view, in: folder)
         self.view = view
@@ -69,6 +76,7 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
         MainActor.assumeIsolated {
             view?.removeFromSuperview()
             view = nil
+            gate = nil
         }
     }
 
@@ -77,10 +85,74 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
     nonisolated func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
 }
 
+/// Stands between the terminal and its view, which would give the clipboard
+/// to any program that asks (OSC 52), one on a host reached with `ssh` or
+/// the text of a file shown with `cat` too. A read is never answered. A
+/// write is made, since Neovim and tmux copy so, and it is said, so the next
+/// paste is no surprise. Everything else goes on to the view, as SwiftTerm
+/// asks of a delegate that takes its place: read `TerminalViewDelegate`
+/// again when SwiftTerm is updated.
+@MainActor
+final class TerminalGate: TerminalViewDelegate {
+    private weak var view: LocalProcessTerminalView?
+    private let copied: () -> Void
+
+    init(view: LocalProcessTerminalView, copied: @escaping () -> Void) {
+        self.view = view
+        self.copied = copied
+    }
+
+    func clipboardRead(source: TerminalView) -> Data? { nil }
+
+    func clipboardCopy(source: TerminalView, content: Data) {
+        guard let view, !content.isEmpty else { return }
+        view.clipboardCopy(source: source, content: content)
+        copied()
+    }
+
+    func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+        view?.sizeChanged(source: source, newCols: newCols, newRows: newRows)
+    }
+    func setTerminalTitle(source: TerminalView, title: String) { view?.setTerminalTitle(source: source, title: title) }
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
+        view?.hostCurrentDirectoryUpdate(source: source, directory: directory)
+    }
+    func send(source: TerminalView, data: ArraySlice<UInt8>) { view?.send(source: source, data: data) }
+    func scrolled(source: TerminalView, position: Double) { view?.scrolled(source: source, position: position) }
+    func rangeChanged(source: TerminalView, startY: Int, endY: Int) { view?.rangeChanged(source: source, startY: startY, endY: endY) }
+    func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) { view?.requestOpenLink(source: source, request: request) }
+    func bell(source: TerminalView, style: BellStyle) { view?.bell(source: source, style: style) }
+    func progressReport(source: TerminalView, report: Terminal.ProgressReport) { view?.progressReport(source: source, report: report) }
+    func notification(source: TerminalView, title: String, body: String) { view?.notification(source: source, title: title, body: body) }
+    func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
+        view?.programStatusChanged(source: source, records: records)
+    }
+    func selectionFinished(source: TerminalView) { view?.selectionFinished(source: source) }
+    func iTermContent(source: TerminalView, content: ArraySlice<UInt8>) { view?.iTermContent(source: source, content: content) }
+
+    // Kitty's own clipboard protocol, which the view refuses: `processDelegate` offers nothing.
+    func kittyClipboardCapabilities(source: TerminalView) -> KittyClipboardCapabilities {
+        view?.kittyClipboardCapabilities(source: source) ?? []
+    }
+    func kittyClipboardAvailableMimeTypes(source: TerminalView, location: KittyClipboardLocation) -> [String]? {
+        view?.kittyClipboardAvailableMimeTypes(source: source, location: location)
+    }
+    func kittyClipboardRead(source: TerminalView, location: KittyClipboardLocation, mimeType: String) -> KittyClipboardReadResult? {
+        view?.kittyClipboardRead(source: source, location: location, mimeType: mimeType)
+    }
+    func kittyClipboardWrite(source: TerminalView, location: KittyClipboardLocation, content: KittyClipboardWriteContent) -> KittyClipboardWriteResult {
+        view?.kittyClipboardWrite(source: source, location: location, content: content) ?? .unsupported
+    }
+    func kittyClipboardRequestPermission(source: TerminalView, request: KittyClipboardPermissionRequest) -> KittyClipboardPermissionResult {
+        view?.kittyClipboardRequestPermission(source: source, request: request) ?? .deny
+    }
+}
+
 struct TerminalPane: NSViewRepresentable {
     var session: TerminalSession
     var folder: URL?
     @Environment(\.colorScheme) private var scheme
+    @Environment(VaultStore.self) private var store
 
     func makeNSView(context: Context) -> NSView {
         let holder = NSView()
@@ -93,6 +165,8 @@ struct TerminalPane: NSViewRepresentable {
     }
 
     private func attach(to holder: NSView) {
+        let store = store
+        session.copied = { [weak store] in store?.report("A program in the terminal copied to the clipboard", .info) }
         let view = session.view(in: folder, dark: scheme == .dark)
         guard view.superview !== holder else { return }
         view.removeFromSuperview()

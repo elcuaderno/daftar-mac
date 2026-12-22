@@ -2,11 +2,11 @@
 // what the person does with it. Every message to the app goes through
 // `post`, and the app calls `daftar.show` and `daftar.scrollTo`.
 
-import { render, renderInline, taskField, taskBlocked, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
+import { render, renderInline, writtenInPersian, isClosed, hue, languageColor, vaultUrl, escapeHtml, setRemoteImages, remoteImagesShown, pictureAddress, withoutRemotePictures, loadRemoteImage } from "./render.js";
 import { renderView } from "./bases.js";
 import { renderCanvas, bounds, fit } from "./canvas.js";
 import { isJalaliRule, isPersianText } from "./jalali.js";
-import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, baseTabs, canvasBar, zoomLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, linkHead, linkAddress, hintLabels, linkHint, HINT_LETTERS } from "./controls.js";
+import { codeHead, codePanel, codeWraps, findBar as findBarHtml, foldState, foldHint, taskChip, queryTask, sameBox, baseTabs, canvasBar, zoomLabel, ZOOM_HINT, diagramLabel, imageBar, imageInfo, sectionCrumbs, previewHead, footnoteLabel, footnoteWords, linkHead, linkAddress, addressOf, hintLabels, linkHint, HINT_LETTERS } from "./controls.js";
 import { headingPath, leftOut } from "./sectionbar.js";
 import { letters, wordStart, nearest, arrowStep } from "./caret.js";
 import { sortOrder, nextSort, sortMark, sortWord, keptSorts } from "./tablesort.js";
@@ -26,6 +26,19 @@ const onPage = { path: "" };
 
 function post(message) {
   app?.daftar?.postMessage({ ...message, note: onPage.path });
+}
+
+/** Whether a click asks for a new tab: with Command, or with Control where Control-click is not the second button's click. */
+const ON_MAC = /^Mac/.test(navigator.platform);
+const inNewTab = (event) => event.metaKey || (event.ctrlKey && !ON_MAC);
+
+/**
+ * The page's own control that [selector] names at [target], or null. What a
+ * note draws in a diagram is never one, whatever Mermaid lets its labels be.
+ */
+function control(target, selector) {
+  const found = target.closest?.(selector);
+  return found && !found.closest("pre.mermaid, .zoom") ? found : null;
 }
 
 let current = { path: "" };
@@ -89,25 +102,31 @@ function diagramTheme() {
   };
 }
 
-/** One diagram drawn, in place of its source. */
+/** One diagram drawn, in place of its source or of an older drawing. A source with a mistake stays, in red. */
 async function drawDiagram(mermaid, node) {
   // A note shown since: this diagram is off the page.
   if (!node.isConnected || node.dataset.processed) return;
-  // A picture shape asks its site while the diagram is laid out, before
-  // anything is in the page: with pictures from the web off, its address
-  // leaves the source. The page's policy refuses what this misses.
-  if (!remoteImagesShown()) node.textContent = withoutRemotePictures(node.textContent);
+  // Kept, so the diagram can be drawn again in other colours.
+  node.diagram ??= node.textContent;
   try {
-    await mermaid.run({ nodes: [node] });
+    // With pictures from the web off, a picture shape's address leaves the
+    // source, and the shape is drawn as a box with its label.
+    const { svg } = await mermaid.render(`diagram-${++diagrams.count}`, remoteImagesShown() ? node.diagram : withoutRemotePictures(node.diagram));
+    // Read apart from the page, where nothing is asked for: a picture the
+    // source kept is taken out before the page could ask its site for it.
+    const drawing = document.createElement("template");
+    drawing.innerHTML = svg;
+    dropRemotePictures(drawing.content);
     // Mermaid draws at the box's width up to its own (`max-width`): its own
     // is made its width, so a diagram wider than the measure can grow past
     // it (wide blocks) and is still scaled down to the box it is given.
-    const svg = node.querySelector(":scope > svg");
-    if (svg && /px$/.test(svg.style.maxWidth)) Object.assign(svg.style, { width: svg.style.maxWidth, maxWidth: "100%" });
+    const { style } = drawing.content.firstElementChild;
+    if (/px$/.test(style.maxWidth)) Object.assign(style, { width: style.maxWidth, maxWidth: "100%" });
+    node.replaceChildren(drawing.content);
   } catch (error) {
     node.classList.add("mermaid-error");
   }
-  dropRemotePictures(node);
+  node.dataset.processed = "true";
 }
 
 /**
@@ -118,7 +137,7 @@ async function drawDiagram(mermaid, node) {
  * at a time. A diagram drawn above the window changes the page's height
  * above what is read, so the page scrolls by as much and the text stays put.
  */
-const diagrams = { observer: null, queue: Promise.resolve() };
+const diagrams = { observer: null, queue: Promise.resolve(), count: 0 };
 
 function lazyDiagram(node) {
   diagrams.queue = diagrams.queue.then(async () => {
@@ -174,11 +193,23 @@ async function drawDiagrams(root) {
   for (const node of now) await drawDiagram(mermaid, node);
 }
 
+/** The diagrams on the page are drawn no more: the next `drawDiagrams` draws each again. What is drawn stays until then. */
+function forgetDiagrams() {
+  document.querySelectorAll("#note pre.mermaid[data-processed]:not(.mermaid-error)").forEach((node) => delete node.dataset.processed);
+}
+
+// Mermaid writes the palette's colours into the drawing: when the system
+// goes between dark and light, the words were left in the other one's.
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", async () => {
+  const main = document.getElementById("note");
+  forgetDiagrams();
+  await drawDiagrams(main);
+  decorate(main);
+});
+
 /**
- * A diagram can draw a picture from the web (an image shape, a label's
- * `<img>`). With pictures from the web off it is taken out: the page's
- * policy has already refused to ask for it, and a diagram has no place for
- * a placeholder.
+ * A diagram can draw a picture from the web (an image shape). With pictures
+ * from the web off it is taken out: a diagram has no place for a placeholder.
  */
 function dropRemotePictures(root) {
   if (remoteImagesShown()) return;
@@ -186,6 +217,14 @@ function dropRemotePictures(root) {
     const address = picture.getAttribute("href") ?? picture.getAttribute("xlink:href") ?? picture.getAttribute("src") ?? "";
     if (pictureAddress(address)?.remote !== false) picture.remove();
   });
+}
+
+/** [node]'s text without the words only a screen reader has (a highlight's colour, a field's name). */
+function drawnText(node) {
+  if (!node.querySelector?.(".sr-only")) return node.textContent;
+  const copy = node.cloneNode(true);
+  copy.querySelectorAll(".sr-only").forEach((words) => words.remove());
+  return copy.textContent;
 }
 
 /**
@@ -196,7 +235,7 @@ function heading(root, anchor) {
   const plain = (text) => text.replace(/[*_`=~[\]#|^:%]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
   const wanted = plain(anchor);
   const headings = [...root.querySelectorAll("[data-heading]")];
-  return headings.find((h) => plain(h.dataset.heading) === wanted) ?? headings.find((h) => plain(h.textContent) === wanted);
+  return headings.find((h) => plain(h.dataset.heading) === wanted) ?? headings.find((h) => plain(drawnText(h)) === wanted);
 }
 
 /**
@@ -293,6 +332,7 @@ async function fillQueries(root) {
       parts.push(`<div class="callout query-warning" data-callout="warning"><div class="callout-title">Not understood, so not applied</div><ul>${lines}</ul></div>`);
     }
     let open = [];
+    const today = new Date().toLocaleDateString("sv");
     for (const task of result.tasks) {
       task.groups.forEach((name, level) => {
         if (open[level] === name) return;
@@ -300,37 +340,7 @@ async function fillQueries(root) {
         open[level] = name;
         if (name) parts.push(`<div class="query-group level-${level}" dir="auto">${escape(name)}</div>`);
       });
-      const closed = task.closed ?? isClosed(task.status);
-      const checked = closed ? " checked" : "";
-      // Each date as a chip in its own colour; a due date in the past is red.
-      const today = new Date().toLocaleDateString("sv");
-      const jalali = isJalaliRule(task.recurring);
-      const persian = jalali || isPersianText(task.text);
-      const chip = (emoji, day) => taskChip({ emoji, day: escape(day), closed, today, jalali, persian });
-      const dates = [
-        task.due && chip("📅", task.due),
-        task.scheduled && chip("⏳", task.scheduled),
-        task.done && chip("✅", task.done),
-        // That it repeats and its priority, as a note's own task line shows them.
-        task.recurring && taskChip({ rule: escape(task.recurring), jalali, persian }),
-        task.priority && taskChip({ priority: task.priority }),
-      ].filter(Boolean).join("");
-      parts.push(
-        `<li class="task-list-item${checked ? " is-checked" : ""}" data-task="${escape(task.status)}" dir="auto">` +
-          `<input type="checkbox" class="task-list-item-checkbox" data-path="${escape(task.path)}" data-line="${task.line}" data-status="${escape(task.status)}"${checked}>` +
-          `<span class="query-text">${renderInline(task.text, { path: task.path, links: result.links })}</span>` +
-          // A status of the vault's own by its name, and the reason, muted.
-          (task.statusName ? ` <span class="task-status-name">${escape(task.statusName)}</span>` : "") +
-          // Then who it waits for, its epic and what blocks it (docs/specs/work-items.md, 4.1).
-          ["reason", "waiting", "epic"]
-            .filter((key) => task[key])
-            .map((key) => (key === "epic" ? "" : " ") + taskField(key, renderInline(task[key], { path: task.path, links: result.links })))
-            .join("") +
-          (task.blocked ? taskBlocked(task.blocked, { line: task.line, path: task.path }) : "") +
-          (dates ? ` <span class="query-dates">${dates}</span>` : "") +
-          // The note's name opens the note at this task, not at its top.
-          ` <a class="internal-link query-source" href="#" data-path="${escape(task.path)}" data-line="${task.line}">${escape(task.title)}</a></li>`,
-      );
+      parts.push(queryTask(task, { links: result.links, today }));
     }
     if (result.tasks.length === 0) parts.push(`<div class="query-empty">No tasks match.</div>`);
     parts.push(`<div class="query-count">${result.tasks.length} ${result.tasks.length === 1 ? "task" : "tasks"}</div>`);
@@ -366,6 +376,7 @@ function renderBase(holder, result, key, wanted) {
       choose((Number(tab.dataset.at) + step + views.length) % views.length);
     });
   });
+  scrollStops();
 }
 
 /** Each `![[x.base]]` and ` ```base ` block, run by the app. */
@@ -409,7 +420,7 @@ function previewCard() {
   if (preview.card) return preview.card;
   const card = document.createElement("div");
   card.className = "preview";
-  card.innerHTML = `<div class="preview-head"></div><div class="preview-body"></div>`;
+  card.innerHTML = `<div class="preview-head"></div><div class="preview-body" id="preview-body"></div>`;
   card.addEventListener("mouseenter", () => clearTimeout(preview.hide));
   card.addEventListener("mouseleave", () => {
     if (!preview.pinned) hidePreviewSoon();
@@ -486,10 +497,12 @@ async function showPreview(link) {
   await drawDiagrams(preview.card);
 }
 
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
 /** A link that leaves the app: an address with a scheme, not one of the page's own links. */
 function leavesApp(link) {
   if (link.matches(".internal-link, .tag, .detected, .footnote-backref, .canvas-link-card") || link.closest("sup.footnote-ref, .preview")) return false;
-  return /^[a-z][a-z0-9+.-]*:/i.test(link.getAttribute("href") ?? "");
+  return SCHEME.test(addressOf(link));
 }
 
 /**
@@ -499,7 +512,7 @@ function leavesApp(link) {
  */
 function showLink(link) {
   if (preview.link !== link) return;
-  const address = link.getAttribute("href") ?? "";
+  const address = addressOf(link);
   const line = Object.assign(document.createElement("p"), { className: "preview-url", textContent: linkAddress(address) });
   line.dir = "ltr";
   openCard(link, linkHead(address), [line], "link");
@@ -533,15 +546,23 @@ function place(card, link) {
   card.classList.add("is-open");
 }
 
+/** The footnote a reference's [link] names, in the list at the note's end, or null. */
+function footnoteOf(link) {
+  const item = document.getElementById(decoded(addressOf(link).slice(1)));
+  return item?.matches(".footnote-item") ? item : null;
+}
+
 /**
  * A footnote's text in the card, where its number is: no jump to the end of
- * the note. [pinned] when a click opened it. A number with no footnote
- * opens nothing.
+ * the note. [pinned] when a click opened it: the focus stays on the number,
+ * so the text is said to a screen reader. A number with no footnote opens
+ * nothing.
  */
 function showFootnote(link, pinned) {
-  const item = document.getElementById(decoded((link.getAttribute("href") ?? "").slice(1)));
-  if (!item?.matches(".footnote-item")) return false;
+  const item = footnoteOf(link);
+  if (!item) return false;
   if (!pinned && preview.link !== link) return false;
+  if (pinned) closePreview();
   const body = item.cloneNode(true);
   body.querySelectorAll(".footnote-backref").forEach((back) => back.remove());
   body.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
@@ -550,11 +571,31 @@ function showFootnote(link, pinned) {
   preview.link = link;
   preview.pinned = pinned;
   openCard(link, `<span class="preview-title">${escape(footnoteLabel(link.textContent))}</span>`, [...body.childNodes], "footnote");
+  if (pinned) {
+    link.setAttribute("aria-expanded", "true");
+    link.setAttribute("aria-describedby", "preview-body");
+    announce(footnoteWords(link.textContent, shownText(preview.card.querySelector(".preview-body"))));
+  }
   return true;
+}
+
+/** To the footnote itself, in the list at the note's end, where its links are Tab stops. */
+function goToFootnote(link) {
+  closePreview();
+  const item = footnoteOf(link);
+  if (!item) return;
+  folds.reveal(item);
+  item.scrollIntoView({ block: "center" });
+  item.tabIndex = -1;
+  item.focus({ preventScroll: true });
 }
 
 /** The card goes, at once. */
 function closePreview() {
+  if (preview.pinned) {
+    preview.link?.setAttribute("aria-expanded", "false");
+    preview.link?.removeAttribute("aria-describedby");
+  }
   clearTimeout(preview.timer);
   clearTimeout(preview.hide);
   preview.card?.classList.remove("is-open");
@@ -588,12 +629,12 @@ document.addEventListener("mouseover", (event) => {
     return;
   }
   if (!preview.on) return;
-  const link = event.target.closest?.("a.internal-link");
+  const link = control(event.target, "a.internal-link");
   // Not inside another card, not for a file that is no note, and not for an
   // embed's title: the card would say what is right under it.
   if (!link) {
     // A link that leaves the app says where it goes.
-    const out = event.target.closest?.("#note a[href]");
+    const out = event.target.closest?.("#note a");
     if (out && leavesApp(out)) rest(out, () => showLink(out));
     return;
   }
@@ -627,7 +668,8 @@ document.addEventListener(
   true,
 );
 // Any key closes a card the pointer opened, and the key still does what it
-// does. A card a click opened closes on Escape, which then does nothing else.
+// does. A card a click opened closes on Escape, which then does nothing else;
+// Enter again on its number goes to the footnote.
 document.addEventListener(
   "keydown",
   (event) => {
@@ -636,8 +678,10 @@ document.addEventListener(
       return;
     }
     if (!preview.pinned) return closePreview();
-    if (event.key !== "Escape") return;
-    closePreview();
+    if (event.key === "Enter" && event.target === preview.link) {
+      if (!event.repeat) goToFootnote(preview.link);
+    } else if (event.key === "Escape") closePreview();
+    else return;
     event.preventDefault();
     event.stopPropagation();
   },
@@ -659,25 +703,27 @@ window.addEventListener("blur", closePreview);
 
 /**
  * Click an image or a diagram to see it as large as the window allows, then
- * zoom and pan it as a picture file's page does. A click on the backdrop or
- * Escape closes it; a click on the picture does not, so it can be dragged.
+ * zoom and pan it as a picture file's page does. Its Close button, a click
+ * on the backdrop or Escape closes it; a click on the picture does not, so
+ * it can be dragged.
  */
 function zoom(node) {
-  const overlay = document.createElement("div");
+  // A modal dialog: nothing behind it takes a key or the focus, and the
+  // focus goes back to where it was when it closes.
+  const overlay = document.createElement("dialog");
   overlay.className = "zoom";
-  // A dialog that takes the focus and gives it back when it closes.
-  const back = document.activeElement;
-  Object.assign(overlay, { tabIndex: -1 });
+  overlay.tabIndex = -1;
   overlay.setAttribute("role", "dialog");
-  overlay.setAttribute("aria-modal", "true");
-  overlay.setAttribute("aria-label", zoomLabel(node.getAttribute("alt"), node.tagName !== "IMG"));
   const diagram = node.tagName !== "IMG";
+  overlay.setAttribute("aria-label", zoomLabel(diagram ? diagramName(node) : node.getAttribute("alt")));
   const copy = diagram ? node.cloneNode(true) : Object.assign(document.createElement("img"), { src: node.currentSrc || node.src, alt: node.alt });
-  for (const name of ["width", "height", "style", "tabindex"]) copy.removeAttribute(name);
+  // A diagram's own style stays: Mermaid keeps its colours there. `PanZoom` sets the size.
+  for (const name of ["width", "height", "tabindex", "aria-description"]) copy.removeAttribute(name);
   copy.draggable = false;
-  overlay.innerHTML = imageBar();
+  overlay.innerHTML = imageBar({ close: true });
   overlay.prepend(copy);
   document.body.appendChild(overlay);
+  overlay.showModal();
   const size = diagram
     ? svgSize(node.getAttribute("viewBox"), node.getAttribute("width"), node.getAttribute("height"), node.getBoundingClientRect())
     : { width: node.naturalWidth || node.clientWidth, height: node.naturalHeight || node.clientHeight };
@@ -686,11 +732,17 @@ function zoom(node) {
   if (!diagram && !copy.complete) copy.addEventListener("load", () => viewer.setSize(copy.naturalWidth, copy.naturalHeight), { once: true });
   overlay.querySelectorAll("[data-zoom]").forEach((button) => button.addEventListener("click", () => viewer.command(button.dataset.zoom)));
   const close = () => {
-    overlay.remove();
     viewer.observer.disconnect();
     document.removeEventListener("keydown", onKey, true);
-    back?.focus?.({ preventScroll: true });
+    overlay.close();
+    overlay.remove();
   };
+  overlay.querySelector(".image-close").addEventListener("click", close);
+  // A close the browser asks for, not a key the page heard.
+  overlay.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    close();
+  });
   const onKey = (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -705,6 +757,13 @@ function zoom(node) {
   });
   document.addEventListener("keydown", onKey, true);
   overlay.focus();
+}
+
+/** What the diagram [svg] is called: the title its source gives it (`accTitle`), else its kind and the words in it. */
+function diagramName(svg) {
+  const title = svg.querySelector(":scope > title")?.textContent.trim();
+  const lines = (text) => [...(text.querySelector("tspan") ? text.querySelectorAll("tspan") : [text])].map((line) => line.textContent).join(" ");
+  return title || diagramLabel(svg.getAttribute("aria-roledescription"), [...svg.querySelectorAll("text")].map(lines));
 }
 
 /**
@@ -777,7 +836,7 @@ const TASK_META = /(📅|⏳|🛫|✅|❌|➕)\uFE0F?\s*(\d{4}-\d{2}-\d{2})|(�
 /** A task's own words: its line's text, not that of the tasks nested under it. */
 function ownText(item) {
   const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => (node.parentElement.closest("li") === item ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+    acceptNode: (node) => (node.parentElement.closest("li") === item && !node.parentElement.closest(".sr-only") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
   });
   let text = "";
   for (let node = walker.nextNode(); node; node = walker.nextNode()) text += node.data;
@@ -931,6 +990,8 @@ const folds = {
     }
     reading.redraw();
     progress();
+    // A table is as wide as it is only once its section is open.
+    scrollStops();
     // What stays at the top follows the fold: the section bar's path, a table's header.
     onScroll();
   },
@@ -1105,8 +1166,7 @@ function decorate(root) {
       button.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        const text = [...heading.childNodes].filter((node) => node.tagName !== "BUTTON" && !node.classList?.contains("fold-hint")).map((node) => node.textContent).join("").trim();
-        post({ kind: "copy", text: `[[${current.title}#${text}]]` });
+        post({ kind: "copy", text: `[[${current.title}#${headingText(heading)}]]` });
         announce("Link copied");
         button.textContent = "✓";
         setTimeout(() => (button.textContent = "#"), 1200);
@@ -1124,14 +1184,25 @@ function decorate(root) {
   // An in-progress task is a half box: neither checked nor not.
   root.querySelectorAll('input.task-list-item-checkbox[data-status="/"]').forEach((box) => (box.indeterminate = true));
   // A picture opens large with a click, or with Return or Space on it.
-  root.querySelectorAll("img, pre.mermaid svg").forEach((picture) => {
+  root.querySelectorAll("img, pre.mermaid > svg").forEach((picture) => {
     if (picture.closest(".zoom, .preview, .base-card-cover, .image-page") || picture.hasAttribute("tabindex")) return;
     picture.setAttribute("tabindex", "0");
+    picture.setAttribute("aria-description", ZOOM_HINT);
     if (picture.tagName !== "IMG") {
       picture.setAttribute("role", "img");
-      picture.setAttribute("aria-label", "Diagram");
+      picture.setAttribute("aria-label", diagramName(picture));
+      picture.removeAttribute("aria-labelledby");
     }
   });
+  // A header cell that sorts its table is a Tab stop: Return or Space on it is the click.
+  root.querySelectorAll("#note thead th").forEach((cell) => {
+    if (cell.hasAttribute("tabindex") || !tableSort.sortable(cell.closest("table"))) return;
+    cell.setAttribute("tabindex", "0");
+    cell.setAttribute("aria-sort", sortWord(0));
+    cell.setAttribute("aria-description", "Enter sorts the table by it");
+  });
+  // A footnote's number says whether its card is open.
+  root.querySelectorAll("#note sup.footnote-ref a:not([aria-expanded])").forEach((link) => link.setAttribute("aria-expanded", "false"));
   root.querySelectorAll("a.tag").forEach((tag) => tag.style.setProperty("--tag-color", `var(${hue(tag.dataset.tag ?? tag.textContent)})`));
   root.querySelectorAll("pre:not(.mermaid) > code").forEach((code) => {
     const pre = code.parentElement;
@@ -1202,7 +1273,7 @@ function reportSection() {
 
 /** A heading's text as it reads: not its buttons, and not what a folded one says it holds. */
 function headingText(heading) {
-  return [...heading.childNodes].filter((node) => node.tagName !== "BUTTON" && !node.classList?.contains("fold-hint")).map((node) => node.textContent).join("").trim();
+  return [...heading.childNodes].filter((node) => node.tagName !== "BUTTON" && !node.classList?.contains("fold-hint")).map(drawnText).join("").trim();
 }
 
 /**
@@ -1307,11 +1378,31 @@ const sectionBar = {
 /** The text of a cell as it is drawn, without the spaces at its ends and without the sort's mark. */
 function cellText(cell) {
   if (!cell) return "";
-  return [...cell.childNodes].filter((node) => !node.classList?.contains("sort-mark")).map((node) => node.textContent).join("").trim();
+  return [...cell.childNodes].filter((node) => !node.classList?.contains("sort-mark")).map(drawnText).join("").trim();
 }
 
 /**
- * A table sorted by a click on a header cell: small to large, large to
+ * A table or a formula wider than its box is a Tab stop while it is, with a
+ * name that says so: the Left and Right keys scroll it. Every box is read
+ * before one is written.
+ */
+function scrollStops() {
+  const boxes = [...document.querySelectorAll("#note table:not(.properties), #note .math-block")].map((box) => ({ box, wide: box.scrollWidth > box.clientWidth + 1 }));
+  for (const { box, wide } of boxes) {
+    if (wide === box.hasAttribute("data-scrolls")) continue;
+    if (!wide) {
+      for (const name of ["data-scrolls", "tabindex", "aria-label"]) box.removeAttribute(name);
+      continue;
+    }
+    box.setAttribute("data-scrolls", "");
+    box.setAttribute("tabindex", "0");
+    if (box.tagName !== "TABLE") box.setAttribute("role", "group");
+    box.setAttribute("aria-label", `${box.tagName === "TABLE" ? "Table" : "Formula"}, Left and Right scroll it`);
+  }
+}
+
+/**
+ * A table sorted by a click on a header cell, or Return or Space on it: small to large, large to
  * small, then the file's order again. Only the rows on the page move: the
  * file is not changed and nothing is told to the app. The properties table,
  * a base and a table in a preview card have no sort.
@@ -1434,6 +1525,8 @@ const tableHead = {
       copy.dir = style.direction;
       copy.style.width = `${pin.head.width}px`;
       const head = pin.table.tHead.cloneNode(true);
+      // The table's own header has the Tab stops.
+      head.querySelectorAll("a, button, [tabindex]").forEach((el) => el.setAttribute("tabindex", "-1"));
       const cells = pin.table.tHead.rows[0].cells;
       [...head.rows[0].cells].forEach((cell, index) => (cell.style.width = `${cells[index].getBoundingClientRect().width}px`));
       copy.append(head);
@@ -1514,6 +1607,7 @@ function onScroll() {
 window.addEventListener("scroll", onScroll, { passive: true });
 window.addEventListener("resize", () => {
   sectionBar.forget();
+  scrollStops();
   onScroll();
 });
 // A table scrolled sideways moves its header that stays. A scroll does not
@@ -1675,12 +1769,13 @@ function mark(name, ranges) {
 
 /**
  * Text find does not count: TeX source, the code header's labels, a
- * heading's buttons and what a folded heading says it holds. Text in a
+ * heading's buttons, what a folded heading says it holds and the words only
+ * a screen reader has. Text in a
  * folded section or a closed callout is counted, and shown when it is gone to.
  */
 function hidden(node) {
   const parent = node.parentElement;
-  return !parent || Boolean(parent.closest(".katex-mathml, annotation, .code-head, .heading-link, .fold-toggle, .fold-hint, .task-field-name, style, script"));
+  return !parent || Boolean(parent.closest(".katex-mathml, annotation, .code-head, .heading-link, .fold-toggle, .fold-hint, .sr-only, style, script"));
 }
 
 /** [el]'s text as a reader sees it: what find leaves out (TeX source, a code block's header) is not in it. */
@@ -1765,7 +1860,7 @@ function renderProperties(properties, note) {
   if (!properties || properties.length === 0) return "";
   const cell = (value) =>
     String(value).includes("[[") ? renderInline(String(value), { path: note.path, links: note.links }) : escape(value);
-  const rows = properties.map(([key, value]) => `<tr><th>${escape(key)}</th><td dir="auto">${cell(value)}</td></tr>`).join("");
+  const rows = properties.map(([key, value]) => `<tr><th>${escape(key)}</th><td dir="auto"${writtenInPersian(String(value)) ? ' lang="fa"' : ""}>${cell(value)}</td></tr>`).join("");
   return `<table class="properties">${rows}</table>`;
 }
 
@@ -1846,6 +1941,54 @@ function patch(main, html) {
   return true;
 }
 
+/**
+ * What has the keyboard's focus in the note, kept while the note is drawn
+ * again: a drawing takes the blocks that changed off the page, and a task
+ * ticked with Space left the focus on nothing. Only a focus the keyboard
+ * set: after a click the keys are the reading cursor's.
+ */
+const heldFocus = {
+  /** A task's boxes: those of the query numbered [query], or the note's own with -1. */
+  boxes(query) {
+    const box = "input.task-list-item-checkbox:not(:disabled)";
+    if (query < 0) return [...document.querySelectorAll(`#note ${box}`)].filter((el) => !el.closest(".tasks-query"));
+    return [...(document.querySelectorAll("#note .tasks-query")[query]?.querySelectorAll(box) ?? [])];
+  },
+
+  describe: (box) => ({ path: box.dataset.path ?? "", line: Number(box.dataset.line), name: box.getAttribute("aria-label") }),
+
+  /** A way to find the element that has the focus again, or null. */
+  take() {
+    const el = document.activeElement;
+    if (!el?.matches("#note *") || !el.matches(":focus-visible")) return null;
+    if (el.matches("input.task-list-item-checkbox")) {
+      const query = [...document.querySelectorAll("#note .tasks-query")].indexOf(el.closest(".tasks-query"));
+      const held = { ...this.describe(el), query: query >= 0, at: this.boxes(query).indexOf(el) };
+      return () => {
+        const boxes = this.boxes(query);
+        return boxes[sameBox(held, boxes.map(this.describe))];
+      };
+    }
+    if (el.matches(".fold-toggle, .heading-link")) {
+      const { heading } = el.parentElement.dataset;
+      const name = el.classList[0];
+      return () => [...document.querySelectorAll(`#note > [data-heading] > .${name}`)].find((button) => button.parentElement.dataset.heading === heading);
+    }
+    if (el.matches("th")) {
+      const at = tableSort.tables().indexOf(el.closest("table"));
+      const { cellIndex } = el;
+      return () => tableSort.tables()[at]?.tHead.rows[0].cells[cellIndex];
+    }
+    return null;
+  },
+
+  /** Gives the focus to what [find] finds, when the drawing left it on nothing: never taken from a control that has it. */
+  give(find) {
+    if (!find || !document.hasFocus() || (document.activeElement ?? document.body) !== document.body) return;
+    find()?.focus({ preventScroll: true });
+  },
+};
+
 /** What was measured of the page is measured again: its headings, its tables and what stays at its top. */
 function forgetPage() {
   hints.stop();
@@ -1924,6 +2067,7 @@ window.daftar = {
     const keep = note.keepScroll ? window.scrollY : null;
     // The sorts of the note on the page, when it is this note that is drawn again.
     const sorts = drawn.path && drawn.path === note.path ? tableSort.kept() : [];
+    const focus = drawn.path && drawn.path === note.path ? heldFocus.take() : null;
     current = note;
     // The card of a link belongs to the note that is leaving.
     closePreview();
@@ -1932,7 +2076,10 @@ window.daftar = {
     // A line or a heading that is gone to stops under where the bar is, not under the bar.
     document.documentElement.classList.toggle("keeps-section-bar", sectionBar.on && !note.canvas && !note.image && !note.base);
     const root = document.documentElement.style;
-    if (note.palette) document.documentElement.dataset.palette = note.palette;
+    if (note.palette && note.palette !== document.documentElement.dataset.palette) {
+      document.documentElement.dataset.palette = note.palette;
+      forgetDiagrams();
+    }
     if (note.textSize) root.setProperty("--text-size", `${note.textSize}px`);
     if (note.fontText) root.setProperty("--font-text", note.fontText);
     // SF Pro's alternates mean other things in other fonts.
@@ -1972,7 +2119,7 @@ window.daftar = {
     imagePage.viewer = null;
     // No title, no heading: a drill card's answer is a part of its note.
     const html =
-      (note.title ? `<h1 class="inline-title" dir="${RTL_FIRST.test(note.title) ? "rtl" : "auto"}">${escape(note.title)}</h1>` : "") +
+      (note.title ? `<h1 class="inline-title" dir="${RTL_FIRST.test(note.title) ? "rtl" : "auto"}"${writtenInPersian(note.title) ? ' lang="fa"' : ""}>${escape(note.title)}</h1>` : "") +
       renderProperties(note.properties, note) +
       render(note.text, { path: note.path, links: note.links, direction: note.direction, blocked: note.blocked ?? {} });
     timing.mark("rendered");
@@ -2041,6 +2188,7 @@ window.daftar = {
       } else if (note.heading) window.daftar.scrollTo(note.heading);
       else if (note.line != null) window.daftar.scrollToLine(note.line);
       reading.restore(note.line ?? (keep !== null ? reading.line : null));
+      heldFocus.give(focus);
       reportSection();
       pinTop();
       progress();
@@ -2056,6 +2204,9 @@ window.daftar = {
     // An embed's table is one of the note's tables: its sort comes back too.
     forgetPage();
     tableSort.restore(sorts);
+    scrollStops();
+    // A query's result is drawn by now.
+    heldFocus.give(focus);
     // Embeds, queries and pictures made the page longer.
     progress();
     reading.redraw();
@@ -2126,7 +2277,7 @@ window.daftar = {
     blocks.forEach((block, index) => {
       if (index < from || block.closest("pre, .code-block, .mermaid, .katex-display, .properties")) return;
       const copy = block.cloneNode(true);
-      copy.querySelectorAll("ul, ol, button, .task-chips, .footnote-ref, sup, input, .fold-hint").forEach((node) => node.remove());
+      copy.querySelectorAll("ul, ol, button, .task-chips, .footnote-ref, sup, input, .fold-hint, .sr-only").forEach((node) => node.remove());
       const text = copy.textContent.replace(/\s+/g, " ").trim();
       if (text) out.push({ index, text });
     });
@@ -2313,10 +2464,10 @@ document.addEventListener("pointercancel", endDrag);
 // A click on a file card, away from its links, opens the file.
 document.addEventListener("click", (event) => {
   if (!onBoard(event)) return;
-  const card = event.target.closest(".canvas-node[data-open]");
+  const card = control(event.target, ".canvas-node[data-open]");
   if (!card || event.target.closest("a, button, input, img, video, audio, iframe, summary")) return;
   if (board.moved || window.getSelection()?.toString()) return;
-  post({ kind: "open", path: card.dataset.open, target: "", anchor: "", newTab: event.metaKey });
+  post({ kind: "open", path: card.dataset.open, target: "", anchor: "", newTab: inNewTab(event) });
 });
 
 // A card reached with Tab comes into view; the board pans, it does not scroll.
@@ -2348,7 +2499,7 @@ function boardKey(event) {
 
 // A right click on a task opens the app's edit form for it.
 document.addEventListener("contextmenu", (event) => {
-  const item = event.target.closest("li.task-list-item");
+  const item = control(event.target, "li.task-list-item");
   const box = item?.querySelector(":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox");
   if (!box || box.disabled) return;
   event.preventDefault();
@@ -2357,13 +2508,13 @@ document.addEventListener("contextmenu", (event) => {
 
 document.addEventListener("click", (event) => {
   // What blocks a task: the app opens the blocker it named for that task.
-  const lock = event.target.closest("button.task-blocked");
+  const lock = control(event.target, "button.task-blocked");
   if (lock) {
     event.preventDefault();
     post({ kind: "openBlocker", line: Number(lock.dataset.blockedLine), path: lock.dataset.blockedPath ?? "" });
     return;
   }
-  const box = event.target.closest("input.task-list-item-checkbox");
+  const box = control(event.target, "input.task-list-item-checkbox");
   if (box && !box.disabled) {
     event.preventDefault();
     post({ kind: "toggleTask", line: Number(box.dataset.line), status: box.dataset.status, path: box.dataset.path ?? "" });
@@ -2376,11 +2527,11 @@ document.addEventListener("click", (event) => {
     const opener = preview.link;
     if (!event.target.closest(".preview-head") || !opener?.isConnected) return;
     closePreview();
-    opener.click();
+    hints.follow(opener);
     return;
   }
   // A footnote's number shows the footnote where it is: a second click on it closes the card.
-  const footnote = event.target.closest("sup.footnote-ref a");
+  const footnote = control(event.target, "sup.footnote-ref a");
   if (footnote && !footnote.closest(".preview")) {
     event.preventDefault();
     if (preview.pinned && preview.link === footnote && previewOpen()) closePreview();
@@ -2388,7 +2539,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   // A header cell sorts its table by its column; the header that stays is the same header.
-  const cell = event.target.closest("th");
+  const cell = control(event.target, "th");
   if (cell && cell.closest("thead") && !event.target.closest("a, button, input")) {
     const table = cell.closest("#table-head") ? tableHead.table : cell.closest("#note table");
     if (table?.isConnected && tableSort.sortable(table) && !table.closest(".preview")) {
@@ -2406,13 +2557,18 @@ document.addEventListener("click", (event) => {
     return;
   }
   const link = event.target.closest("a");
+  if (link?.closest("pre.mermaid, .zoom")) {
+    // A diagram's link is an address and no more.
+    followAddress(event, link);
+    return;
+  }
   if (link?.classList.contains("detected")) {
     event.preventDefault();
     post({ kind: "detected", type: link.dataset.kind, value: link.dataset.value });
     return;
   }
   if (!link) {
-    const picture = event.target.closest("#note img, #note pre.mermaid svg");
+    const picture = event.target.closest("#note img, #note pre.mermaid > svg");
     if (picture && !event.target.closest(".zoom, .image-page")) zoom(picture);
     return;
   }
@@ -2425,7 +2581,7 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     closePreview();
     const path = link.dataset.path;
-    if (link.classList.contains("query-source") && link.dataset.line !== undefined && !event.metaKey && !event.altKey) {
+    if (link.classList.contains("query-source") && link.dataset.line !== undefined && !inNewTab(event) && !event.altKey) {
       post({ kind: "openTask", path, line: Number(link.dataset.line) });
       return;
     }
@@ -2433,28 +2589,52 @@ document.addEventListener("click", (event) => {
       window.daftar.scrollTo(link.dataset.anchor);
       return;
     }
-    post({ kind: "open", path, target: link.dataset.target ?? "", anchor: link.dataset.anchor ?? "", newTab: event.metaKey, otherPane: event.altKey });
+    post({ kind: "open", path, target: link.dataset.target ?? "", anchor: link.dataset.anchor ?? "", newTab: inNewTab(event), otherPane: event.altKey });
     return;
   }
-  const href = link.getAttribute("href") ?? "";
+  followAddress(event, link);
+});
+
+/** A click on a link that is its address: a place in the note, a note by its path, or a site, which the app opens. */
+function followAddress(event, link) {
+  const href = addressOf(link);
   if (href.startsWith("#")) {
     // A footnote, or a link to a heading in this note.
     event.preventDefault();
     const anchor = decoded(href.slice(1));
     const target = document.getElementById(anchor);
-    if (target) target.scrollIntoView({ block: "center" });
-    else window.daftar.scrollTo(anchor);
+    if (target) {
+      target.scrollIntoView({ block: "center" });
+      // Back to a footnote's number with the keyboard: the focus goes with it.
+      if (link.matches(".footnote-backref:focus-visible")) target.focus({ preventScroll: true });
+    } else window.daftar.scrollTo(anchor);
     return;
   }
   event.preventDefault();
   if (!href) return;
   // `[x](Notes/a.md)`: a note in the vault, by its path.
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+  if (!SCHEME.test(href)) {
     const [path, anchor = ""] = href.split("#");
-    post({ kind: "open", path: "", target: decoded(path).replace(/^\.\//, ""), anchor: decoded(anchor), newTab: event.metaKey, otherPane: event.altKey });
+    post({ kind: "open", path: "", target: decoded(path).replace(/^\.\//, ""), anchor: decoded(anchor), newTab: inNewTab(event), otherPane: event.altKey });
     return;
   }
-  post({ kind: "external", url: link.href });
+  // As the browser reads it. An SVG link's own `href` is no string.
+  post({ kind: "external", url: URL.canParse(href) ? new URL(href).href : href });
+}
+
+// A middle click on a note's link opens it in a new tab, as a browser does;
+// its press would paste the selection or start scrolling. A link in a note's
+// card is not live.
+const middle = (event) => (event.button === 1 && !event.target.closest?.('.preview[data-kind="note"]') ? control(event.target, "a.internal-link") : null);
+document.addEventListener("mousedown", (event) => {
+  if (middle(event)) event.preventDefault();
+});
+document.addEventListener("auxclick", (event) => {
+  const link = middle(event);
+  if (!link) return;
+  event.preventDefault();
+  closePreview();
+  post({ kind: "open", path: link.dataset.path, target: link.dataset.target ?? "", anchor: link.dataset.anchor ?? "", newTab: true });
 });
 
 /**
@@ -2534,7 +2714,7 @@ const reading = {
     const nested = block.tagName === "LI" ? block.querySelector(":scope > ul, :scope > ol") : null;
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) =>
-        (nested && nested.contains(node)) || node.parentElement.closest(".katex-mathml, .fold-toggle, .heading-link, .code-head, .fold-hint")
+        (nested && nested.contains(node)) || node.parentElement.closest(".katex-mathml, .fold-toggle, .heading-link, .code-head, .fold-hint, .sr-only")
           ? NodeFilter.FILTER_REJECT
           : NodeFilter.FILTER_ACCEPT,
     });
@@ -3132,7 +3312,7 @@ document.addEventListener("keydown", (event) => {
   // A key with a modifier is the app's: it ends the hints and goes on its way.
   if (hints.on && (event.metaKey || event.ctrlKey || event.altKey)) hints.stop();
   if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-  if (event.target.closest?.("input, textarea, [contenteditable], .find-bar") || document.querySelector(".zoom")) return;
+  if (event.target.closest?.("input, textarea, [contenteditable], .find-bar") || document.querySelector("body > .zoom")) return;
   // While links are hinted every key is the hints': none moves the cursor, ticks a task or presses a focused button.
   if (hints.on) {
     hints.key(event);
@@ -3147,11 +3327,23 @@ document.addEventListener("keydown", (event) => {
       zoom(target);
       return;
     }
+    if (target.matches?.("#note th[tabindex]")) {
+      event.preventDefault();
+      tableSort.click(target.closest("table"), target.cellIndex);
+      return;
+    }
     if (target.matches?.(".canvas-node[data-open]")) {
       event.preventDefault();
       post({ kind: "open", path: target.dataset.open, target: "", anchor: "", newTab: false });
       return;
     }
+  }
+  // A wide table or formula with the focus, or its header's, scrolls sideways.
+  const wide = event.target.matches?.("#note [data-scrolls], #note th[tabindex]") ? event.target.closest("[data-scrolls]") : null;
+  if (wide && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    event.preventDefault();
+    wide.scrollBy({ left: event.key === "ArrowLeft" ? -60 : 60, behavior: motion() });
+    return;
   }
   // A focused control takes its own Return and Space, not the reading cursor's.
   if ((event.key === "Enter" || event.key === " ") && event.target.closest?.("button, a[href], summary, [role=tab]")) return;
@@ -3214,7 +3406,7 @@ document.addEventListener("keydown", (event) => {
     // The block's link, as a click on it; of several, the one whose letters are typed next.
     const links = hints.links(reading.block).filter((link) => !link.classList.contains("footnote-backref"));
     if (!links.length) return;
-    if (links.length === 1 || !hints.start({ within: reading.block })) links[0].click();
+    if (links.length === 1 || !hints.start({ within: reading.block })) hints.follow(links[0]);
   } else if (event.key === "x" && reading.block) {
     const box = reading.block.querySelector(":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox");
     if (!box || box.disabled) return;
@@ -3264,7 +3456,7 @@ post({ kind: "ready" });
 document.addEventListener(
   "click",
   async (event) => {
-    const button = event.target instanceof Element ? event.target.closest(".remote-image") : null;
+    const button = event.target instanceof Element ? control(event.target, ".remote-image") : null;
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();

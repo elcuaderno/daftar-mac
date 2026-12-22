@@ -441,7 +441,7 @@ struct Card<Content: View>: View {
         HStack(spacing: 10) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Palette.onFill)
                 .frame(width: 26, height: 26)
                 .background(LinearGradient(colors: [color, color.opacity(0.7)], startPoint: .top, endPoint: .bottom),
                     in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -793,7 +793,7 @@ struct MeetingRow: View {
                     if let badge { AreaBadgeView(badge: badge) }
                     Text(meeting.title).fontWeight(live ? .semibold : .regular)
                     if live {
-                    Text("now").font(.caption.weight(.bold)).foregroundStyle(.white)
+                    Text("now").font(.caption.weight(.bold)).foregroundStyle(Palette.onFill)
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Palette.accent, in: Capsule())
                 }

@@ -153,13 +153,13 @@ private final class LinkCardHead: NSView {
         let missing = card.body == .missing
         let title = NSMutableAttributedString(
             string: card.title,
-            attributes: [.font: NSFont.systemFont(ofSize: em, weight: .bold), .foregroundColor: missing ? NSPalette.faint : NSPalette.accent, .paragraphStyle: paragraph])
+            attributes: [.font: NSFont.systemFont(ofSize: em, weight: .bold), .foregroundColor: missing ? NSPalette.secondaryText : NSPalette.accent, .paragraphStyle: paragraph])
         if let heading = card.heading {
             title.append(NSAttributedString(
                 string: "  › " + heading,
                 attributes: [.font: NSFont.systemFont(ofSize: em * 0.9, weight: .medium), .foregroundColor: NSPalette.heading3, .paragraphStyle: paragraph]))
         }
-        let folder = NSAttributedString(string: card.folder, attributes: [.font: NSFont.systemFont(ofSize: em * 0.82), .foregroundColor: NSPalette.faint, .paragraphStyle: paragraph])
+        let folder = NSAttributedString(string: card.folder, attributes: [.font: NSFont.systemFont(ofSize: em * 0.82), .foregroundColor: NSPalette.secondaryText, .paragraphStyle: paragraph])
         // The folder has at most 40% of the head; the title has the rest.
         let folderWidth = card.folder.isEmpty ? 0 : min(ceil(folder.size().width), (bounds.width - 28) * 0.4)
         let titleHeight = title.size().height

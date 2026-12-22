@@ -219,7 +219,7 @@ struct BreadcrumbRow: View {
             if let url = store.url(of: path) {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 if Vault.isImage(path) {
-                    Button("Open in Default App") { NSWorkspace.shared.open(url) }
+                    Button("Open in Default App") { NSWorkspace.shared.openOutside(url) }
                 }
             }
         } label: {

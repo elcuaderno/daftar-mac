@@ -307,13 +307,8 @@ struct JobCard: View {
         }
         .hoverBorder(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 11))
-        .onTapGesture { model.open(application.path, store: store) }
         // A card is reached with Tab: Return opens the company's note.
-        .focusable(interactions: .activate)
-        .onKeyPress(.return) {
-            model.open(application.path, store: store)
-            return .handled
-        }
+        .cardPress { model.open(application.path, store: store) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(JobText.spoken(application, now: now))
         .accessibilityAddTraits(.isButton)
@@ -354,7 +349,7 @@ struct JobEventTile: View {
         .background(Palette.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .hoverBorder(RoundedRectangle(cornerRadius: 11, style: .continuous), tint: Palette.green, rest: 0.25)
         .contentShape(RoundedRectangle(cornerRadius: 11))
-        .onTapGesture { model.open(application.path, store: store) }
+        .cardPress { model.open(application.path, store: store) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(JobText.spoken(application, now: now))
         .accessibilityAddTraits(.isButton)

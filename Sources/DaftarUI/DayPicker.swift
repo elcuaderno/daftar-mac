@@ -29,6 +29,7 @@ struct DayPicker: View {
         let cells = shown.cells
         let days = cells.compactMap { $0 }
         let events = Self.events(store.settings.place, days)
+        let side = Self.side(kind)
         VStack(spacing: 8) {
             HStack(spacing: 6) {
                 Button { month = shown.adding(-1) } label: { Image(systemName: "chevron.backward") }
@@ -48,7 +49,7 @@ struct DayPicker: View {
                 GridRow {
                     ForEach(Array(shown.weekdays.enumerated()), id: \.offset) { _, name in
                         Text(name).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                            .frame(width: 34)
+                            .frame(width: side)
                             .accessibilityHidden(true)
                     }
                 }
@@ -58,7 +59,7 @@ struct DayPicker: View {
                             if let day = cells[week * 7 + column] {
                                 cell(day, in: shown, today: today, events: events[day] ?? [])
                             } else {
-                                Color.clear.frame(width: 34, height: 34).accessibilityHidden(true)
+                                Color.clear.frame(width: side, height: side).accessibilityHidden(true)
                             }
                         }
                     }
@@ -68,8 +69,11 @@ struct DayPicker: View {
         // The Jalali month reads from the right: its first weekday, its
         // arrows and its days.
         .environment(\.layoutDirection, shown.rightToLeft ? .rightToLeft : .leftToRight)
-        .frame(width: 260)
+        .frame(width: side * 7 + 22)
     }
+
+    /// The side of a day's cell: the Jalali month has two numbers in each.
+    static func side(_ kind: Month.Kind) -> CGFloat { kind == .jalali ? 38 : 34 }
 
     /// The events of [days] by day, for the place in the settings.
     static func events(_ place: CalendarEvents.Place?, _ days: [Day]) -> [Day: [CalendarEvents.Event]] {
@@ -89,20 +93,20 @@ struct DayPicker: View {
     private func cell(_ day: Day, in month: Month, today: Day, events: [CalendarEvents.Event]) -> some View {
         let picked = day == selected
         let holiday = events.contains { $0.holiday }
-        let color: Color = picked ? .white : holiday ? Palette.red : month.isWeekend(day) ? .secondary : .primary
+        let color: Color = picked ? Palette.onFill : holiday ? Palette.red : month.isWeekend(day) ? .secondary : .primary
         return Button { pick(day) } label: {
             VStack(spacing: 0) {
                 Text(month.number(day))
                     .font(.callout.weight(picked || day == today ? .semibold : .regular).monospacedDigit())
                 if month.kind == .jalali {
-                    Text("\(day.day)").font(.system(size: 8).monospacedDigit()).opacity(0.7)
+                    Text("\(day.day)").font(.caption2.monospacedDigit())
                 }
                 Circle()
-                    .fill(events.isEmpty ? Color.clear : picked ? Color.white : holiday ? Palette.red : Palette.accent)
+                    .fill(events.isEmpty ? Color.clear : picked ? Palette.onFill : holiday ? Palette.red : Palette.accent)
                     .frame(width: 4, height: 4)
             }
             .foregroundStyle(color)
-            .frame(width: 34, height: 34)
+            .frame(width: Self.side(month.kind), height: Self.side(month.kind))
             .background(picked ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay {
                 if day == today, !picked {

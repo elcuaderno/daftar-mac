@@ -219,9 +219,36 @@ public enum BaseParser {
         return tokens
     }
 
+    /// The most brackets, calls and `!` or `-` one in another that are read,
+    /// and the most levels of the tree made, a chain (`a + b + c`, `a.b.c`)
+    /// one level a link. The parser, the evaluation and the release of a
+    /// tree go down it by recursion, and a stack that overflows ends the
+    /// app, so a hostile expression is a listed problem. `base_expression.rs`
+    /// of Daftar for Linux has the same numbers.
+    static let deepest = 64
+    static let tallest = 200
+
     struct Parser {
         let tokens: [Token]
         var at = 0
+        /// How many `or` and `unary` calls are open.
+        var depth = 0
+        /// The levels of the expression read last.
+        var height = 0
+
+        /// [read] one level further in.
+        mutating func nested(_ read: (inout Parser) throws -> BaseExpr) throws -> BaseExpr {
+            guard depth < deepest else { throw BaseParseError(message: "Nested too deeply") }
+            depth += 1
+            defer { depth -= 1 }
+            return try read(&self)
+        }
+
+        /// Notes a tree one level above parts of at most [below] levels.
+        mutating func raise(_ below: Int) throws {
+            height = below + 1
+            guard height <= tallest else { throw BaseParseError(message: "The expression is too long") }
+        }
 
         func describe(_ token: Token) -> String {
             switch token {
@@ -248,12 +275,15 @@ public enum BaseParser {
         mutating func binary(_ symbols: [String], _ next: (inout Parser) throws -> BaseExpr) throws -> BaseExpr {
             var left = try next(&self)
             while let symbol = symbols.first(where: { take($0) }) {
-                left = .binary(symbol, left, try next(&self))
+                let below = height
+                let right = try next(&self)
+                try raise(max(below, height))
+                left = .binary(symbol, left, right)
             }
             return left
         }
 
-        mutating func or() throws -> BaseExpr { try binary(["||"]) { try $0.and() } }
+        mutating func or() throws -> BaseExpr { try nested { try $0.binary(["||"]) { try $0.and() } } }
         mutating func and() throws -> BaseExpr { try binary(["&&"]) { try $0.equality() } }
         mutating func equality() throws -> BaseExpr { try binary(["==", "!="]) { try $0.comparison() } }
         mutating func comparison() throws -> BaseExpr { try binary(["<=", ">=", "<", ">"]) { try $0.additive() } }
@@ -261,36 +291,49 @@ public enum BaseParser {
         mutating func multiplicative() throws -> BaseExpr { try binary(["*", "/", "%"]) { try $0.unary() } }
 
         mutating func unary() throws -> BaseExpr {
-            if take("!") { return .unary("!", try unary()) }
-            if take("-") { return .unary("-", try unary()) }
+            for symbol in ["!", "-"] where take(symbol) {
+                let operand = try nested { try $0.unary() }
+                try raise(height)
+                return .unary(symbol, operand)
+            }
             return try postfix()
         }
 
-        mutating func arguments() throws -> [BaseExpr] {
+        /// Expressions separated by commas, up to and with [close]; the
+        /// height left is the tallest one's.
+        mutating func items(to close: String) throws -> [BaseExpr] {
             var items: [BaseExpr] = []
-            if take(")") { return items }
-            repeat { items.append(try or()) } while take(",")
-            try expect(")")
+            var tallest = 0
+            if !take(close) {
+                repeat {
+                    items.append(try or())
+                    tallest = max(tallest, height)
+                } while take(",")
+                try expect(close)
+            }
+            height = tallest
             return items
         }
 
         mutating func postfix() throws -> BaseExpr {
             var expression = try primary()
             while true {
+                let below = height
                 if take(".") {
                     guard at < tokens.count, case .name(let name) = tokens[at] else { throw BaseParseError(message: "Expected a name after “.”") }
                     at += 1
-                    expression = take("(") ? .method(expression, name, try arguments()) : .member(expression, name)
+                    expression = take("(") ? .method(expression, name, try items(to: ")")) : .member(expression, name)
                 } else if take("[") {
                     let key = try or()
                     try expect("]")
                     expression = .index(expression, key)
                 } else if take("(") {
                     guard case .name(let name) = expression else { throw BaseParseError(message: "Only a function can be called") }
-                    expression = .call(name, try arguments())
+                    expression = .call(name, try items(to: ")"))
                 } else {
                     return expression
                 }
+                try raise(max(below, height))
             }
         }
 
@@ -298,6 +341,7 @@ public enum BaseParser {
             guard at < tokens.count else { throw BaseParseError(message: "The expression stops too early") }
             let token = tokens[at]
             at += 1
+            height = 1
             switch token {
             case .number(let number): return .value(.number(number))
             case .string(let text): return .value(.string(text))
@@ -319,11 +363,8 @@ public enum BaseParser {
                 try expect(")")
                 return inner
             case .symbol("["):
-                var items: [BaseExpr] = []
-                if !take("]") {
-                    repeat { items.append(try or()) } while take(",")
-                    try expect("]")
-                }
+                let items = try items(to: "]")
+                try raise(height)
                 return .list(items)
             case .symbol:
                 throw BaseParseError(message: "Unexpected \(describe(token))")

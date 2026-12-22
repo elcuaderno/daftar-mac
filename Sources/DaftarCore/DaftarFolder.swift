@@ -46,8 +46,9 @@ public enum DaftarFolder {
         if let folder = settings(root).string("files.attachments"), folder.isEmpty || Vault.holds(folder, in: root) {
             return folder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         }
-        guard let folder = obsidianApp(root)?["attachmentFolderPath"] as? String, !folder.isEmpty, folder != "/" else { return "" }
-        return folder.hasPrefix("./") ? "" : folder
+        guard var folder = obsidianApp(root)?["attachmentFolderPath"] as? String else { return "" }
+        while folder.hasSuffix("/") { folder.removeLast() }
+        return Vault.holds(folder, in: root) ? folder : ""
     }
 
     /// The excluded files' filters: `files.ignore`, else Obsidian's `userIgnoreFilters`.

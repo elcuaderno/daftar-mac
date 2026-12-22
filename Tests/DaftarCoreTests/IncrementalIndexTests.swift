@@ -19,6 +19,25 @@ import Testing
         }
     }
 
+    /// A link a pull brings while the app runs is no more a file of the
+    /// vault than one that was there at launch.
+    @Test func aSymbolicLinkIsLeftOutAsTheScanLeavesItOut() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "daftar-links-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appending(path: "Folder"), withIntermediateDirectories: true)
+        for name in ["run.command", "Note.md", "Was.md", "Folder/In.md"] { try Data("#x\n".utf8).write(to: root.appending(path: name)) }
+        var index = Vault.index(root)
+        try FileManager.default.removeItem(at: root.appending(path: "Was.md"))
+        for (link, target) in [("invoice.pdf", "run.command"), ("Other.md", "Note.md"), ("Was.md", "Note.md"), ("Away", "Folder")] {
+            try FileManager.default.createSymbolicLink(atPath: root.appending(path: link).path, withDestinationPath: target)
+        }
+        try Data("new".utf8).write(to: root.appending(path: "New.md"))
+        index = Vault.update(index, changed: ["invoice.pdf", "Other.md", "Was.md", "Away", "New.md"], in: root)
+        #expect(index.files == ["run.command", "Note.md", "Folder/In.md", "New.md"])
+        #expect(index.files == Vault.scan(root))
+        #expect(Set(index.notes.keys) == ["Note.md", "Folder/In.md", "New.md"])
+    }
+
     @Test func savedNotesDeriveAsTheWholeVaultWould() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "daftar-incremental-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

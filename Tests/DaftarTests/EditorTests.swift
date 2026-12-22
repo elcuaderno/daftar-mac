@@ -92,8 +92,8 @@ import Testing
         #expect(view.string == "# **Plan**\n## - [ ] first\n")
     }
 
-    /// Two pictures pasted in one second are two files, and the folder
-    /// `app.json` names cannot take a picture out of the vault.
+    /// Two pictures pasted in one second are two files, and a folder outside
+    /// the vault in `app.json` is as not set: the picture stays in the vault.
     @Test func aPastedImageNeverWritesOverAFileOrLeavesTheVault() throws {
         let second = Date(timeIntervalSince1970: 1_800_000_000)
         let first = try #require(controller.savePastedImage(Data([1]), at: second))
@@ -104,7 +104,8 @@ import Testing
 
         try FileManager.default.createDirectory(at: root.appending(path: ".obsidian"), withIntermediateDirectories: true)
         try #"{"attachmentFolderPath": "../daftar-outside-\#(root.lastPathComponent)"}"#.write(to: root.appending(path: ".obsidian/app.json"), atomically: true, encoding: .utf8)
-        #expect(controller.savePastedImage(Data([3]), at: second) == nil)
+        let third = try #require(controller.savePastedImage(Data([3]), at: second))
+        #expect(try Data(contentsOf: root.appending(path: third)) == Data([3]) && !third.contains(".."))
         #expect(!FileManager.default.fileExists(atPath: root.deletingLastPathComponent().appending(path: "daftar-outside-\(root.lastPathComponent)").path))
     }
 

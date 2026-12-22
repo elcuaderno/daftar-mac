@@ -466,12 +466,7 @@ struct EpicsBoardView: View {
 
     private func card(_ card: EpicCard, color: Color, statuses: [String]) -> some View {
         EpicCardView(card: card, color: color, logo: Self.logo(of: card.epic.path, folder: store.logo(of:)))
-            .onTapGesture { model.open(card.epic.path, store: store) }
-            .focusable(interactions: .activate)
-            .onKeyPress(.return) {
-                model.open(card.epic.path, store: store)
-                return .handled
-            }
+            .cardPress { model.open(card.epic.path, store: store) }
             .accessibilityAction(.default) { model.open(card.epic.path, store: store) }
             .accessibilityActions {
                 ForEach(statuses.filter { $0 != card.epic.status }, id: \.self) { status in

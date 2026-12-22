@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 
 @testable import DaftarCore
@@ -139,6 +140,50 @@ import Testing
         #expect(throws: BaseParseError.self) { try BaseParser.parse("a ==") }
         #expect(throws: BaseParseError.self) { try BaseParser.parse("\"open") }
         #expect(throws: BaseParseError.self) { try BaseParser.parse("a b") }
+    }
+
+    /// An expression with no end of brackets or links, as a hostile note can
+    /// hold, is a listed problem: the recursion would overflow the stack.
+    @Test func anAbsurdExpressionIsAnError() throws {
+        func many(_ text: String, _ count: Int = 100_000) -> String { String(repeating: text, count: count) }
+        for source in [many("("), many("["), many("!"), many("-") + "1", many("f("), many("a["), "1" + many(" + 1"), "a" + many(".b"), "a" + many("[0]"), "a" + many(".b()"),
+                       "true" + many(" || true"), many("(") + "1" + many(")")] {
+            let error = #expect(throws: BaseParseError.self) { try BaseParser.parse(source) }
+            #expect(["Nested too deeply", "The expression is too long"].contains(error?.message), "\(source.prefix(12)): \(error?.message ?? "-")")
+        }
+        // What a person writes, and much more, is read and evaluated, on a stack as small as a background thread's.
+        let read = OSAllocatedUnfairLock(initialState: [String]())
+        let done = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            for source in [Array(repeating: "1", count: 200).joined(separator: " + "), many("(", 60) + "1" + many(")", 60), many("-", 62) + "1"] {
+                let text = (try? BaseParser.parse(source)).map { "\(engine().evaluate($0, BaseEngine.Row(path: "Home.md"), [:]))" } ?? "refused"
+                read.withLock { $0.append(text) }
+            }
+            done.signal()
+        }
+        thread.stackSize = 512 << 10
+        thread.start()
+        done.wait()
+        #expect(read.withLock { $0 } == ["number(200.0)", "number(1.0)", "number(1.0)"])
+    }
+
+    /// Formulas in a long chain are a listed problem too, on the same small
+    /// stack: each one short, and each one as deep in calls as is read.
+    @Test(arguments: [1, 60]) func aLongChainOfFormulasIsAProblem(calls: Int) {
+        let open = String(repeating: "if(true, ", count: calls), close = String(repeating: ")", count: calls)
+        let chain = (0..<5000).map { "  f\($0): \(open)formula.f\($0 + 1)\(close)\n" }.joined()
+        let problems = OSAllocatedUnfairLock(initialState: [String]())
+        let done = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            let engine = engine()
+            _ = engine.run(Base.parse("formulas:\n\(chain)views:\n  - type: table\n    name: All\n    order:\n      - formula.f0\n"), context: "")
+            problems.withLock { $0 = engine.problems }
+            done.signal()
+        }
+        thread.stackSize = 512 << 10
+        thread.start()
+        done.wait()
+        #expect(problems.withLock { $0 } == ["Formulas use one another too deeply"])
     }
 
     @Test func spans() {

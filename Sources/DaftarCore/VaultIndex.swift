@@ -307,6 +307,20 @@ public enum Vault {
         return outsideExtensions.contains(name[name.index(after: dot)...].lowercased())
     }
 
+    /// The file behind the vault's file at [url], when it may be handed to
+    /// the app the system gives it to, else nil. A link's own name says
+    /// nothing of what opens: `invoice.pdf` may point at `run.command`. So
+    /// the name of the link and of the file it leads to must both pass, and
+    /// that file must be a regular one, no folder and no Finder alias.
+    public static func outsideFile(_ url: URL) -> URL? {
+        let file = url.resolvingSymlinksInPath()
+        guard opensOutside(url.path), opensOutside(file.path),
+            let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isAliasFileKey]),
+            values.isRegularFile == true, values.isAliasFile != true
+        else { return nil }
+        return file
+    }
+
     /// The schemes of the links that leave the app: web, mail and phone.
     /// A note's `file:`, `smb:` or `shortcuts:` link would start an app or
     /// a script, so it is never opened.
@@ -389,20 +403,21 @@ public enum Vault {
     }
 
     /// The index after the files at [changed] changed on disk: each is read
-    /// again, or dropped when it is gone. The Tasks plugin's settings are
-    /// read again when they are among them.
+    /// again, or dropped when it is gone. A symbolic link is not a file of
+    /// the vault here either, as `scan` leaves it out. The Tasks plugin's
+    /// settings are read again when they are among them.
     public static func update(_ index: VaultIndex, changed: Set<String>, in root: URL, search: SearchIndex? = nil) -> VaultIndex {
         var index = index
         if changed.contains(TaskStatuses.file) || changed.contains(VaultSettings.file) { index.statuses = TaskStatuses.load(root) }
-        let manager = FileManager.default
         var reread: [String] = []
         // A folder came or went, or its last file did: the empty ones are found again.
         var folders = false
         for path in changed where counts(path) {
-            var isDirectory: ObjCBool = false
-            let exists = manager.fileExists(atPath: root.appending(path: path).path, isDirectory: &isDirectory)
-            if !exists || isDirectory.boolValue { folders = true }
-            if exists && isDirectory.boolValue {
+            // The link itself is asked, never what it points at.
+            let values = try? root.appending(path: path).resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
+            let isDirectory = values?.isDirectory == true, isFile = values?.isRegularFile == true
+            if !isFile { folders = true }
+            if isDirectory {
                 // A folder that came or went: its files are found again.
                 let base = path.removingSuffix("/") + "/"
                 let now = scan(root).filter { $0.hasPrefix(base) }
@@ -413,7 +428,7 @@ public enum Vault {
                     search?.remove(path: gone)
                 }
                 for added in now { index.files.insert(added); if isNote(added) { reread.append(added) } }
-            } else if exists {
+            } else if isFile {
                 index.files.insert(path)
                 if isNote(path) { reread.append(path) }
             } else {

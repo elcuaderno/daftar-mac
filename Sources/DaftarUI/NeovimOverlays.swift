@@ -22,7 +22,25 @@ final class NeovimMenu: FloatingPanel {
     private(set) var first = 0
     var font = NSFont.systemFont(ofSize: 14)
 
-    init() { super.init(radius: 8) }
+    init() {
+        super.init(radius: 8)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.list)
+        setAccessibilityLabel(Self.name)
+    }
+
+    static let name = "Completions"
+
+    /// An item as VoiceOver says it: its word and where it came from.
+    static func spoken(_ item: Item) -> String { item.detail.isEmpty ? item.word : "\(item.word), \(item.detail)" }
+
+    /// The items; Neovim chooses among them, so they have no press.
+    override func accessibilityChildren() -> [Any]? {
+        items.enumerated().map { index, item in
+            DrawnRow(Self.spoken(item), in: self, frame: NSRect(x: 4, y: 4 + CGFloat(index - first) * rowHeight, width: bounds.width - 8, height: rowHeight),
+                selected: index == selected)
+        }
+    }
 
     required init?(coder: NSCoder) { nil }
 
@@ -72,7 +90,9 @@ final class NeovimMenu: FloatingPanel {
                 .font: font, .foregroundColor: index == selected ? NSPalette.text : NSPalette.text.withAlphaComponent(0.85),
             ])
             let height = word.size().height
-            let detail = NSAttributedString(string: item.detail, attributes: [.font: detailFont, .foregroundColor: NSPalette.faint])
+            let detail = NSAttributedString(string: item.detail, attributes: [
+                .font: detailFont, .foregroundColor: index == selected ? NSPalette.text : NSPalette.secondaryText,
+            ])
             let detailWidth = item.detail.isEmpty ? 0 : detail.size().width
             word.draw(with: NSRect(x: rect.minX + 8, y: rect.midY - height / 2, width: rect.width - detailWidth - 24, height: height),
                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
@@ -109,13 +129,25 @@ extension NoteTextView {
         menu.show(items, selected: selected)
         placeNeovimMenu(menu, forCommandLine: forCommandLine)
         menu.redraw()
+        speak(menu)
     }
 
-    func selectNeovimMenu(_ selected: Int) { extras.menu?.select(selected) }
+    func selectNeovimMenu(_ selected: Int) {
+        guard let menu = extras.menu else { return }
+        menu.select(selected)
+        speak(menu)
+    }
 
     func hideNeovimMenu() {
-        extras.menu?.removeFromSuperview()
+        guard let menu = extras.menu else { return }
+        menu.removeFromSuperview()
         extras.menu = nil
+        extras.speaker.closes()
+    }
+
+    private func speak(_ menu: NeovimMenu) {
+        let item = menu.items.indices.contains(menu.selected) ? menu.items[menu.selected] : nil
+        extras.speaker.shows(NeovimMenu.name, rows: menu.items.count, chosen: item.map(NeovimMenu.spoken), at: menu.selected)
     }
 
     /// Under the word the cursor is in, or above it where there is no room
@@ -155,10 +187,30 @@ extension NoteTextView {
 /// panel floating near the top of the editor, with its own cursor.
 final class CommandLinePanel: FloatingPanel {
     var line = NeovimSession.CommandLine(prefix: ":", text: "", position: 0) {
-        didSet { if line != oldValue { redraw() } }
+        didSet {
+            guard line != oldValue else { return }
+            redraw()
+            setAccessibilityValue(line.prefix + line.text)
+            NSAccessibility.post(element: self, notification: .valueChanged)
+        }
     }
 
-    init() { super.init(radius: 9) }
+    init() {
+        super.init(radius: 9)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.textField)
+        setAccessibilityLabel("Neovim command line")
+    }
+
+    /// What VoiceOver hears when the line opens or asks something else.
+    static func spoken(_ line: NeovimSession.CommandLine) -> String {
+        switch line.prefix {
+        case ":": "Command line"
+        case "/": "Search forward"
+        case "?": "Search backward"
+        default: line.prefix
+        }
+    }
 
     required init?(coder: NSCoder) { nil }
 

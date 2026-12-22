@@ -118,7 +118,7 @@ public enum QuickLookPreview {
     public static func document(body: String, styles: String) -> String {
         """
         <!doctype html>
-        <html>
+        <html lang="en">
         <head>
         <meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="\(policy)">

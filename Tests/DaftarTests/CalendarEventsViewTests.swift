@@ -63,7 +63,9 @@ import Testing
             let view = NSHostingView(rootView: DayPicker(selected: Day("2026-11-03")) { _ in }.environment(store))
             view.frame = CGRect(x: 0, y: 0, width: 300, height: 320)
             view.layoutSubtreeIfNeeded()
-            #expect(view.fittingSize.width > 200)
+            // A Jalali day has two numbers, so its cell is wider, and the picker follows.
+            let width: CGFloat = persian ? 288 : 260
+            #expect(view.fittingSize.width == width)
         }
         store.settings.persianCalendar = false
     }

@@ -63,6 +63,9 @@ enum DaftarCLI {
         (error as? Failure)?.message ?? error.localizedDescription
     }
 
+    /// The folders of the vaults whose git waits for the person's word (`VaultStore.gitWaits`).
+    static let withoutGit = Mutex<Set<String>>([])
+
     /// Runs [cli] with [arguments] and gives what it wrote. Never on the
     /// main thread: both pipes are read as they fill (a full pipe would stop
     /// the command), [input] goes to its stdin, and [line] hears each line
@@ -90,6 +93,9 @@ enum DaftarCLI {
         process.arguments = arguments
         if let directory { process.currentDirectoryURL = directory }
         if let environment { process.environment = environment }
+        // It runs git too, which finds no repository where the person did not allow one.
+        let closed = withoutGit.withLock { closed in closed.contains { $0 == directory?.path || arguments.contains($0) } }
+        if closed { process.environment = (environment ?? ProcessInfo.processInfo.environment).merging(["GIT_DIR": "/dev/null"]) { $1 } }
         process.qualityOfService = quality
         let out = Pipe(), errors = Pipe()
         process.standardOutput = out

@@ -70,6 +70,16 @@ struct IconicImage: View {
         }
     }
 
+    /// What is drawn on a fill of the colour [name]: `Palette.onFill` on the
+    /// palette's, and on a `#rrggbb`, the same in both themes, the one of
+    /// the two that reads.
+    static func onFill(_ name: String?) -> Color {
+        guard let name, name.hasPrefix("#"), let value = UInt32(name.dropFirst(), radix: 16) else { return Palette.onFill }
+        func linear(_ shift: UInt32) -> Double { pow(Double((value >> shift) & 0xFF) / 255, 2.2) }
+        let light = 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0) > 0.21
+        return light ? Color(red: 40 / 255, green: 40 / 255, blue: 38 / 255) : Color(red: 1, green: 1, blue: 1)
+    }
+
     /// Lucide names to SF Symbols, for the icons this vault uses and a few more.
     static let symbols: [String: String] = [
         "lucide-apple": "apple.logo", "lucide-baggage-claim": "suitcase.rolling", "lucide-banknote": "banknote",

@@ -97,13 +97,13 @@ let quickLookScript: String? = try? String(
             "Other.md": "", "uploads/logo.png": "png",
         ])
         let page = try QuickLookPreview.page(of: root.appending(path: "Notes/Note.md"), renderer: renderer, styles: "body {}")
-        #expect(page.html.hasPrefix("<!doctype html>"))
+        #expect(page.html.hasPrefix("<!doctype html>\n<html lang=\"en\">\n"))
         #expect(page.html.contains("<h1 class=\"inline-title\" dir=\"auto\">Note</h1>"))
         #expect(page.html.contains("<div class=\"callout\" data-callout=\"warning\" dir=\"auto\" role=\"note\">"))
         #expect(page.html.contains("<mark>marked</mark>"))
         #expect(page.html.contains("--tag-color"))
         #expect(page.html.contains("class=\"internal-link\" href=\"#\" data-path=\"Other.md\""))
-        #expect(page.html.contains("<p dir=\"rtl\" data-line=\"5\">سلام دنیا</p>"))
+        #expect(page.html.contains("<p dir=\"rtl\" lang=\"fa\" data-line=\"5\">سلام دنیا</p>"))
         #expect(page.html.contains("<img src=\"cid:file0\""))
         #expect(page.attachments["file0"]?.lastPathComponent == "logo.png")
     }

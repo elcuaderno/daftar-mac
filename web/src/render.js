@@ -7,6 +7,7 @@ import footnote from "markdown-it-footnote";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
 import { sanitizeHtml, cleanAddress, schemeOf } from "./sanitize.js";
+import { isPersianText } from "./jalali.js";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|hei[cf]|tiff?)$/i;
 const VIDEO = /\.(mp4|m4v|mov|webm|ogv)$/i;
@@ -113,11 +114,20 @@ export function taskStatusWords(status) {
   return `status ${status}`;
 }
 
-/** Markdown as the words it shows: links as their text, no emphasis marks, one line. */
+/** How much of a source is read for a name or a cell's length: a line can be a file long, and a name is a sentence. */
+const PLAIN_SOURCE = 2000;
+
+/**
+ * Markdown as the words it shows: links as their text, no emphasis marks,
+ * one line. No part of a link's pattern reads over the next bracket (but
+ * one pair in an address, `/wiki/Go_(game)`), so a line of brackets is read
+ * once and not again from each of them.
+ */
 export function plainText(source) {
   return String(source)
-    .replace(/!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, alias) => alias ?? target)
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .slice(0, PLAIN_SOURCE)
+    .replace(/!?\[\[([^[\]|]+)(?:\|([^[\]]+))?\]\]/g, (_, target, alias) => alias ?? target)
+    .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/[*_~=`]/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -132,6 +142,17 @@ const FIELD_MARKS = { reason: "\uE000", waiting: "\uE001", epic: "\uE002" };
 const ANY_FIELD_MARK = /[\uE000-\uE002]/g;
 const FIELD_MARK = /[\uE000-\uE002]/;
 
+/** Where the bracket each `[` of [text] opens is closed, by the place of the `[`. */
+function closings(text) {
+  const closed = new Map();
+  const open = [];
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === "[") open.push(at);
+    else if (text[at] === "]" && open.length > 0) closed.set(open.pop(), at);
+  }
+  return closed;
+}
+
 /**
  * The first field of each of [keys] in a task's text, in the text's order:
  * its key, where it starts and ends, and its value, null when empty. The
@@ -142,22 +163,19 @@ const FIELD_MARK = /[\uE000-\uE002]/;
 export function findFields(text, keys = FIELD_KEYS) {
   const found = [];
   if (!text.includes("::")) return found;
+  const closed = closings(text);
   let open = text.indexOf("[");
   while (open >= 0) {
     const key = FIELD_KEY.exec(text.slice(open + 1));
     let next = open + 1;
     if (key && keys.includes(key[1].toLowerCase())) {
       const from = open + 1 + key[0].length;
-      let depth = 1;
-      for (let at = from; at < text.length; at++) {
-        if (text[at] === "[") depth++;
-        else if (text[at] === "]" && --depth === 0) {
-          const name = key[1].toLowerCase();
-          const value = text.slice(from, at).trim();
-          if (!found.some((field) => field.key === name)) found.push({ key: name, start: open, end: at + 1, value: value || null });
-          next = at + 1;
-          break;
-        }
+      const at = closed.get(open);
+      if (at !== undefined) {
+        const name = key[1].toLowerCase();
+        const value = text.slice(from, at).trim();
+        if (!found.some((field) => field.key === name)) found.push({ key: name, start: open, end: at + 1, value: value || null });
+        next = at + 1;
       }
     }
     open = text.indexOf("[", next);
@@ -181,14 +199,15 @@ function description(content) {
 /**
  * The name a task's checkbox has: its sentence without marks, links as
  * their words and the Tasks plugin's fields left out, then the status a
- * checkbox cannot show (in progress, cancelled).
+ * checkbox cannot show (in progress, cancelled), by the vault's own
+ * [name] for it when it has one.
  */
-export function taskLabel(source, status) {
+export function taskLabel(source, status, name = "") {
   let sentence = source.replace(ANY_FIELD_MARK, " ");
   for (const field of findFields(description(sentence)).reverse()) sentence = sentence.slice(0, field.start) + " " + sentence.slice(field.end);
   const cut = sentence.search(TASK_FIELDS);
   const text = plainText(cut >= 0 ? sentence.slice(0, cut) : sentence);
-  const words = taskStatusWords(status);
+  const words = name || taskStatusWords(status);
   return words ? `${text}, ${words}` : text;
 }
 
@@ -277,7 +296,12 @@ function wikilinks(md) {
   };
 }
 
-/** Obsidian's coloured highlights: `==🔴 text==` is red, and the circle is not shown. */
+/**
+ * Obsidian's coloured highlights: `==🔴 text==` is red, and the circle is
+ * not shown. The colour is a meaning, so its name is there for a screen
+ * reader. The name has a direction of its own, so a block that finds its
+ * direction from its first letter does not find it there.
+ */
 const HIGHLIGHT_COLORS = { "🔴": "red", "🟠": "orange", "🟡": "yellow", "🟢": "green", "🔵": "blue", "🟣": "purple" };
 
 function highlights(md) {
@@ -303,6 +327,19 @@ function highlights(md) {
     state.pos = end + 2;
     return true;
   });
+  md.renderer.rules.mark_open = (tokens, idx) => {
+    const color = tokens[idx].attrGet("data-highlight");
+    return color ? `<mark data-highlight="${color}"><span class="mark-name sr-only" lang="en" dir="ltr">${color} highlight: </span>` : "<mark>";
+  };
+}
+
+/** A footnote's number says what it is: "Footnote 1", not "[1]". */
+function footnoteNames(md) {
+  const base = md.renderer.rules.footnote_ref;
+  md.renderer.rules.footnote_ref = (tokens, idx, options, env, self) => {
+    const caption = self.rules.footnote_caption(tokens, idx, options, env, self);
+    return base(tokens, idx, options, env, self).replace(/(<a [^>]*)>/, `$1 aria-label="Footnote ${caption.slice(1, -1)}">`);
+  };
 }
 
 function tags(md) {
@@ -336,7 +373,7 @@ function tags(md) {
 function tex(source, displayMode) {
   return remembered(`${displayMode ? "$$" : "$"}${source}`, () => {
     try {
-      return katex.renderToString(source, { displayMode, throwOnError: false, output: "htmlAndMathml" });
+      return katex.renderToString(source, { displayMode, throwOnError: false, output: "htmlAndMathml", errorColor: "var(--error-ink)" });
     } catch (error) {
       return `<code class="math-error">${escapeHtml(source)}</code>`;
     }
@@ -533,7 +570,7 @@ function callouts(md) {
   md.renderer.rules.figure_caption = (tokens, idx, options, env, self) => {
     const { children, meta } = tokens[idx];
     if (!children?.length) return "";
-    return `<figcaption><span class="figure-number">Figure ${meta.number}.</span> ${self.renderInline(children, options, env)}</figcaption>\n`;
+    return `<figcaption${languageAttribute(tokens[idx])}><span class="figure-number">Figure ${meta.number}.</span> ${self.renderInline(children, options, env)}</figcaption>\n`;
   };
   md.renderer.rules.callout_title = (tokens, idx, options, env, self) => {
     const { fold, hasTitle, title, callout } = tokens[idx].meta;
@@ -542,7 +579,7 @@ function callouts(md) {
     const text = hasTitle ? self.renderInline(tokens[idx].children, options, env) : escapeHtml(title[0].toUpperCase() + title.slice(1));
     // The icon is the callout's kind, which a custom title does not say.
     const kind = (callout ?? title ?? "").replace(/^./, (c) => c.toUpperCase());
-    return `<${tag} class="callout-title"${lineAttribute(tokens[idx])}><span class="callout-icon" role="img" aria-label="${escapeHtml(kind)}"></span><span class="callout-title-inner">${text}</span></${tag}>\n`;
+    return `<${tag} class="callout-title"${lineAttribute(tokens[idx])}${languageAttribute(tokens[idx])}><span class="callout-icon" role="img" aria-label="${escapeHtml(kind)}"></span><span class="callout-title-inner">${text}</span></${tag}>\n`;
   };
   md.renderer.rules.callout_body_open = () => `<div class="callout-content">\n`;
   md.renderer.rules.callout_body_close = () => `</div>\n`;
@@ -724,6 +761,47 @@ function direction(md) {
   });
 }
 
+/** The letters Persian has and Arabic has not, and Persian's own forms of kaf and yeh. */
+const PERSIAN_LETTER = /[\u067E\u0686\u0698\u06AF\u06A9\u06CC]/;
+
+/** Whether [text] is written in Persian: it starts right to left, and has a letter Arabic has not. Other text in the script is not guessed. */
+export const writtenInPersian = (text) => isPersianText(text) && PERSIAN_LETTER.test(text);
+
+/**
+ * `lang="fa"` on each block of words written in Persian, so a screen reader
+ * says it with a Persian voice: the page itself is in English. On the item
+ * of a tight list, which draws no paragraph; a block that reads left to
+ * right inside a Persian one is back to the page's language.
+ */
+function languages(md) {
+  const paragraphs = new Set(["paragraph_open", "heading_open", "th_open", "td_open"]);
+  md.core.ruler.push("languages", (state) => {
+    const tokens = state.tokens;
+    // The blocks that set a language and are still open.
+    const open = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (token.nesting < 0 && token.level === open.at(-1)?.level) open.pop();
+      let children;
+      if (token.type === "callout_title" || token.type === "figure_caption") children = token.children;
+      else if (paragraphs.has(token.type) && !token.hidden) children = tokens[i + 1].children;
+      else if (token.type === "list_item_open" && tokens[i + 1]?.hidden) children = tokens[i + 2].children;
+      const words = (children ?? []).map(shownWords).join("");
+      const around = open.at(-1)?.lang ?? "en";
+      const lang = writtenInPersian(words) ? "fa" : LETTER.test(words) && !isPersianText(words) ? "en" : around;
+      if (lang === around) continue;
+      token.attrSet("lang", lang);
+      if (token.nesting > 0) open.push({ level: token.level, lang });
+    }
+  });
+}
+
+/** ` lang="…"` for a block drawn by hand, when it has a language. */
+function languageAttribute(token) {
+  const lang = token.attrGet("lang");
+  return lang ? ` lang="${lang}"` : "";
+}
+
 /**
  * A date written with hyphens, in a right-to-left block, kept in its own
  * order: after a Persian word its numbers would otherwise read backwards
@@ -766,14 +844,16 @@ function isolateDates(md) {
 const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 const LETTER = /\p{L}/u;
 
+/** The words an inline token shows: a text's, a tag's or a link's. */
+function shownWords(child) {
+  if (child.type === "text" || child.type === "tag") return child.content;
+  return child.type === "wikilink" ? child.meta.alias ?? child.meta.target ?? "" : "";
+}
+
 /** `rtl` or `ltr` from the first letter of an inline's text as shown, or null. */
 export function shownDirection(children) {
   for (const child of children) {
-    let text = "";
-    if (child.type === "text" || child.type === "tag") text = child.content;
-    else if (child.type === "wikilink") text = child.meta.alias ?? child.meta.target ?? "";
-    else continue;
-    for (const c of text) {
+    for (const c of shownWords(child)) {
       if (RTL_LETTER.test(c)) return "rtl";
       if (LETTER.test(c)) return "ltr";
     }
@@ -964,7 +1044,7 @@ function images(md) {
 
 export function createRenderer() {
   const md = new MarkdownIt({ html: true, linkify: true, breaks: false, typographer: false });
-  md.use(rawHtml).use(images).use(footnote).use(wikilinks).use(highlights).use(tags).use(math).use(callouts).use(tasks).use(blockIds).use(direction).use(isolateDates).use(headings).use(sourceLines).use(wideBlocks).use(proseCells).use(fences);
+  md.use(rawHtml).use(images).use(footnote).use(footnoteNames).use(wikilinks).use(highlights).use(tags).use(math).use(callouts).use(tasks).use(blockIds).use(direction).use(languages).use(isolateDates).use(headings).use(sourceLines).use(wideBlocks).use(proseCells).use(fences);
   return md;
 }
 
@@ -976,7 +1056,7 @@ const shared = createRenderer();
  * [html] is the value, rendered.
  */
 export function taskField(key, html) {
-  // The field's name is words VoiceOver reads before the value, not an
+  // The field's name is words a screen reader reads before the value, not an
   // aria-label: a span may not have one, and where it is honoured it hides the value.
   if (key === "epic") return ` <span class="task-epic">${fieldName("Epic")}${html}</span>`;
   const mark = key === "waiting" ? "👤" : "💬";
@@ -984,7 +1064,7 @@ export function taskField(key, html) {
   return `<span class="task-${key}"><span class="task-${key}-mark" aria-hidden="true">${mark}</span> ${name}${html}</span>`;
 }
 
-/** A field's name for VoiceOver, not drawn, and not found by find. */
+/** A field's name for a screen reader, not drawn, and not found by find. */
 function fieldName(name) {
   return `<span class="task-field-name sr-only">${name} </span>`;
 }
@@ -1049,9 +1129,15 @@ export function pictureAddress(value) {
   return null;
 }
 
+/** A shape's settings in a diagram, `@{ … }`; and the picture in them, its key and its address quoted or not. */
+const SHAPE = /@\{(?:"[^"]*"|'[^']*'|[^{}"'])*\}/g;
+const SHAPE_PICTURE = /((["']?)\bimg\2\s*:\s*)(?:(["'])(.*?)\3|([^\s"'{}](?:[^\n,{}]|,(?=[^\s"'}]))*))/g;
+
 /** A diagram's source with the address of each picture shape (`img: "https://…"`) that names a site taken out. */
 export function withoutRemotePictures(source) {
-  return source.replace(/(\bimg\s*:\s*)(["'])(.*?)\2/g, (whole, key, quote, address) => (pictureAddress(address)?.remote === false ? whole : `${key}${quote}${quote}`));
+  return source.replace(SHAPE, (shape) =>
+    shape.replace(SHAPE_PICTURE, (whole, key, _, quote, quoted, plain) => (pictureAddress(quoted ?? plain)?.remote === false ? whole : `${key}${quote ?? '"'}${quote ?? '"'}`)),
+  );
 }
 
 /** The site of a picture from the web, `https://host/…`: its host, in small letters. */

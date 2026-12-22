@@ -35,6 +35,7 @@ import WebKit
         var value: String
         /// The actions it offers besides its press, by name.
         var actions: [String] = []
+        var size = CGSize.zero
     }
 
     /// [view] in a window off screen, and every element of its tree.
@@ -73,6 +74,10 @@ import WebKit
             let label = text(get("accessibilityLabel", .description))
             let title = text(get("accessibilityTitle", .title))
             out.append(Element(role: text(get("accessibilityRole", .role)), name: label.isEmpty ? title : label, value: text(get("accessibilityValue", .value))))
+            // A frame is a struct, which `perform` cannot give back: key-value coding boxes it.
+            if element.responds(to: NSSelectorFromString("accessibilityFrame")), let frame = element.value(forKey: "accessibilityFrame") as? NSValue {
+                out[out.count - 1].size = frame.rectValue.size
+            }
             let custom = NSSelectorFromString("accessibilityCustomActions")
             if element.responds(to: custom), let actions = element.perform(custom)?.takeUnretainedValue() as? [NSAccessibilityCustomAction] {
                 out[out.count - 1].actions = actions.map(\.name)
@@ -177,6 +182,43 @@ import WebKit
         #expect(names.contains { $0.hasPrefix("Closed, ") })
     }
 
+    /// The cross of a chip is small, and what a click has to meet is not.
+    @Test func theCrossOfAChipIsWideEnoughToClick() async throws {
+        try "---\ntags: [home, work]\n---\n# Tagged\n".write(to: root.appending(path: "Tagged.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        let found = try await elements(PropertiesView(path: "Tagged.md"), size: CGSize(width: 600, height: 400))
+        let crosses = found.filter { $0.name.hasPrefix("Remove ") && $0.role == NSAccessibility.Role.button.rawValue }
+        #expect(crosses.map(\.name).contains("Remove home") && crosses.map(\.name).contains("Remove work"), "\(found.map(\.name))")
+        #expect(crosses.allSatisfy { $0.size.width >= 20 && $0.size.height >= 20 }, "\(crosses.map(\.size))")
+    }
+
+    @Test func returnOnABookedEventOpensTheCompanysNote() async throws {
+        try FileManager.default.createDirectory(at: root.appending(path: "Companies/Acme"), withIntermediateDirectories: true)
+        try "---\njob_stage: interviewing\njob_next: \(Day.today().adding(days: 2))T15:30\n---\n"
+            .write(to: root.appending(path: "Companies/Acme/Acme.md"), atomically: true, encoding: .utf8)
+        store.openSynchronously(root)
+        let application = try #require(JobSearch(index: store.index).applications.first)
+        let model = WindowModel()
+        let window = TestWindow(contentRect: CGRect(x: -4000, y: -4000, width: 300, height: 160), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: JobEventTile(application: application, model: model, now: LocalTime(date: Date())).environment(\.cardFocus, .automatic).environment(store))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        func press(_ characters: String, code: UInt16) throws {
+            let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+            window.sendEvent(key)
+        }
+        // The tile takes the keys at the end of a turn of the run loop: Tab and Return are sent until it has them.
+        for _ in 0..<50 where model.path == nil {
+            window.makeKeyAndOrderFront(nil)
+            try press("\t", code: 48)
+            try await Task.sleep(for: .milliseconds(50))
+            try press("\r", code: 36)
+        }
+        #expect(model.path == "Companies/Acme/Acme.md")
+    }
+
     @Test func theSidebarSaysWhatColoursAndIconsSay() async throws {
         let model = WindowModel()
         let found = try await elements(FilesList(model: model), size: CGSize(width: 320, height: 900))
@@ -273,7 +315,8 @@ import WebKit
         model.showsDrill = true
         let found = try await elements(DrillView(model: model))
         expectNamedButtons(found)
-        #expect(found.contains { $0.name.hasPrefix("Question: Q1. What is a goroutine?. From Go › Part 1") })
+        // macOS 27 says the label of a combined text as its value, macOS 26 as its name.
+        #expect(found.contains { ($0.name.isEmpty ? $0.value : $0.name).hasPrefix("Question: Q1. What is a goroutine?. From Go › Part 1") })
         // The page's heading, then the progress in words.
         #expect(found.contains { $0.name == "Review Cards" } && found.contains { $0.name == "Progress: Card 1 of 1" })
         #expect(found.contains { $0.name == "Show Answer" })

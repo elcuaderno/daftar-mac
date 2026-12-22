@@ -390,7 +390,7 @@ extension EditorController {
             language = found
         }
         let colours: [CodeTokens.Kind: NSColor] = [
-            .comment: NSPalette.faint, .string: NSPalette.named("chartreuse"), .number: NSPalette.named("purple"), .keyword: NSPalette.named("pink"),
+            .comment: NSPalette.secondaryText, .string: NSPalette.named("chartreuse"), .number: NSPalette.named("purple"), .keyword: NSPalette.named("pink"),
         ]
         for token in CodeTokens.tokens(in: text.substring(with: r), language: language ?? "") {
             let at = NSRange(location: r.location + token.range.location, length: token.range.length)
@@ -538,9 +538,10 @@ extension EditorController {
             case .taskOpen, .taskOther:
                 storage.addAttributes([.font: mono, .foregroundColor: NSPalette.accent], range: r)
             case .taskDone, .taskCancelled:
-                // The done colour, struck through with a line in the faint colour, as the reader has it.
+                // The secondary grey, which reads where the done colour does not, struck
+                // through with a line in the faint colour.
                 storage.addAttributes([
-                    .foregroundColor: NSPalette.done, .strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: NSPalette.faint,
+                    .foregroundColor: NSPalette.secondaryText, .strikethroughStyle: NSUnderlineStyle.single.rawValue, .strikethroughColor: NSPalette.faint,
                 ], range: r)
             case .listMarker:
                 // One marker colour at every level, as in the reader.
@@ -555,7 +556,9 @@ extension EditorController {
                 let color = NSPalette.calloutColor(kind)
                 storage.addAttributes([.font: Fonts.text(size: fontSize, weight: .semibold), .foregroundColor: NSPalette.named(color)], range: r)
                 markQuote(text.lineRange(for: r), in: storage, text: text)
-            case .comment, .rule:
+            case .comment:
+                storage.addAttribute(.foregroundColor, value: NSPalette.secondaryText, range: r)
+            case .rule:
                 storage.addAttribute(.foregroundColor, value: NSPalette.faint, range: r)
             case .math:
                 let line = text.lineRange(for: r)
@@ -699,7 +702,7 @@ extension EditorController {
                 let closed = closedTask.location != NSNotFound && NSLocationInRange(span.range.location, closedTask)
                 guard span.range.length > 0, drawn(span.range, onCursorLine: onCursorLine) else {
                     // Raw: the full size and the line's own colour, with no pill.
-                    storage.addAttributes([.font: Fonts.text(size: fontSize), .foregroundColor: closed ? NSPalette.done : NSPalette.text], range: span.range)
+                    storage.addAttributes([.font: Fonts.text(size: fontSize), .foregroundColor: closed ? NSPalette.secondaryText : NSPalette.text], range: span.range)
                     continue
                 }
                 storage.addAttributes([

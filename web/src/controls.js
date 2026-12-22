@@ -3,8 +3,8 @@
 // or has a role and a name, so VoiceOver and the keyboard reach it. Kept
 // apart from the page runtime so node can test it.
 
-import { escapeHtml as escape } from "./render.js";
-import { jalaliDate, jalaliRelativeDay, jalaliRuleText } from "./jalali.js";
+import { escapeHtml as escape, renderInline, taskField, taskBlocked, taskLabel, isClosed, writtenInPersian } from "./render.js";
+import { isJalaliRule, isPersianText, jalaliDate, jalaliRelativeDay, jalaliRuleText } from "./jalali.js";
 
 /**
  * The language a code block names, as its corner says it: none for a block
@@ -155,6 +155,64 @@ export function taskChip({ emoji, day, rule, priority, closed, today, jalali = f
   return `<span class="query-date ${classes}" role="img" aria-label="${words}" title="${words}" data-day="${day}"${rtl}>${relativeDay(day, today, kind === "is-late")}</span>`;
 }
 
+/**
+ * A task of a query's result as a list item: its box, named by its task as
+ * a note's own is, its words, its fields and dates, and the note it is in.
+ * [links] are the result's, and [today] is the day a date is late against.
+ */
+export function queryTask(task, { links = {}, today }) {
+  const closed = task.closed ?? isClosed(task.status);
+  const checked = closed ? " checked" : "";
+  const jalali = isJalaliRule(task.recurring);
+  const persian = jalali || isPersianText(task.text);
+  const inline = (text) => renderInline(text, { path: task.path, links });
+  // Each date as a chip in its own colour; a due date in the past is red.
+  const chip = (emoji, day) => taskChip({ emoji, day: escape(day), closed, today, jalali, persian });
+  const dates = [
+    task.due && chip("📅", task.due),
+    task.scheduled && chip("⏳", task.scheduled),
+    task.done && chip("✅", task.done),
+    // That it repeats and its priority, as a note's own task line shows them.
+    task.recurring && taskChip({ rule: escape(task.recurring), jalali, persian }),
+    task.priority && taskChip({ priority: task.priority }),
+  ].filter(Boolean).join("");
+  return (
+    `<li class="task-list-item${checked ? " is-checked" : ""}" data-task="${escape(task.status)}" dir="auto">` +
+    `<input type="checkbox" class="task-list-item-checkbox" data-path="${escape(task.path)}" data-line="${task.line}" data-status="${escape(task.status)}"${checked} aria-label="${escape(taskLabel(task.text, task.status, task.statusName))}">` +
+    `<span class="query-text"${writtenInPersian(task.text) ? ' lang="fa"' : ""}>${inline(task.text)}</span>` +
+    // A status of the vault's own by its name, and the reason, muted.
+    (task.statusName ? ` <span class="task-status-name">${escape(task.statusName)}</span>` : "") +
+    // Then who it waits for, its epic and what blocks it (docs/specs/work-items.md, 4.1).
+    ["reason", "waiting", "epic"]
+      .filter((key) => task[key])
+      .map((key) => (key === "epic" ? "" : " ") + taskField(key, inline(task[key])))
+      .join("") +
+    (task.blocked ? taskBlocked(task.blocked, { line: task.line, path: task.path }) : "") +
+    (dates ? ` <span class="query-dates">${dates}</span>` : "") +
+    // The note's name opens the note at this task, not at its top.
+    ` <a class="internal-link query-source" href="#" data-path="${escape(task.path)}" data-line="${task.line}">${escape(task.title)}</a></li>`
+  );
+}
+
+/** A box's name without its status, which a tick changes. */
+const boxWords = (name) => String(name ?? "").replace(/, (?:in progress|cancelled|status .)$/u, "");
+
+/**
+ * Which of [boxes] is the one that had the focus before the page was drawn
+ * again: the task of the same note with the same words, the nearest to its
+ * line (a repeating task leaves its next one on the line above), else the
+ * one on its line. In a query's result a task that left it gives the focus
+ * to the one now at its place. Each is `{ path, line, name }`, [held] with
+ * `at`, its place, and `query`. -1 for none.
+ */
+export function sameBox(held, boxes) {
+  const here = boxes.map((box, at) => ({ ...box, at })).filter((box) => box.path === held.path);
+  const same = here.filter((box) => boxWords(box.name) === boxWords(held.name)).sort((a, b) => Math.abs(a.line - held.line) - Math.abs(b.line - held.line));
+  const found = same[0] ?? here.find((box) => box.line === held.line);
+  if (found) return found.at;
+  return held.query ? Math.min(held.at, boxes.length - 1) : -1;
+}
+
 /** A base's views as tabs: a tab list, the chosen tab selected and the only one in the Tab order. */
 export function baseTabs(views, chosen) {
   const tabs = views
@@ -176,17 +234,33 @@ export function canvasBar(title) {
   );
 }
 
-/** What a picture opened large is called: its alt text, or "Picture". */
-export function zoomLabel(alt, diagram) {
-  if (diagram) return "Diagram. Escape closes it.";
-  return `${alt ? alt : "Picture"}. Escape closes it.`;
+/** What a picture opened large is called: its alt text or its diagram's name, or "Picture". */
+export function zoomLabel(name) {
+  return `${name ? name : "Picture"}. Escape closes it.`;
+}
+
+/** What a picture or a diagram does with a key, for a screen reader: its role says only that it is an image. */
+export const ZOOM_HINT = "Enter opens it large";
+
+/**
+ * A diagram's name for a screen reader, when its source gives none
+ * (`accTitle`): its [kind], as Mermaid names it, and the [words] drawn in
+ * it, each once and in order, no more than [limit] letters of them.
+ */
+export function diagramLabel(kind, words, limit = 200) {
+  const name = String(kind ?? "").replace(/[-_]+/g, " ").trim();
+  const title = name && !/chart|graph|diagram|map/i.test(name) ? `${name} diagram` : name || "diagram";
+  const texts = [...new Set(words.map((word) => word.replace(/\s+/g, " ").trim()).filter(Boolean))].join(", ");
+  const shown = texts.length > limit ? `${texts.slice(0, limit)}…` : texts;
+  return title[0].toUpperCase() + title.slice(1) + (shown ? `: ${shown}` : "");
 }
 
 /**
  * The bar of a picture: zoom out, the zoom in words, zoom in, fit, 100 %,
- * and on a picture file's own page, a button that opens it in its own app.
+ * and on a picture file's own page, a button that opens it in its own app;
+ * on one opened large from a note, a button that closes it.
  */
-export function imageBar({ external = false } = {}) {
+export function imageBar({ external = false, close = false } = {}) {
   return (
     `<div class="image-bar" role="toolbar" aria-label="Zoom">` +
     `<button type="button" data-zoom="out" title="Zoom out (−)" aria-label="Zoom out">−</button>` +
@@ -195,6 +269,7 @@ export function imageBar({ external = false } = {}) {
     `<button type="button" data-zoom="fit" title="Fit in the window (0)" aria-label="Fit in the window">Fit</button>` +
     `<button type="button" data-zoom="actual" title="Actual size (1)" aria-label="Actual size">1:1</button>` +
     (external ? `<button type="button" class="image-external" title="Open in the default app" aria-label="Open in the default app">Open in Default App</button>` : "") +
+    (close ? `<button type="button" class="image-close" title="Close (Esc)" aria-label="Close">✕</button>` : "") +
     `</div>`
   );
 }
@@ -234,6 +309,14 @@ export function previewHead({ title, anchor = "", folder = "", missing = false }
     (anchor && !missing ? `<span class="preview-anchor" dir="auto">› ${escape(anchor.replace(/^\^/, ""))}</span>` : "") +
     (folder && !missing ? `<span class="preview-path">${escape(folder.split("/").join(" › "))}</span>` : "")
   );
+}
+
+/**
+ * The address a link was written with. A link in a diagram is an SVG
+ * element: its `href` is an object, not a string, and can be an `xlink:href`.
+ */
+export function addressOf(link) {
+  return link.getAttribute("href") ?? link.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? "";
 }
 
 /** What a link that leaves the app is, in a word, by its scheme; a web link over https needs none. */
@@ -294,6 +377,12 @@ export function linkAddress(url, limit = 300) {
 /** What the footnote popover's head says for a reference drawn as `[1]`: "Footnote 1". */
 export function footnoteLabel(reference) {
   return `Footnote ${reference.replace(/[[\]]/g, "").trim()}`;
+}
+
+/** What a screen reader says when a footnote's popover opens: its label and its text, no more than [limit] letters of it. */
+export function footnoteWords(reference, text, limit = 300) {
+  const words = text.replace(/\s+/g, " ").trim();
+  return `${footnoteLabel(reference)}: ${words.length > limit ? `${words.slice(0, limit)}…` : words}`;
 }
 
 /** The letters of a link's hint: the home row first, so the first links of a page are under the fingers, then the rows above and below it. */

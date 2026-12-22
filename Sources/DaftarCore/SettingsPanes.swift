@@ -198,6 +198,7 @@ public enum SettingsPanes {
     public static let fileOnly: [String: String] = [
         "export.logo": "daftar-cli export's own setting; the app reads it not",
         "export.footer": "daftar-cli export's own setting; the app reads it not",
+        "git.tracked_hooks_note": "daftar-cli doctor's own setting; the app reads it not",
     ]
 
     /// The row of [key]: its own, or the listed row of the section of rules

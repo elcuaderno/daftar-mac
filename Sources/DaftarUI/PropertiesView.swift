@@ -399,20 +399,29 @@ private struct ChipsField: View {
             TextField("Add to \(name)", text: $draft, prompt: Text(type == .tags ? "Add tag" : "Add"))
                 .labelsHidden().textFieldStyle(.plain).frame(width: 90)
                 .onSubmit(add)
+                // Delete in the empty field takes the last chip away: a press, not a key held down.
+                .onKeyPress(.delete, phases: .down) { _ in
+                    guard draft.isEmpty, !items.isEmpty else { return .ignored }
+                    commit(items.dropLast())
+                    return .handled
+                }
         }
     }
 
     private func chip(_ item: String, at index: Int) -> some View {
         let color = type == .tags ? Palette.named(NSPalette.tagColor(item.hasPrefix("#") ? String(item.dropFirst()) : item))
             : type == .aliases ? Palette.link : Palette.accent
-        return HStack(spacing: 3) {
+        return HStack(spacing: 0) {
             Text(type == .tags && !item.hasPrefix("#") ? "#" + item : item).lineLimit(1)
             Button {
                 var rest = items
                 rest.remove(at: index)
                 commit(rest)
             } label: {
+                // The cross is small; what a click has to meet is not.
                 Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(item)")
@@ -420,7 +429,7 @@ private struct ChipsField: View {
         }
         .font(.callout)
         .foregroundStyle(color)
-        .padding(.horizontal, 7).padding(.vertical, 2)
+        .padding(.leading, 8)
         .background(color.opacity(0.16), in: Capsule())
     }
 

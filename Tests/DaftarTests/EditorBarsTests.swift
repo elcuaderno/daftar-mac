@@ -89,6 +89,27 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
     var bar: SlashBar? { view.extras.slash }
     var list: SlashList? { view.extras.slashList.flatMap { $0.isHidden ? nil : $0 } }
 
+    @Test func voiceOverReadsTheRowsOfTheSlashList() async throws {
+        try open("Top\n\n")
+        var said: [String] = []
+        view.extras.speaker.say = { said.append($0) }
+        end()
+        type("/")
+        let list = try #require(list)
+        let count = try #require(bar?.rows.count)
+        let rows = try #require(list.accessibilityChildren() as? [DrawnRow])
+        // The rows only: a group's header is in the words of its rows.
+        #expect(rows.count == count && rows.first?.accessibilityLabel() == "Heading 1, Text")
+        #expect(rows.filter { $0.isAccessibilitySelected() }.count == 1)
+        for _ in 0..<100 where said.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(said == ["Slash commands, \(count) rows. Heading 1, Text, 1 of \(count)"])
+        // Closed before it was said, a choice is not said.
+        key(Self.down)
+        key(Self.escape)
+        try await Task.sleep(for: ListSpeaker.pause * 2)
+        #expect(said.count == 1)
+    }
+
     @Test func aTypedSlashOpensTheListUnderItAndTheKeysStayInTheText() throws {
         try open("Top\n\n")
         window.makeFirstResponder(view)
@@ -217,9 +238,9 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         // Numbers as the system writes them: 1,204 or 1.204.
         let many = 1204.formatted(), chars = 6880.formatted()
         container.setCounts(words: 1204, characters: 6880, selectedWords: nil, selectedCharacters: nil)
-        // Words only, faint, regular weight, on the page's colour, 20 points high.
+        // Words only, grey, regular weight, on the page's colour, 20 points high.
         #expect(container.counts.stringValue == "\(many) words")
-        #expect(Self.colours(container.counts) == [NSPalette.faint])
+        #expect(Self.colours(container.counts) == [NSPalette.secondaryText])
         let font = try #require(container.counts.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
         #expect(NSFontManager.shared.weight(of: font) <= 5)
         #expect(container.barHeight.constant == 20 && container.bar.layer?.backgroundColor == NSPalette.background.cgColor)
@@ -227,7 +248,7 @@ private let barsPicture = ProcessInfo.processInfo.environment["DAFTAR_BARS_PICTU
         // A selection: its numbers a step brighter, and the characters with them.
         container.setCounts(words: 1204, characters: 6880, selectedWords: 12, selectedCharacters: 80)
         #expect(container.counts.stringValue == "12 of \(many) words  ·  80 of \(chars) characters")
-        #expect(Set(Self.colours(container.counts)) == [NSPalette.muted, NSPalette.faint])
+        #expect(Set(Self.colours(container.counts)) == [NSPalette.text, NSPalette.secondaryText, NSPalette.faint])
         // The pointer on the bar shows the characters too.
         container.setCounts(words: 1, characters: 3, selectedWords: nil, selectedCharacters: nil)
         container.bar.onPointer?(true)

@@ -6,6 +6,15 @@ import Testing
 /// What About Daftar says: the lines the three apps share, and credits for
 /// what the app really bundles.
 @Suite struct AboutTests {
+    /// macOS says "requires a newer macOS" by the app's Info.plist: it has
+    /// to name the version the package is built for.
+    @Test func theAppAsksForTheMacOSItIsBuiltFor() throws {
+        let manifest = try String(contentsOf: Self.package.appending(path: "Package.swift"), encoding: .utf8)
+        let built = try #require(manifest.firstMatch(of: /\.macOS\(\.v([0-9]+)\)/)).1
+        let info = try PropertyListSerialization.propertyList(from: Data(contentsOf: Self.package.appending(path: "Support/Info.plist")), format: nil) as? [String: Any]
+        #expect(info?["LSMinimumSystemVersion"] as? String == "\(built).0")
+    }
+
     static let package = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     @Test func theLinksAreTheOrganizationsAndThisRepositorys() {

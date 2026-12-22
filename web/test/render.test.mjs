@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { render, renderInline, stripComments, frontMatterLines, parseWikilink, setRemoteImages, pictureAddress, hostOf, withoutRemotePictures, PROSE_CELL } from "../src/render.js";
+import { render, renderInline, stripComments, frontMatterLines, parseWikilink, setRemoteImages, pictureAddress, hostOf, withoutRemotePictures, plainText, taskLabel, PROSE_CELL } from "../src/render.js";
+import { cardName } from "../src/canvas.js";
+import mermaid from "mermaid";
+
 
 const links = { Inbox: "Notes/Inbox.md", "logo.png": "uploads/logo.png", Other: "Other.md" };
 
@@ -209,7 +212,7 @@ test("a video, a sound and a PDF are embedded, each in its own player", () => {
 });
 
 test("an emoji at the start of a highlight sets its colour and is not shown", () => {
-  assert.match(render("==🔴 Never this== and ==🟢Fixed== and ==plain=="), /<mark data-highlight="red">Never this<\/mark> and <mark data-highlight="green">Fixed<\/mark> and <mark>plain<\/mark>/);
+  assert.match(render("==🔴 Never this== and ==🟢Fixed== and ==plain=="), /<mark data-highlight="red"><span class="mark-name sr-only"[^>]*>red highlight: <\/span>Never this<\/mark> and <mark data-highlight="green"><span[^>]*>green highlight: <\/span>Fixed<\/mark> and <mark>plain<\/mark>/);
 });
 
 test("a note named as an object's own property is a link like any other", () => {
@@ -383,6 +386,44 @@ test("a diagram's picture shape loses an address on the web, and keeps one in th
   assert.equal(withoutRemotePictures("A@{ img : 'http:/x.org/a.png' }"), "A@{ img : '' }");
   assert.equal(withoutRemotePictures('A@{ img: "vault:///a.png" }'), 'A@{ img: "vault:///a.png" }');
   assert.equal(withoutRemotePictures("A --> B"), "A --> B");
+  // The address needs no quotes and its key may have them: both are read as Mermaid reads them.
+  assert.equal(withoutRemotePictures("A@{ img: https://x.org/a.png?b=1,2, w: 60 }"), 'A@{ img: "", w: 60 }');
+  assert.equal(withoutRemotePictures('A@{ "img": "https://x.org/a.png" }'), 'A@{ "img": "" }');
+  assert.equal(withoutRemotePictures("A@{\n  shape: rect\n  img: //x.org/a.png\n  w: 60\n}"), 'A@{\n  shape: rect\n  img: ""\n  w: 60\n}');
+  // Words of a label are not a shape's settings.
+  assert.equal(withoutRemotePictures('A["img: https://x.org/a.png"]'), 'A["img: https://x.org/a.png"]');
+});
+
+test("a diagram's picture with no address asks for nothing, and its label draws no control of the page", async () => {
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
+  const shape = withoutRemotePictures('flowchart TD\n  A@{ img: https://x.org/a.png, label: "cat", w: 60, h: 60 }');
+  const { svg: picture } = await mermaid.render("one", shape);
+  assert.doesNotMatch(picture, /x\.org/);
+  assert.match(picture, /cat/);
+  const label = `<input type=checkbox class=task-list-item-checkbox data-line=0><button class=task-blocked data-path=B.md>go</button><b>x</b>`;
+  const { svg } = await mermaid.render("two", `flowchart TD\n  A["${label}"] --> B["\`**bold** <input data-line=1>\`"]`);
+  assert.doesNotMatch(svg, /<(input|button|b|foreignObject|script)\b/);
+  // The words are drawn as they were written.
+  assert.match(svg, /&lt;input/);
+});
+
+test("a line of brackets is read once", () => {
+  // Read again from each bracket, a line of 100,000 took half a minute and more, on every draw.
+  for (const part of ["[", "[[a|", "[](", "[reason::"]) {
+    const line = part.repeat(100_000 / part.length);
+    const started = performance.now();
+    render(`- [ ] ${line}\n`);
+    render(`| a |\n| - |\n| ${line} |\n`);
+    cardName({ type: "text", text: line });
+    const took = performance.now() - started;
+    // About a second on a laptop, most of it markdown-it's own.
+    assert.ok(took < 10_000, `${part}: ${Math.round(took)} ms`);
+  }
+});
+
+test("a name is the words a task shows", () => {
+  assert.equal(plainText("See [[Note|the *note*]], ![a](b.png) and [Go](https://x.org/Go_(game))."), "See the note, a and Go.");
+  assert.equal(taskLabel(`Pay [reason:: ${"long ".repeat(1000)}] the rent`, " "), "Pay the rent");
 });
 
 test("math KaTeX cannot draw is shown as its source, and the note is drawn", () => {

@@ -60,6 +60,10 @@ extension View {
     /// row of a list that selects, which keeps `.secondary`.
     func subdued() -> some View { modifier(Subdued()) }
 
+    /// A card or a tile that opens something: [action] on a click, and on
+    /// Return when Tab reached it. VoiceOver's press is the view's own.
+    func cardPress(_ action: @escaping () -> Void) -> some View { modifier(CardPress(action: action)) }
+
     /// A row of an icon-free list that acts as a button: one element with
     /// [label], the button trait, selected when [selected], and [action]
     /// as its press, for a row drawn with `onTapGesture`.
@@ -79,4 +83,98 @@ func announce(_ text: String) {
     NSAccessibility.post(
         element: NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp as Any, notification: .announcementRequested,
         userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+}
+
+private struct CardPress: ViewModifier {
+    var action: () -> Void
+    @Environment(\.cardFocus) private var focus
+
+    func body(content: Content) -> some View {
+        content
+            .onTapGesture(perform: action)
+            .focusable(interactions: focus)
+            .onKeyPress(.return) {
+                action()
+                return .handled
+            }
+    }
+}
+
+/// How a card takes the keys: as a button does, so Tab reaches it with the
+/// system's Keyboard Navigation on. A test, which cannot turn that on, has `.automatic`.
+private struct CardFocusKey: EnvironmentKey {
+    static let defaultValue = FocusInteractions.activate
+}
+
+extension EnvironmentValues {
+    var cardFocus: FocusInteractions {
+        get { self[CardFocusKey.self] }
+        set { self[CardFocusKey.self] = newValue }
+    }
+}
+
+/// Says what a list over the editor shows: the keys stay in the text, so no
+/// focus moves to the list and VoiceOver would say nothing of it. The list
+/// is said with its rows when it opens, and its chosen row when that
+/// changes, a moment later, so a run of keys says only where it stopped.
+@MainActor
+final class ListSpeaker {
+    /// How the words are said; a test keeps them.
+    var say: @MainActor (String) -> Void = announce
+    static let pause = Duration.milliseconds(200)
+
+    private var opened = false
+    private var chosen: String?
+    private var waiting: Task<Void, Never>?
+
+    /// The list [name] shows [rows] rows, with the one at [index], [words],
+    /// chosen; nil while none is.
+    func shows(_ name: String, rows: Int, chosen words: String?, at index: Int) {
+        guard !opened || words != chosen else { return }
+        var parts: [String] = []
+        if !opened { parts.append("\(name), \(rows) \(rows == 1 ? "row" : "rows")") }
+        if let words { parts.append("\(words), \(index + 1) of \(rows)") }
+        waiting?.cancel()
+        waiting = Task {
+            try? await Task.sleep(for: Self.pause)
+            guard !Task.isCancelled else { return }
+            // Said, not only shown: a choice made before that is said with the opening.
+            opened = true
+            chosen = words
+            if !parts.isEmpty { say(parts.joined(separator: ". ")) }
+        }
+    }
+
+    /// The list closed: nothing more is said of it.
+    func closes() {
+        waiting?.cancel()
+        waiting = nil
+        opened = false
+        chosen = nil
+    }
+}
+
+/// One row of a list the editor draws by hand, made only when an assistive
+/// app asks for the list's rows. Its press is a click on the row.
+final class DrawnRow: NSAccessibilityElement {
+    private let press: (() -> Void)?
+
+    /// The row at [frame] of [list], which says [label].
+    @MainActor
+    init(_ label: String, in list: NSView, frame: NSRect, selected: Bool, press: (() -> Void)? = nil) {
+        self.press = press
+        super.init()
+        setAccessibilityRole(press == nil ? .staticText : .button)
+        setAccessibilityLabel(label)
+        setAccessibilityParent(list)
+        setAccessibilitySelected(selected)
+        // A row scrolled out of the list has no place on the screen.
+        let seen = frame.intersection(list.bounds)
+        setAccessibilityFrame(seen.isNull ? .zero : NSAccessibility.screenRect(fromView: list, rect: seen))
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        press?()
+        return press != nil
+    }
 }

@@ -67,6 +67,7 @@ struct ContentView: View {
         .sheet(isPresented: $model.conflicts) {
             ConflictSheet(model: model)
         }
+        .sheet(isPresented: $model.gitTrust) { GitTrustSheet() }
         .sheet(item: $model.vaultReplace) { VaultReplaceSheet(target: $0) }
         .sheet(item: $model.headingRename) { HeadingRenameSheet(target: $0) }
         .translationPresentation(isPresented: Binding { model.translation != nil } set: { if !$0 { model.translation = nil } }, text: model.translation ?? "")
@@ -313,6 +314,11 @@ private struct WindowFollowing: ViewModifier {
             // A sync that stopped on a conflict opens the conflicts in the window in front.
             .onChange(of: store.conflictStops) { _, _ in
                 if store.rebasing, ActiveWindow.shared.model == nil || ActiveWindow.shared.model === model { model.conflicts = true }
+            }
+            // A vault whose clone could run a program: the window in front asks.
+            .onChange(of: store.gitAsked, initial: true) { _, asked in
+                if !asked { model.gitTrust = false }
+                if asked, ActiveWindow.shared.model == nil || ActiveWindow.shared.model === model { model.gitTrust = true }
             }
             // Neovim mode: one pane edits at a time.
             .onChange(of: store.settings.vimMode, initial: true) { _, vim in

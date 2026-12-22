@@ -22,7 +22,7 @@ enum Metrics {
     static let pageWidth: CGFloat = 760
 }
 
-/// A symbol in white on a rounded square of colour: what stands at the head
+/// A symbol on a rounded square of colour: what stands at the head
 /// of a sheet and of a page. One shape for every size: the corner is 0.26
 /// of the side and the symbol 0.48, with no shadow.
 struct IconTile: View {
@@ -44,7 +44,7 @@ struct IconTile: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: size.symbol, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Palette.onFill)
             .symbolEffect(.pulse, isActive: pulsing && !reduceMotion && !Motion.reduced)
             .frame(width: size.rawValue, height: size.rawValue)
             .background(

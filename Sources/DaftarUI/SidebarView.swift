@@ -466,7 +466,7 @@ struct FileMenu: View {
         if let url = store.url(of: folder ?? path) {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             if folder == nil, Vault.isImage(path) {
-                Button("Open in Default App") { NSWorkspace.shared.open(url) }
+                Button("Open in Default App") { NSWorkspace.shared.openOutside(url) }
             }
             if Vault.opensInApp(path) || folder == nil {
                 ShareLink(item: url)

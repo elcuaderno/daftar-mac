@@ -129,6 +129,33 @@ import Testing
         for character in text { view.insertText(String(character), replacementRange: view.selectedRange()) }
     }
 
+    /// The keys stay in the text, so the list says itself: once when it opens, then the chosen row when the keys stop.
+    @Test func voiceOverHearsTheListAndReadsItsRows() async throws {
+        var said: [String] = []
+        view.extras.speaker.say = { said.append($0) }
+        func heard(_ count: Int) async -> Bool {
+            for _ in 0..<100 where said.count < count { try? await Task.sleep(for: .milliseconds(20)) }
+            return said.count == count
+        }
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+        press("\n#pro")
+        view.complete(nil)
+        let list = try #require(view.extras.linkList)
+        let bar = try #require(view.extras.linkBar)
+        #expect(bar.rows.count >= 2)
+        #expect(await heard(1))
+        #expect(said.first == "Tags, \(bar.rows.count) rows. \(CompletionList.spoken(bar.rows[0])), 1 of \(bar.rows.count)", "\(said)")
+        let rows = try #require(list.accessibilityChildren() as? [DrawnRow])
+        #expect(list.isAccessibilityElement() && rows.map { $0.accessibilityLabel() } == bar.rows.map(CompletionList.spoken))
+        #expect(rows.map { $0.isAccessibilitySelected() } == bar.rows.indices.map { $0 == 0 })
+        view.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(await heard(2))
+        #expect(said.last == "\(CompletionList.spoken(bar.rows[1])), 2 of \(bar.rows.count)")
+        // A row's press writes it, as a click does.
+        #expect(rows[0].accessibilityPerformPress())
+        #expect(view.string.hasSuffix(bar.rows[0].label.prefix { $0 != " " }) && view.extras.linkList == nil)
+    }
+
     @Test func theListOpensOnBracketsFollowsTheTypingAndWritesOneStep() throws {
         view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
         let before = view.string

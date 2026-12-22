@@ -198,6 +198,15 @@ public final class BaseEngine {
     private var parsed: [String: Result<BaseExpr, BaseParseError>] = [:]
     /// The file `this` is: the base, or the note that embeds it.
     private var context = ""
+    /// How many `evaluate` calls are open.
+    private var depth = 0
+    /// The most of them at once: more than the tallest expression has levels
+    /// (`BaseParser.tallest`), so only a long chain of formulas that use one
+    /// another meets it. `bases.rs` of Daftar for Linux has the same number.
+    private static let deepest = 256
+    /// The stack kept free for what a level itself calls. A base is worked
+    /// out on a background thread, whose 512 KB can end before `deepest`.
+    private static let stackReserve = 64 << 10
     /// What could not be read or worked out, once each, for the page to list.
     public private(set) var problems: [String] = []
 
@@ -426,7 +435,21 @@ public final class BaseEngine {
 
     // MARK: Evaluation
 
+    /// How much of this thread's stack is not used yet, in bytes.
+    private static func stackLeft() -> Int {
+        let thread = pthread_self()
+        let end = Int(bitPattern: pthread_get_stackaddr_np(thread)) - pthread_get_stacksize_np(thread)
+        var here: UInt8 = 0
+        return withUnsafePointer(to: &here) { Int(bitPattern: $0) - end }
+    }
+
     func evaluate(_ expression: BaseExpr, _ row: Row, _ locals: [String: BaseValue]) -> BaseValue {
+        guard depth < Self.deepest, Self.stackLeft() > Self.stackReserve else {
+            note("Formulas use one another too deeply")
+            return .null
+        }
+        depth += 1
+        defer { depth -= 1 }
         switch expression {
         case .value(let value): return value
         case .list(let items): return .list(items.map { evaluate($0, row, locals) })

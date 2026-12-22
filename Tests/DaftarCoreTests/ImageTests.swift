@@ -30,6 +30,25 @@ import Testing
         }
     }
 
+    @Test func aLinkOpensOutsideOnlyByTheFileItLeadsTo() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "daftar-outside-\(UUID().uuidString)").resolvingSymlinksInPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appending(path: "Folder.pdf"), withIntermediateDirectories: true)
+        for name in ["run.command", "b.pdf"] { try Data("x".utf8).write(to: root.appending(path: name)) }
+        for (link, target) in [
+            ("invoice.pdf", "run.command"), ("pic.png", "run.command"), ("twice.pdf", "invoice.pdf"), ("a.pdf", "b.pdf"),
+            ("run", "b.pdf"), ("gone.pdf", "nothing.pdf"), ("dir.pdf", "Folder.pdf"),
+        ] {
+            try FileManager.default.createSymbolicLink(atPath: root.appending(path: link).path, withDestinationPath: target)
+        }
+        for path in ["invoice.pdf", "pic.png", "twice.pdf", "run", "gone.pdf", "dir.pdf", "Folder.pdf", "run.command", "none.pdf"] {
+            #expect(Vault.outsideFile(root.appending(path: path)) == nil, "\(path)")
+        }
+        for path in ["a.pdf", "b.pdf"] {
+            #expect(Vault.outsideFile(root.appending(path: path))?.lastPathComponent == "b.pdf", "\(path)")
+        }
+    }
+
     @Test func aPictureOpensInTheApp() {
         #expect(Vault.opensInApp("uploads/map.png"))
         #expect(Vault.opensInApp("art/logo.svg"))

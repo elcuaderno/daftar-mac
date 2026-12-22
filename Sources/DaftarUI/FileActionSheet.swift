@@ -179,11 +179,11 @@ struct FileActionSheet: View {
                         let chosen = candidate == folder
                         HStack(spacing: 8) {
                             Image(systemName: candidate.isEmpty ? "tray.full.fill" : "folder.fill")
-                                .foregroundStyle(chosen ? .white : (candidate.isEmpty ? Palette.blue : Palette.accent))
+                                .foregroundStyle(chosen ? Palette.onFill : (candidate.isEmpty ? Palette.blue : Palette.accent))
                             Text(where_(candidate)).lineLimit(1).truncationMode(.middle)
                             Spacer()
                         }
-                        .foregroundStyle(chosen ? .white : .primary)
+                        .foregroundStyle(chosen ? Palette.onFill : .primary)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(chosen ? color : .clear, in: .rect(cornerRadius: Metrics.radiusSmall, style: .continuous))
                         .contentShape(Rectangle())

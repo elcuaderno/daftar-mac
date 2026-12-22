@@ -150,13 +150,13 @@ import WebKit
         }
         #expect(drawn)
         #expect(try await web.evaluateJavaScript("document.querySelectorAll('#note pre.mermaid image, #note pre.mermaid img').length") as? Int == 0)
-        // Mermaid asks for a shape's picture itself, before the diagram is in the page: the source the
-        // renderer did not clean is stopped by the page's policy.
+        // A source the renderer did not clean is stopped by the page's policy: when Mermaid asks for the
+        // shape's picture itself (12 and older), or when the drawing is in the page (13).
         let probe = """
             return await new Promise(async (resolve) => {
               document.addEventListener('securitypolicyviolation', (event) => { if (event.blockedURI.includes('example.org')) resolve('refused') });
               setTimeout(() => resolve('nothing'), 3000);
-              try { await window.mermaid.render('probe', source) } catch (error) {}
+              try { document.body.insertAdjacentHTML('beforeend', (await window.mermaid.render('probe', source)).svg) } catch (error) {}
             })
             """
         let source = "flowchart TD\n  A@{ img: \"https://example.org/shape.png\", label: \"Shape\", w: 60, h: 60 }\n"

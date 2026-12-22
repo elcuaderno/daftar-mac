@@ -25,7 +25,7 @@ test("a link to no note has its name alone, marked as missing", () => {
 test("a footnote shows where its reference is", () => {
   const html = render("a[^1]\n\n[^1]: The note.\n");
   // The number is a link to the footnote's item, which holds its text.
-  const reference = /<sup class="footnote-ref"><a href="#(fn\d+)" id="fnref\d+">(\[\d+\])<\/a><\/sup>/.exec(html);
+  const reference = /<sup class="footnote-ref"><a href="#(fn\d+)" id="fnref\d+" aria-label="Footnote 1">(\[\d+\])<\/a><\/sup>/.exec(html);
   assert.ok(reference);
   assert.equal(footnoteLabel(reference[2]), "Footnote 1");
   const item = new RegExp(`<li id="${reference[1]}" class="footnote-item"[^>]*><p[^>]*>The note\\.`).exec(html);

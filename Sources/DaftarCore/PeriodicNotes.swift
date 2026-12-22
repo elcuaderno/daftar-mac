@@ -151,10 +151,14 @@ public struct DailyNotes: Sendable, Hashable {
     }
 
     /// The settings of the vault at [root]: its `[daily]` section, else
-    /// `.obsidian/daily-notes.json` (`docs/specs/no-obsidian-folder.md`).
+    /// `.obsidian/daily-notes.json` (`docs/specs/no-obsidian-folder.md`),
+    /// whose folder and template are as not set when they leave the vault.
     public static func read(root: URL) -> DailyNotes {
         if let daily = DailyNotes(settings: DaftarFolder.settings(root)) { return daily }
-        return (try? Data(contentsOf: root.appending(path: ".obsidian/daily-notes.json"))).map(DailyNotes.init(json:)) ?? DailyNotes()
+        var read = (try? Data(contentsOf: root.appending(path: ".obsidian/daily-notes.json"))).map(DailyNotes.init(json:)) ?? DailyNotes()
+        if !Vault.holds(read.folder, in: root) { read.folder = "" }
+        if !Vault.holdsNote(read.template, in: root) { read.template = "" }
+        return read
     }
 
     /// `[daily]` of a vault's `.daftar.toml`, when it sets one of its keys.

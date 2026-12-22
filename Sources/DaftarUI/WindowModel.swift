@@ -249,6 +249,8 @@ final class WindowModel {
     var history = false
     /// A pull stopped on a conflict: the files to resolve.
     var conflicts = false
+    /// The vault's clone could run a program: may git run here?
+    var gitTrust = false
     /// "Rename Tag…": the tag whose sheet is open.
     var tagRename: TagTarget?
     /// ⌘/, Help › Keyboard Shortcuts.
@@ -351,16 +353,7 @@ final class WindowModel {
     /// Opens a note in the focused pane, or in [pane].
     func open(_ path: String, heading: String? = nil, line: Int? = nil, in pane: NotePane? = nil, store: VaultStore) {
         guard Vault.opensInApp(path) else {
-            // A document opens in the app the system gives it to; any other
-            // file could run, from a link in a note or a `daftar://` address,
-            // so it is only shown in Finder.
-            if let url = store.url(of: path) {
-                if Vault.opensOutside(path) {
-                    NSWorkspace.shared.open(url)
-                } else {
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
-                }
-            }
+            if let url = store.url(of: path) { NSWorkspace.shared.openOutside(url) }
             return
         }
         (pane ?? focused).open(path, heading: heading, line: line)
@@ -780,6 +773,8 @@ enum Palette {
     /// A hint that may fade (a key's legend, a folder beside a name): 3:1 or
     /// more, where the system's `.tertiary` was under 2:1.
     static let faintText = Color(nsColor: NSPalette.faintText)
+    /// What is drawn on a fill of the palette (`NSPalette.onFill`).
+    static let onFill = Color(nsColor: NSPalette.onFill)
 
     static let aqua = color(dark: 0x80E5FF, light: 0x00707A)
 
@@ -796,12 +791,17 @@ enum Palette {
 /// roles are naz's `@markup.*` groups (`Markup.kt` on the phone).
 enum NSPalette {
     static let text = dynamic(dark: 0xF5F5F0, light: 0x2A2A28)
-    static let faint = dynamic(dark: 0x707080, light: 0x9A9A92)
-    /// A closed task's text and box, the reader's `--done-color`.
+    /// The marks of the markup, a rule, a strike line: under 3:1, so never for words.
+    static let faint = dynamic(Grey.faint)
+    /// A closed task's drawn box, the reader's `--done-color`. Its words are
+    /// in `secondaryText`: on dark this grey is under 3:1.
     static let done = dynamic(dark: 0x707080, light: 0x6A6A62)
     static let muted = dynamic(dark: 0xA8A8A0, light: 0x6A6A62)
-    static let secondaryText = dynamic(dark: 0xA8A8A0, light: 0x64645D)
-    static let faintText = dynamic(dark: 0x8E8E9C, light: 0x7E7E76)
+    static let secondaryText = dynamic(Grey.secondaryText)
+    static let faintText = dynamic(Grey.faintText)
+    /// Words and symbols on a fill of any colour of the palette: the dark
+    /// theme's colours are light, so white did not read on them.
+    static let onFill = dynamic(dark: 0x282826, light: 0xFFFFFF)
     static let background = dynamic(dark: 0x323232, light: 0xFAF9F5)
     static let panel = dynamic(dark: 0x282826, light: 0xEFEDE6)
     static let accent = dynamic(dark: 0xFFB040, light: 0xA85200)
@@ -909,14 +909,41 @@ enum NSPalette {
     /// Set on the main thread by `AppSettings.applyPalette`, read when a colour is drawn, on any thread.
     static let soft = Atomic(false)
 
-    static func dynamic(dark: UInt32, light: UInt32, alpha: CGFloat = 1) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return rgb(isDark ? (soft.load(ordering: .relaxed) ? SoftPalette.soften(dark) : dark) : light, alpha: alpha)
+    /// A grey, and a stronger one for Increase Contrast.
+    struct Grey {
+        var dark: UInt32, light: UInt32, strongDark: UInt32, strongLight: UInt32
+
+        static let faint = Grey(dark: 0x707080, light: 0x9A9A92, strongDark: 0xA0A0AC, strongLight: 0x6A6A62)
+        static let secondaryText = Grey(dark: 0xA8A8A0, light: 0x64645D, strongDark: 0xD8D8D0, strongLight: 0x3E3E3A)
+        static let faintText = Grey(dark: 0x8E8E9C, light: 0x7E7E76, strongDark: 0xA8A8A0, strongLight: 0x64645D)
+
+        func value(in appearance: NSAppearance.Name?) -> UInt32 {
+            switch appearance {
+            case .darkAqua: softened(dark)
+            case .accessibilityHighContrastDarkAqua: strongDark
+            case .accessibilityHighContrastAqua: strongLight
+            default: light
+            }
         }
     }
 
-    private static func rgb(_ value: UInt32, alpha: CGFloat = 1) -> NSColor {
+    static func dynamic(_ grey: Grey) -> NSColor {
+        NSColor(name: nil) { appearance in
+            rgb(grey.value(in: appearance.bestMatch(from: [.darkAqua, .aqua, .accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua])), alpha: 1)
+        }
+    }
+
+    static func dynamic(dark: UInt32, light: UInt32, alpha: CGFloat = 1) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return rgb(isDark ? softened(dark) : light, alpha: alpha)
+        }
+    }
+
+    /// [dark] as the palette's setting has it.
+    private static func softened(_ dark: UInt32) -> UInt32 { soft.load(ordering: .relaxed) ? SoftPalette.soften(dark) : dark }
+
+    static func rgb(_ value: UInt32, alpha: CGFloat = 1) -> NSColor {
         NSColor(
             srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
             blue: CGFloat(value & 0xFF) / 255, alpha: alpha)

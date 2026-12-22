@@ -70,9 +70,9 @@ struct IconPicker: View {
                         } label: {
                             Image(systemName: IconicImage.symbols[icon]!)
                                 .font(.system(size: 16))
-                                .foregroundStyle(on ? .white : (color.flatMap(IconicImage.color) ?? .primary))
+                                .foregroundStyle(on ? IconicImage.onFill(color) : (color.flatMap(IconicImage.color) ?? .primary))
                                 .frame(width: 40, height: 36)
-                                .background(on ? AnyShapeStyle((color.flatMap(IconicImage.color) ?? Palette.accent).gradient) : AnyShapeStyle(.quaternary.opacity(0.4)),
+                                .background(on ? AnyShapeStyle(color.flatMap(IconicImage.color) ?? Palette.accent) : AnyShapeStyle(.quaternary.opacity(0.4)),
                                     in: RoundedRectangle(cornerRadius: Metrics.radiusSmall, style: .continuous))
                         }
                         .buttonStyle(.plain)

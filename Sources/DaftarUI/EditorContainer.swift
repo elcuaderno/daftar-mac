@@ -114,8 +114,8 @@ final class EditorContainer: NSView {
         }
         func part(_ selected: Int?, _ total: Int, _ unit: String) {
             // Only the selected number stands out, a step brighter than the rest.
-            if let selected { add(selected.formatted(), NSPalette.muted); add(" of ", NSPalette.faint) }
-            add(total.formatted() + " " + unit + (total == 1 ? "" : "s"), NSPalette.faint)
+            if let selected { add(selected.formatted(), NSPalette.text); add(" of ", NSPalette.secondaryText) }
+            add(total.formatted() + " " + unit + (total == 1 ? "" : "s"), NSPalette.secondaryText)
         }
         part(selectedWords, words, "word")
         if selectedCharacters != nil || pointerOver {
@@ -157,6 +157,7 @@ final class EditorContainer: NSView {
             commandPanel = nil
             return
         }
+        let fresh = commandPanel == nil
         let panel = commandPanel ?? {
             let panel = CommandLinePanel()
             panel.translatesAutoresizingMaskIntoConstraints = false
@@ -173,9 +174,14 @@ final class EditorContainer: NSView {
             commandPanel = panel
             return panel
         }()
+        // The keys stay in the text: the line's opening and a new prompt are said, not each letter.
+        if fresh || panel.line.prefix != line.prefix { say(CommandLinePanel.spoken(line)) }
         panel.blurred = blurred
         panel.line = line
     }
+
+    /// How the command line and Neovim's messages are said; a test keeps the words.
+    var say: @MainActor (String) -> Void = announce
 
     private(set) var commandPanel: CommandLinePanel?
 
@@ -196,7 +202,9 @@ final class EditorContainer: NSView {
         default: NSPalette.accent
         }
         mode.layer?.backgroundColor = color.cgColor
-        message.stringValue = text ?? ""
+        let text = text ?? ""
+        if !text.isEmpty, text != message.stringValue { say(text) }
+        message.stringValue = text
     }
 
     /// Neovim mode's band, or the quiet bar.

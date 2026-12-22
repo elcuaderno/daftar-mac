@@ -34,6 +34,8 @@ public struct ResolvedSettings: Sendable, Equatable {
         case strings
         /// `HH:MM`.
         case clock
+        /// A note in the vault, named with or without `.md`, or empty for none.
+        case note
         /// A path in the vault, or empty for none.
         case path
         /// `capture.target`: `daily`, or a path in the vault.
@@ -78,7 +80,7 @@ public struct ResolvedSettings: Sendable, Equatable {
         "export.footer": .text,
         "export.contents": .bool,
         "export.landscape": .bool,
-        "scratchpad.note": .path,
+        "scratchpad.note": .note,
         "capture.hotkey": .text,
         "capture.target": .target,
         "capture.heading": .text,
@@ -89,7 +91,7 @@ public struct ResolvedSettings: Sendable, Equatable {
         "files.ignore": .strings,
         "daily.format": .text,
         "daily.folder": .path,
-        "daily.template": .path,
+        "daily.template": .note,
         "templates.folder": .path,
         "templates.date_format": .text,
         "templates.time_format": .text,
@@ -147,7 +149,7 @@ public struct ResolvedSettings: Sendable, Equatable {
             switch name {
             case "direction": return .choice(["rtl", "ltr", "auto"])
             case "folded": return .bool
-            case "template": return .path
+            case "template": return .note
             default: return nil
             }
         }
@@ -309,7 +311,8 @@ public struct ResolvedSettings: Sendable, Equatable {
             guard parts.count == 2, let hour = parts[0], let minute = parts[1] else { return false }
             return (0..<24).contains(hour) && (0..<60).contains(minute)
         case (.path, .string(let text)): return text.isEmpty || Vault.holds(text, in: root)
-        case (.target, .string(let text)): return text == "daily" || Vault.holds(text, in: root)
+        case (.note, .string(let text)): return text.isEmpty || Vault.holdsNote(text, in: root)
+        case (.target, .string(let text)): return text == "daily" || Vault.holdsNote(text, in: root)
         case (.place, .string(let text)): return text.isEmpty || CalendarEvents.Place(text) != nil
         default: return false
         }
@@ -381,6 +384,10 @@ extension Vault {
         }
         return file(path, in: root) != nil
     }
+
+    /// `holds` for a note named with or without `.md`: the file that is
+    /// read is the one asked about, as `t.md` can be a link when `t` is nothing.
+    static func holdsNote(_ name: String, in root: URL?) -> Bool { holds(isNote(name) ? name : name + ".md", in: root) }
 
     /// [path] inside [root], or nil for an absolute path, a `.` or `..`
     /// part, or a symlink that points out of the vault.
