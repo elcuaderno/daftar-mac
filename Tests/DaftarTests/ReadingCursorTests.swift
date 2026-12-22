@@ -329,12 +329,18 @@ import WebKit
         try await key(web, "j")
         // Ten lines down, still on the first screen.
         for _ in 0..<10 { try await key(web, "j") }
-        let took = Double(try await run(web, """
-            (() => { const start = performance.now();
-              for (const key of ['l', 'l', 'w', 'h', '$', '0']) document.dispatchEvent(new KeyboardEvent('keydown', { key }));
-              return (performance.now() - start) / 6; })()
-            """)) ?? 1000
-        #expect(took < 100)
+        // The letters a key measures are counted, not timed: a CI machine is slow, and a count is the same on each.
+        let measured = Double(try await run(web, """
+            (() => { let count = 0;
+              const own = Range.prototype.setStart;
+              Range.prototype.setStart = function (...args) { count++; return own.apply(this, args); };
+              const keys = ['l', 'l', 'w', 'h', '$', '0'];
+              for (const key of keys) document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+              Range.prototype.setStart = own;
+              return count / keys.length; })()
+            """)) ?? 0
+        // The whole block is some 65,000 for a key.
+        #expect(measured > 0 && measured < 1000, "\(measured) letters measured for a key")
         #expect(try await letter(web) == "l")
         #expect(lines.all.last == 13)
     }

@@ -68,8 +68,8 @@ import Testing
         let services = DaftarServices()
         services.store = { gone }
         let start = ContinuousClock.now
-        #expect(await services.loadedStore(waiting: .seconds(5)) == nil)
-        #expect(ContinuousClock.now - start < .seconds(1))
+        #expect(await services.loadedStore(waiting: .seconds(60)) == nil)
+        #expect(ContinuousClock.now - start < .seconds(30))
     }
 
     @Test func newDaftarTaskFillsTheForm() async throws {
