@@ -30,12 +30,16 @@ struct ReaderView: NSViewRepresentable {
     /// size, fonts and measure, the reading band and caret, and whether pictures from
     /// the web are asked for (`docs/specs/remote-images.md` in daftar-linux).
     @MainActor static func appearance(_ settings: AppSettings) -> [String: Any] {
-        [
-            "textSize": settings.textSize, "fontText": Fonts.css.text, "fontCode": Fonts.css.code,
+        let fonts = Fonts.css(name: settings.font)
+        var values: [String: Any] = [
+            "textSize": settings.textSize, "fontText": fonts.text, "fontCode": fonts.code,
             "readingLine": settings.readingLine, "textWidth": settings.textWidth, "blockWidth": settings.blockWidth, "remoteImages": settings.remoteImages,
             "palette": settings.darkPalette == .soft ? "soft" : "naz",
             "linkPreview": settings.linkPreview, "sectionBar": settings.sectionBar, "readingCaret": settings.readingCaret,
         ]
+        // Only a chosen font is sent: without one the page's headings are in its own Literata.
+        values["fontHeading"] = fonts.heading
+        return values
     }
 
     /// The settings the note on screen was drawn with: a change to one draws it again.
@@ -1132,6 +1136,15 @@ enum Resources {
             image.addRepresentation(rep)
         }
         image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = true
+        return image
+    }()
+
+    /// The panda of an empty page, a line drawing the three apps share, as a
+    /// template image the page tints.
+    @MainActor static let emptyPanda: NSImage? = {
+        guard let url = folder?.appending(path: "Images/panda-empty.svg"), let image = NSImage(contentsOf: url) else { return nil }
+        image.size = NSSize(width: 88, height: 88)
         image.isTemplate = true
         return image
     }()

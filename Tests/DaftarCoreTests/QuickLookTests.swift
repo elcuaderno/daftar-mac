@@ -74,6 +74,17 @@ let quickLookScript: String? = try? String(
         #expect(!QuickLookPreview.policy.contains("script-src"))
     }
 
+    /// The reader's faces are written into the preview, Persian's only for a note that has Persian.
+    @Test func thePreviewCarriesTheFacesItNeeds() throws {
+        let web = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../web/src").standardizedFileURL
+        let styles = try String(contentsOf: web.appending(path: "reader.css"), encoding: .utf8)
+        let count = { (text: String) in QuickLookPreview.withFonts(styles, from: web, for: text).components(separatedBy: "url(\"data:font/ttf;base64,AAEAAA").count - 1 }
+        #expect(count("# Plan") == 1 && count("# Plan\n\nسلام") == 2)
+        // A font that is not there is left as it was, and the page's policy refuses it.
+        #expect(QuickLookPreview.withFonts(styles, from: web.appending(path: "none"), for: "سلام") == styles)
+        #expect(QuickLookPreview.policy.contains("font-src data:"))
+    }
+
     @Test(.enabled(if: quickLookScript != nil)) func aPreviewAsksNoSiteForAPicture() throws {
         let renderer = try #require(QuickLookPreview.Renderer(script: quickLookScript!))
         let root = try makeVault(["Note.md": "![chart](https://example.org/chart.png)\n\n<img src=\"https:/example.org/b.png\">\n\n<style>p { background: url(https://example.org/c.png) }</style>\n"])

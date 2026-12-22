@@ -129,34 +129,15 @@ struct PageScaffold<Header: View, Content: View>: View {
     }
 }
 
-/// The one empty-state component (section 11.1): the place's icon, a title,
-/// one line and at most one button, from `EmptyStates`' words. [compact]
-/// leaves the icon out, for a state inside a card.
+/// The one empty-state component (section 11.1): the panda, a title, one line
+/// and at most one button, from `EmptyStates`' words. The panda says nothing:
+/// VoiceOver passes it by. [compact] leaves it out, for a state inside a card.
 struct EmptyStateView: View {
     var state: EmptyState
     var compact = false
     /// Runs the action; a page passes its own for the actions that are its
     /// state (Show All Notes, Clear Filter, Close…).
     var run: (EmptyAction) -> Void
-
-    /// The SF Symbol of an icon key of the table (11.3).
-    static func symbol(_ key: String) -> String {
-        switch key {
-        case "inbox": "tray"
-        case "today": "checkmark.circle"
-        case "upcoming": "calendar"
-        case "calendar": "calendar.badge.exclamationmark"
-        case "ready": "checkmark.seal"
-        case "waiting": "person.crop.circle.badge.clock"
-        case "board": "checklist"
-        case "epics": "flag.2.crossed"
-        case "jobs": "briefcase"
-        case "cards": "rectangle.on.rectangle.angled"
-        case "updates": "sparkles"
-        case "search": "magnifyingglass"
-        default: "books.vertical"
-        }
-    }
 
     /// What VoiceOver says of the state, as one element: "<title>. <line>",
     /// the line's code spans as plain words.
@@ -165,15 +146,14 @@ struct EmptyStateView: View {
     }
 
     var body: some View {
-        // ContentUnavailableView's shape and sizes (48-point icon, a title,
-        // a line), drawn here so the words are one element for VoiceOver
+        // ContentUnavailableView's shape (a picture, a title, a line), drawn here so the words are one element for VoiceOver
         // and the button the next one: the system view made them three.
         VStack(spacing: compact ? 6 : 10) {
             VStack(spacing: compact ? 4 : 8) {
-                if !compact {
-                    Image(systemName: Self.symbol(state.icon))
-                        .font(.system(size: 48, weight: .regular))
+                if !compact, let panda = Resources.emptyPanda {
+                    Image(nsImage: panda)
                         .subdued()
+                        .accessibilityHidden(true)
                         .padding(.bottom, 4)
                 }
                 Text(state.title)

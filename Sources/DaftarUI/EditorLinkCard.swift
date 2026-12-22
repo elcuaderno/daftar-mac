@@ -157,7 +157,7 @@ private final class LinkCardHead: NSView {
         if let heading = card.heading {
             title.append(NSAttributedString(
                 string: "  › " + heading,
-                attributes: [.font: NSFont.systemFont(ofSize: em * 0.9, weight: .medium), .foregroundColor: NSPalette.heading3, .paragraphStyle: paragraph]))
+                attributes: [.font: NSFont.systemFont(ofSize: em * 0.9, weight: .medium), .foregroundColor: NSPalette.text, .paragraphStyle: paragraph]))
         }
         let folder = NSAttributedString(string: card.folder, attributes: [.font: NSFont.systemFont(ofSize: em * 0.82), .foregroundColor: NSPalette.secondaryText, .paragraphStyle: paragraph])
         // The folder has at most 40% of the head; the title has the rest.

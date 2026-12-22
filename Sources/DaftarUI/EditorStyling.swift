@@ -322,10 +322,12 @@ extension EditorController {
 
     private var fontSize: CGFloat { em }
 
+    /// The height of a line of text, in the font's own: the reader's `line-height`.
+    static let lineHeight: CGFloat = 1.65
+
     var base: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
-        // Obsidian's line height, 1.6.
-        paragraph.lineHeightMultiple = 1.65
+        paragraph.lineHeightMultiple = Self.lineHeight
         paragraph.paragraphSpacing = fontSize * 0.2
         // Each paragraph takes the direction of its first strong letter,
         // unless the note's folder gives the note one (`[folders."<folder>"] direction`).
@@ -459,6 +461,14 @@ extension EditorController {
         let spans = MarkdownHighlighter.spans(in: text, range: range, startingIn: first, today: Day.today().description).enumerated()
             .sorted { (rank($0.element.kind), $0.offset) < (rank($1.element.kind), $1.offset) }.map(\.element)
         let highlights = spans.filter { $0.kind == .highlight }.map(\.range)
+        // The heading a bold or italic word is in: it keeps the heading's face and size.
+        var heading: (range: NSRange, size: CGFloat, level: Int)?
+        func emphasis(_ r: NSRange, italic: Bool) -> NSFont {
+            guard let heading, NSIntersectionRange(heading.range, r).length == r.length else {
+                return Fonts.text(size: fontSize, weight: italic ? .regular : .semibold, italic: italic)
+            }
+            return Fonts.heading(size: heading.size, level: heading.level, italic: italic)
+        }
         // The language of the code block being styled, from its fence.
         var language: String?
         for span in spans {
@@ -468,18 +478,23 @@ extension EditorController {
             case .heading(let level):
                 // The reader's sizes, in one weight (docs/specs/look.md in daftar-linux).
                 let scale: [CGFloat] = [1.6, 1.35, 1.12, 1.0, 1.0, 0.875]
-                storage.addAttributes([
-                    .font: Fonts.text(size: fontSize * scale[min(level, 6) - 1], weight: .semibold),
-                    .foregroundColor: NSPalette.heading(level),
-                ], range: r)
+                let size = fontSize * scale[min(level, 6) - 1]
+                let font = Fonts.heading(size: size, level: level)
+                heading = (r, size, level)
+                storage.addAttributes([.font: font, .foregroundColor: NSPalette.heading(level)], range: r)
+                let line = text.lineRange(for: r)
+                let paragraph = ((storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle)?
+                    .mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                paragraph.lineHeightMultiple = Fonts.headingLines(font, multiple: Self.lineHeight)
+                storage.addAttribute(.paragraphStyle, value: paragraph, range: line)
             case .markup, .blockId:
                 // On a highlight the marks dim in the highlight's own text colour.
                 let marked = highlights.contains { NSIntersectionRange($0, r).length == r.length }
                 storage.addAttribute(.foregroundColor, value: marked ? NSPalette.markOnHighlight : NSPalette.faint, range: r)
             case .bold:
-                storage.addAttributes([.font: Fonts.text(size: fontSize, weight: .semibold), .foregroundColor: NSPalette.strong], range: r)
+                storage.addAttributes([.font: emphasis(r, italic: false), .foregroundColor: NSPalette.strong], range: r)
             case .italic:
-                storage.addAttributes([.font: Fonts.text(size: fontSize, italic: true)], range: r)
+                storage.addAttributes([.font: emphasis(r, italic: true)], range: r)
             case .strike:
                 storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: r)
             case .highlight:

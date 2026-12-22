@@ -23,7 +23,7 @@ struct HeadingRenameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             SheetHeader(
-                symbol: "number.square", colors: [Palette.heading(heading.level), Palette.accent], title: "Rename Heading",
+                symbol: "number.square", colors: [Palette.accent], title: "Rename Heading",
                 subtitle: "\(String(repeating: "#", count: heading.level)) \(heading.text) in \(Vault.title(of: target.path))")
             TextField("New name", text: $name)
                 .textFieldStyle(.roundedBorder)

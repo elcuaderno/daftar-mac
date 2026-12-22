@@ -242,7 +242,8 @@ public struct ConfigFile: Sendable, Equatable {
         text_size = 16
         # The font of notes, in the reader and the editor: a font family, or
         # "SF Pro" (Obsidian's Cupertino theme) and "New York" for Apple's
-        # own. Persian always uses Vazirmatn.
+        # own. With "SF Pro" a note's title and headings are in Literata; any
+        # other font is used for them too. Persian always uses Vazirmatn.
         font = "SF Pro"
         # Code and the editor's markup; "SF Mono" is Obsidian's.
         code_font = "SF Mono"

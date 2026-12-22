@@ -45,9 +45,8 @@ public enum About {
         public let url: URL
     }
 
-    /// What the app bundles: the reader's scripts, styles and icons (`web/`),
-    /// and the terminal pane. Vazirmatn is not here: the app asks the system
-    /// for it and ships no copy.
+    /// What the app bundles: the reader's scripts, styles, icons and fonts
+    /// (`web/`), and the terminal pane.
     public static let credits: [Credit] = [
         Credit(name: "markdown-it", license: "MIT", url: URL(string: "https://github.com/markdown-it/markdown-it")!),
         Credit(name: "markdown-it-footnote", license: "MIT", url: URL(string: "https://github.com/markdown-it/markdown-it-footnote")!),
@@ -55,6 +54,8 @@ public enum About {
         Credit(name: "highlight.js", license: "BSD-3-Clause", url: URL(string: "https://highlightjs.org")!),
         Credit(name: "Mermaid", license: "MIT", url: URL(string: "https://mermaid.js.org")!),
         Credit(name: "Lucide", license: "ISC", url: URL(string: "https://lucide.dev")!),
+        Credit(name: "Literata", license: "OFL-1.1", url: URL(string: "https://github.com/googlefonts/literata")!),
+        Credit(name: "Vazirmatn", license: "OFL-1.1", url: URL(string: "https://github.com/rastikerdar/vazirmatn")!),
         Credit(name: "SwiftTerm", license: "MIT", url: URL(string: "https://github.com/migueldeicaza/SwiftTerm")!),
     ]
 }

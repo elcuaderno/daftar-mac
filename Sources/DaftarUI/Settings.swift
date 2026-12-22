@@ -243,7 +243,7 @@ final class AppSettings {
         appearance = .system
         darkPalette = .naz
         textSize = Self.defaultTextSize
-        font = "SF Pro"
+        font = Fonts.standard
         codeFont = "SF Mono"
         readingLine = 18
         textWidth = 35
@@ -351,7 +351,7 @@ final class AppSettings {
         appearance = resolved.string("appearance.theme").flatMap(Appearance.init(rawValue:)) ?? .system
         darkPalette = resolved.string("appearance.dark_palette").flatMap(DarkPalette.init(rawValue:)) ?? .naz
         textSize = resolved.int("appearance.text_size") ?? Self.defaultTextSize
-        font = resolved.string("appearance.font") ?? "SF Pro"
+        font = resolved.string("appearance.font") ?? Fonts.standard
         codeFont = resolved.string("appearance.code_font") ?? "SF Mono"
         readingLine = max(0, min(100, resolved.int("appearance.reading_line") ?? 18))
         textWidth = max(0, resolved.int("appearance.text_width") ?? 35)

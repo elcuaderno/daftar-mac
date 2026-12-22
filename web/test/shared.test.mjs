@@ -12,8 +12,10 @@ const others = ["daftar-mac", "daftar-linux"].map((name) => new URL(`../../${nam
 
 /** The Quick Look extension is the Mac's alone. */
 const OWN = new Set(["src/quicklook.js", "test/quicklook.test.mjs"]);
-const files = (root) => ["src", "test"].flatMap((folder) => readdirSync(new URL(folder, root)).map((name) => `${folder}/${name}`)).filter((file) => !OWN.has(file)).sort();
-const read = (root, file) => readFileSync(new URL(file, root), "utf8");
+const under = (root, folder) => readdirSync(new URL(folder, root), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? under(root, `${folder}/${entry.name}`) : [`${folder}/${entry.name}`]));
+const files = (root) => ["src", "test"].flatMap((folder) => under(root, folder)).filter((file) => !OWN.has(file)).sort();
+/** A file's bytes as they are, one letter a byte: a font is no text. */
+const read = (root, file) => readFileSync(new URL(file, root), "latin1");
 
 test("the shared files are the same in the other app", { skip: others.length === 0 && "the other app is not checked out beside this one" }, () => {
   for (const other of others) {

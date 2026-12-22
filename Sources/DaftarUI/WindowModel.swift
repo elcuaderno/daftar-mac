@@ -809,9 +809,6 @@ enum NSPalette {
     /// so that it is like none of the colours of the markup and of code.
     static let cursor = text
     static let heading1 = dynamic(dark: 0xFFE0A0, light: 0xA85200)
-    static let heading2 = dynamic(dark: 0xFFFF88, light: 0x8A6A00)
-    static let heading3 = dynamic(dark: 0x60D8FF, light: 0x0070A0)
-    static let heading4 = dynamic(dark: 0xE0FFD8, light: 0x0A7A48)
     static let strong = dynamic(dark: 0xFFB070, light: 0xA85200)
     static let italic = dynamic(dark: 0xB8FFD0, light: 0x0A7A48)
     static let raw = dynamic(dark: 0xFFD850, light: 0x8A6A00)
@@ -894,14 +891,13 @@ enum NSPalette {
         }
     }
 
+    /// The title and the first level have a colour; the levels under it are
+    /// in the text's, and the sixth in the grey that still reads.
     static func heading(_ level: Int) -> NSColor {
         switch level {
         case 1: heading1
-        case 2: heading2
-        case 3: heading3
-        case 4: heading4
-        case 5: pink
-        default: purple
+        case 2...5: text
+        default: muted
         }
     }
 

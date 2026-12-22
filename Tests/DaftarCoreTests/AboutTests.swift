@@ -48,6 +48,8 @@ import Testing
         ]
         #expect(Set(named.keys) == web, "a package of web/package.json has no credit, or a credit no package")
         #expect(swift.contains("migueldeicaza/SwiftTerm"))
-        #expect(Set(About.credits.map(\.name)) == Set(named.values).union(["SwiftTerm"]))
+        #expect(Set(About.credits.map(\.name)) == Set(named.values).union(["SwiftTerm", "Literata", "Vazirmatn"]))
+        let fonts = Self.package.appending(path: "web/src/fonts")
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: fonts.path)).subtracting([".DS_Store"]) == ["literata", "vazirmatn"], "a font with no credit")
     }
 }

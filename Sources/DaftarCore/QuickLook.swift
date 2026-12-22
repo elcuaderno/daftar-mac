@@ -113,6 +113,24 @@ public enum QuickLookPreview {
     /// from asking a site either.
     public static let policy = "default-src 'none'; img-src cid: data:; media-src cid:; frame-src cid:; style-src 'unsafe-inline'; font-src data:"
 
+    /// The faces of the styles' `@font-face` rules that a preview takes, by
+    /// their address in the page. Literata's italic is left out: a slanted word
+    /// in a heading is not worth its size in each preview.
+    public static let fonts = (headings: "fonts/literata/Literata.ttf", persian: "fonts/vazirmatn/Vazirmatn.ttf")
+
+    /// [styles] with the faces [text] needs written into them as `data:`,
+    /// from [folder]: a preview has no address to load a file from. A face
+    /// that is not there stays an address the page's policy refuses, and the
+    /// next one of its stack is used.
+    public static func withFonts(_ styles: String, from folder: URL, for text: String) -> String {
+        var styles = styles
+        for face in [fonts.headings] + (TextDirection.containsRtl(text) ? [fonts.persian] : []) {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent(face)) else { continue }
+            styles = styles.replacingOccurrences(of: "url(\"\(face)\")", with: "url(\"data:font/ttf;base64,\(data.base64EncodedString())\")")
+        }
+        return styles
+    }
+
     /// The whole page: the reader's styles, then the note in `#note`, as in
     /// the reader's `index.html`. The colours follow the system appearance.
     public static func document(body: String, styles: String) -> String {
@@ -160,8 +178,9 @@ public enum QuickLookPreview {
     }
 
     /// The preview of the note at [note]: its text rendered as the reader
-    /// draws it, with the pictures it embeds from its vault.
-    public static func page(of note: URL, renderer: Renderer, styles: String) throws -> Page {
+    /// draws it, with the pictures it embeds from its vault and the faces of
+    /// the reader in the folder [fonts].
+    public static func page(of note: URL, renderer: Renderer, styles: String, fonts: URL? = nil) throws -> Page {
         let text = try String(contentsOf: note, encoding: .utf8)
         let vault = vaultRoot(of: note)
         let root = vault ?? note.deletingLastPathComponent().standardizedFileURL
@@ -172,7 +191,7 @@ public enum QuickLookPreview {
         let body = renderer.html(input(text: text, path: path, links: links(in: parsed, from: path, files: files)))
             ?? "<pre>\(text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;"))</pre>"
         var page = attach(body, root: root, path: path)
-        page.html = document(body: page.html, styles: styles)
+        page.html = document(body: page.html, styles: fonts.map { withFonts(styles, from: $0, for: path + text) } ?? styles)
         return page
     }
 }
