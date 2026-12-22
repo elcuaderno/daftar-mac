@@ -84,6 +84,11 @@ import WebKit
         "\(try await web.evaluateJavaScript(script) ?? "")"
     }
 
+    /// Hands [script] to the page and does not wait for it.
+    func start(_ web: WKWebView, _ script: String) {
+        web.evaluateJavaScript(script, completionHandler: nil)
+    }
+
     /// Waits until [script] is "true", for at most four seconds.
     func until(_ web: WKWebView, _ script: String) async throws -> Bool {
         for _ in 0..<40 {
@@ -420,8 +425,9 @@ import WebKit
         // A page that is slow: it is busy while the app takes the next note, and the click it then makes on
         // `One`'s box is made before it has run the app's `daftar.show` of `Two`. No gate in the page can
         // know of it: the app drops what a page says of a note that is no longer the one it shows.
-        _ = try await run(web, "setTimeout(() => { const end = performance.now() + 700; while (performance.now() < end); window.clicked = document.querySelector('#note').textContent.includes('one') ? 'one' : 'two'; document.querySelector('#note input[type=checkbox]').click(); }, 0); 1")
-        try await Task.sleep(for: .milliseconds(150))
+        // The script is not waited for, and the page runs what it is given in order, so the click is always before
+        // `Two`: a timer in the page could fire after it on a slow machine, and rightly tick `Two`.
+        start(web, "{ const end = performance.now() + 1500; while (performance.now() < end); window.clicked = document.querySelector('#note').textContent.includes('one') ? 'one' : 'two'; document.querySelector('#note input[type=checkbox]').click(); } 1")
         shown.request = ReaderRequest(path: "Two.md")
         #expect(try await until(web, "document.querySelector('#note .inline-title')?.textContent === 'Two'"))
         try await Task.sleep(for: .milliseconds(500))
