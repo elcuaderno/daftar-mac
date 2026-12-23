@@ -186,7 +186,7 @@
         "parts": [
           {
             "what": "an alert with no Markdown marks",
-            "version": null
+            "version": "0.40.0"
           }
         ],
         "evidence": [
@@ -265,7 +265,7 @@
         "parts": [
           {
             "what": "the limits for filter lines, YAML and JSON",
-            "version": null
+            "version": "0.40.0"
           }
         ],
         "evidence": [
