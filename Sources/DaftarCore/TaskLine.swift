@@ -17,8 +17,14 @@ public enum TaskMetadata {
     nonisolated(unsafe) private static let value = /^[0-9A-Za-z_\/,:. -]{0,32}$/
     /// A `⛔` list may name many tasks, but only IDs (`docs/specs/work-items.md`,
     /// 3.3): separated by commas, with spaces around them and empty
-    /// entries, so a sentence after a `⛔` stays the task's text.
-    nonisolated(unsafe) private static let blockedValue = /^[0-9A-Za-z_-]*(?:[ ]*,[ ]*[0-9A-Za-z_-]*)*$/
+    /// entries, so a sentence after a `⛔` stays the task's text. Split and
+    /// not matched: a pattern for it takes exponential time on many commas.
+    private static func isIDList(_ value: String) -> Bool {
+        value.utf8.count <= longest && value.split(separator: ",").allSatisfy { entry in
+            let id = entry.trimmingCharacters(in: .whitespaces)
+            return id.isEmpty || TaskIds.isID(id)
+        }
+    }
     /// The longest `⛔` list, and the longest `🆔` that is an ID.
     private static let longest = 512
     nonisolated(unsafe) private static let dateValue = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/
@@ -32,7 +38,7 @@ public enum TaskMetadata {
         let kind = symbols[symbol] ?? ""
         if kind == "priority" { return false }
         if dated.contains(kind) { return value.wholeMatch(of: Self.dateValue) != nil }
-        if kind == "blocked" { return value.utf8.count <= Self.longest && value.wholeMatch(of: Self.blockedValue) != nil }
+        if kind == "blocked" { return isIDList(value) }
         // A drawn ID grows with a long `prefix` and after many draws: one
         // past 32 characters must still read back as the task's ID.
         if kind == "id", value.utf8.count <= Self.longest, TaskIds.isID(value) { return true }
@@ -436,22 +442,25 @@ public enum TaskLine {
         let moves = days.flatMap { day in
             day.checkedAdding(days: shift).map { Array(zip(dayForms(day), dayForms($0))) } ?? []
         }
-        func word(_ c: Character?) -> Bool { c.map { $0.isLetter || $0.isNumber } ?? false }
-        var out = ""
-        var rest = Substring(text)
+        // By scalar, not by Character: a half space or a vowel mark joins the
+        // letter before it into one Character, and a half space ends a word.
+        func word(_ c: Unicode.Scalar?) -> Bool { c.map { $0.properties.isAlphabetic || $0.properties.numericType != nil } ?? false }
+        var out = String.UnicodeScalarView()
+        var rest = text.unicodeScalars[...]
         while let first = rest.first {
             let before = out.last
             if let (old, new) = moves.first(where: {
-                rest.hasPrefix($0.0) && !word(before) && !word(rest.dropFirst($0.0.count).first)
+                let old = $0.0.unicodeScalars
+                return rest.starts(with: old) && !word(before) && !word(rest.dropFirst(old.count).first)
             }) {
-                out += new
-                rest = rest.dropFirst(old.count)
+                out.append(contentsOf: new.unicodeScalars)
+                rest = rest.dropFirst(old.unicodeScalars.count)
             } else {
                 out.append(first)
                 rest = rest.dropFirst()
             }
         }
-        return out
+        return String(out)
     }
 
     private static let monthNames = [

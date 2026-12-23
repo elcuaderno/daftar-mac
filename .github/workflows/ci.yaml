@@ -14,6 +14,31 @@ jobs:
   actionlint:
     uses: elcuaderno/.github/.github/workflows/actionlint.yaml@main # zizmor: ignore[unpinned-uses]
 
+  features:
+    # features.json says which of the shared specs this app has, and since when;
+    # daftar-linux makes the table of its docs/specs/README.md from it. Its
+    # script and its list of specs are taken from the branch of the same name
+    # when there is one, else from main. No other job needs this one, so a
+    # wrong entry turns the run red and never stops a release.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The tags, with their files.
+          fetch-depth: 0
+      - name: The script and the specs of daftar-linux
+        run: |
+          linux=https://raw.githubusercontent.com/elcuaderno/daftar-linux
+          branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          [ "$GITHUB_REF_TYPE" = tag ] && branch=main
+          mkdir -p "$RUNNER_TEMP/daftar-linux/tools"
+          cd "$RUNNER_TEMP/daftar-linux"
+          # Both from one branch, so the script and the list agree.
+          take() { curl -fsSL --retry 4 "$linux/$1/features.json" -o features.json && curl -fsSL --retry 4 "$linux/$1/tools/features.mjs" -o tools/features.mjs; }
+          take "$branch" || take main
+      - run: node "$RUNNER_TEMP/daftar-linux/tools/features.mjs" check .
+
   test:
     runs-on: macos-26
     steps:
@@ -43,6 +68,20 @@ jobs:
           curl -fsSL --retry 4 "$specs/$branch/docs/specs/commands.json" -o "$RUNNER_TEMP/commands.json" \
             || curl -fsSL --retry 4 "$specs/main/docs/specs/commands.json" -o "$RUNNER_TEMP/commands.json"
           echo "COMMANDS_JSON=$RUNNER_TEMP/commands.json" >> "$GITHUB_ENV"
+      # The shared cases' copy is held to the specs' the same way
+      # (`SharedCasesTests.theCopyIsTheSpecs`): the whole folder,
+      # so a file added there is seen as well as one that changed.
+      - name: The shared cases of the specs
+        run: |
+          branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          [ "$GITHUB_REF_TYPE" = tag ] && branch=main
+          fetch() {
+            rm -rf "$RUNNER_TEMP/specs"
+            git clone -q --depth 1 --filter=blob:none --sparse --branch "$1" https://github.com/elcuaderno/daftar-linux "$RUNNER_TEMP/specs"
+          }
+          fetch "$branch" || fetch main
+          git -C "$RUNNER_TEMP/specs" sparse-checkout set docs/specs/cases
+          echo "SPEC_CASES=$RUNNER_TEMP/specs/docs/specs/cases" >> "$GITHUB_ENV"
       - run: just test
       # The release's build, on every push, so a tag never finds it broken:
       # 0.35.0's failed only at its release, when Xcode 26's compiler read the

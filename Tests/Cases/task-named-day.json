@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "kind": "task-tick",
+  "about": "A repeating task that names its planned day in its text: the next occurrence names its own.",
+  "cases": [
+    {
+      "name": "named-day/jalali",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay instalment of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05",
+      "today": "2027-02-05",
+      "expect": [
+        "- [ ] Pay instalment of ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07",
+        "- [x] Pay instalment of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05"
+      ]
+    },
+    {
+      "name": "named-day/jalali-in-persian",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] پرداخت قسط دوچرخه مورخ ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05",
+      "today": "2027-02-05",
+      "expect": [
+        "- [ ] پرداخت قسط دوچرخه مورخ ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07",
+        "- [x] پرداخت قسط دوچرخه مورخ ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05"
+      ]
+    },
+    {
+      "name": "named-day/scheduled-named-due-leads",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07 📅 2027-03-08",
+      "today": "2027-03-07",
+      "expect": [
+        "- [ ] Pay of ۱۶ فروردین ۱۴۰۶ 🔁 every jalali month ⏳ 2027-04-05 📅 2027-04-06",
+        "- [x] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07 📅 2027-03-08 ✅ 2027-03-07"
+      ]
+    },
+    {
+      "name": "named-day/with-an-id",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 🆔 pay1",
+      "today": "2027-02-05",
+      "expect": [
+        "- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07 🆔 pay1",
+        "- [x] Pay of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05"
+      ]
+    },
+    {
+      "name": "named-day/not-a-planned-day",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07",
+      "today": "2027-03-07",
+      "expect": [
+        "- [ ] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-04-05",
+        "- [x] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07 ✅ 2027-03-07"
+      ]
+    },
+    {
+      "name": "named-day/jalali-under-a-plain-rule",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every month ⏳ 2027-03-07",
+      "today": "2027-03-07",
+      "expect": [
+        "- [ ] Pay of ۱۸ فروردین ۱۴۰۶ 🔁 every month ⏳ 2027-04-07",
+        "- [x] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every month ⏳ 2027-03-07 ✅ 2027-03-07"
+      ]
+    },
+    {
+      "name": "named-day/short-month",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay rent for 16 Dec 2026 🔁 every month ⏳ 2026-12-16",
+      "today": "2026-12-16",
+      "expect": [
+        "- [ ] Pay rent for 16 Jan 2027 🔁 every month ⏳ 2027-01-16",
+        "- [x] Pay rent for 16 Dec 2026 🔁 every month ⏳ 2026-12-16 ✅ 2026-12-16"
+      ]
+    },
+    {
+      "name": "named-day/long-month",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Report of 30 September 2026 🔁 every week ⏳ 2026-09-30",
+      "today": "2026-09-30",
+      "expect": [
+        "- [ ] Report of 7 October 2026 🔁 every week ⏳ 2026-10-07",
+        "- [x] Report of 30 September 2026 🔁 every week ⏳ 2026-09-30 ✅ 2026-09-30"
+      ]
+    },
+    {
+      "name": "named-day/leading-zero",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 06 Jan 2027 🔁 every day ⏳ 2027-01-06",
+      "today": "2027-01-06",
+      "expect": [
+        "- [ ] Pay 07 Jan 2027 🔁 every day ⏳ 2027-01-07",
+        "- [x] Pay 06 Jan 2027 🔁 every day ⏳ 2027-01-06 ✅ 2027-01-06"
+      ]
+    },
+    {
+      "name": "named-day/iso-two-days",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Renew 2026-12-16 to 2027-01-15 🔁 every year ⏳ 2026-12-16 📅 2027-01-15",
+      "today": "2026-12-16",
+      "expect": [
+        "- [ ] Renew 2027-12-16 to 2028-01-15 🔁 every year ⏳ 2027-12-16 📅 2028-01-15",
+        "- [x] Renew 2026-12-16 to 2027-01-15 🔁 every year ⏳ 2026-12-16 📅 2027-01-15 ✅ 2026-12-16"
+      ]
+    },
+    {
+      "name": "named-day/another-day-and-a-longer-number",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 17 Dec 2026 and 116 Dec 2026 🔁 every month ⏳ 2026-12-16",
+      "today": "2026-12-16",
+      "expect": [
+        "- [ ] Pay 17 Dec 2026 and 116 Dec 2026 🔁 every month ⏳ 2027-01-16",
+        "- [x] Pay 17 Dec 2026 and 116 Dec 2026 🔁 every month ⏳ 2026-12-16 ✅ 2026-12-16"
+      ]
+    },
+    {
+      "name": "named-day/a-longer-year",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Pay 16 Dec 20260 🔁 every month ⏳ 2026-12-16",
+      "today": "2026-12-16",
+      "expect": [
+        "- [ ] Pay 16 Dec 20260 🔁 every month ⏳ 2027-01-16",
+        "- [x] Pay 16 Dec 20260 🔁 every month ⏳ 2026-12-16 ✅ 2026-12-16"
+      ]
+    },
+    {
+      "name": "named-day/no-year",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Pay 16 Dec 🔁 every month ⏳ 2026-12-16",
+      "today": "2026-12-16",
+      "expect": [
+        "- [ ] Pay 16 Dec 🔁 every month ⏳ 2027-01-16",
+        "- [x] Pay 16 Dec 🔁 every month ⏳ 2026-12-16 ✅ 2026-12-16"
+      ]
+    },
+    {
+      "name": "named-day/said-twice",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] 16 Dec 2026: pay, by 16 December 2026 🔁 every month ⏳ 2026-12-16",
+      "today": "2026-12-16",
+      "expect": [
+        "- [ ] 16 Jan 2027: pay, by 16 January 2027 🔁 every month ⏳ 2027-01-16",
+        "- [x] 16 Dec 2026: pay, by 16 December 2026 🔁 every month ⏳ 2026-12-16 ✅ 2026-12-16"
+      ]
+    },
+    {
+      "name": "named-day/a-day-written-is-not-moved-again",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] From 1 Dec 2026 to 8 Dec 2026 🔁 every week ⏳ 2026-12-01 📅 2026-12-08",
+      "today": "2026-12-01",
+      "expect": [
+        "- [ ] From 8 Dec 2026 to 15 Dec 2026 🔁 every week ⏳ 2026-12-08 📅 2026-12-15",
+        "- [x] From 1 Dec 2026 to 8 Dec 2026 🔁 every week ⏳ 2026-12-01 📅 2026-12-08 ✅ 2026-12-01"
+      ]
+    },
+    {
+      "name": "named-day/start-day",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Trip from 2026-12-16 🔁 every week 🛫 2026-12-16",
+      "today": "2026-12-16",
+      "expect": [
+        "- [ ] Trip from 2026-12-23 🔁 every week 🛫 2026-12-23",
+        "- [x] Trip from 2026-12-16 🔁 every week 🛫 2026-12-16 ✅ 2026-12-16"
+      ]
+    },
+    {
+      "name": "named-day/stuck-to-a-persian-letter",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Pay از۱۶ بهمن ۱۴۰۵ and ۱۶ بهمن ۱۴۰۵م 🔁 every jalali month ⏳ 2027-02-05",
+      "today": "2027-02-05",
+      "expect": [
+        "- [ ] Pay از۱۶ بهمن ۱۴۰۵ and ۱۶ بهمن ۱۴۰۵م 🔁 every jalali month ⏳ 2027-03-07",
+        "- [x] Pay از۱۶ بهمن ۱۴۰۵ and ۱۶ بهمن ۱۴۰۵م 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05"
+      ]
+    },
+    {
+      "name": "named-day/between-persian-marks",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] قسط («۱۶ بهمن ۱۴۰۵»)، وام 🔁 every jalali month ⏳ 2027-02-05",
+      "today": "2027-02-05",
+      "expect": [
+        "- [ ] قسط («۱۶ اسفند ۱۴۰۵»)، وام 🔁 every jalali month ⏳ 2027-03-07",
+        "- [x] قسط («۱۶ بهمن ۱۴۰۵»)، وام 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05"
+      ]
+    },
+    {
+      "name": "named-day/after-a-half-space",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] قسط‌ ۱۶ بهمن ۱۴۰۵ و وام‌۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05",
+      "today": "2027-02-05",
+      "expect": [
+        "- [ ] قسط‌ ۱۶ اسفند ۱۴۰۵ و وام‌۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07",
+        "- [x] قسط‌ ۱۶ بهمن ۱۴۰۵ و وام‌۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05"
+      ]
+    },
+    {
+      "name": "named-day/before-a-half-space",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] وام ۱۶ بهمن ۱۴۰۵‌ام 🔁 every jalali month ⏳ 2027-02-05",
+      "today": "2027-02-05",
+      "expect": [
+        "- [ ] وام ۱۶ اسفند ۱۴۰۵‌ام 🔁 every jalali month ⏳ 2027-03-07",
+        "- [x] وام ۱۶ بهمن ۱۴۰۵‌ام 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05"
+      ]
+    }
+  ]
+}
