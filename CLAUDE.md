@@ -19,7 +19,11 @@ just icon   # Support/Daftar.icns from art/icon.png
 just bench  # the timings of a made-up 20,000-note vault, release build
 just bench-editor  # the plain editor's main thread per key and frame, on a long note
 just commands  # Sources/DaftarUI/Resources/commands.json from ../daftar-linux/docs/specs/commands.json
+just features-check  # features.json against the code, the tags and the specs of ../daftar-linux
+just bump X.Y.Z  # VERSION, and what features.json has waiting for a release
 ```
+
+**What this app has of the shared specs is in `features.json`**: each spec, whether the app has it and since which version, with a path in the code as evidence. The change that builds a spec, or a part of one, changes its entry (`unreleased` until the release), and `just features-check` holds the file to the code and the tags; `just bump` gives what waits its version. daftar-linux makes the table of its `docs/specs/README.md` from it, where the fields are described; after a merge here, `just features-refresh` there takes the new file. The recipes run daftar-linux's `tools/features.mjs` from `../daftar-linux`, or from the checkout `DAFTAR_LINUX` names, as in a worktree.
 
 ## Layout
 
@@ -232,7 +236,7 @@ To measure such a path: a copy of the vault without `.git`, a test `XDG_CONFIG_H
 
 ## Testing the app
 
-The installed app comes from Homebrew only (`brew install --cask elcuaderno/tap/daftar`): a release (`VERSION` and a `v*` tag) reaches the tap's cask, and the cask installs it. A release is `VERSION` bumped in its own commit and a `v*` tag; CI takes about twenty minutes, then its `brew` job clones the tap with the `TAP_DEPLOY_KEY` secret (a deploy key with write access on the tap), moves the cask with the same steps as the tap's `bump` workflow and pushes, which runs the tap's CI (by hand, `gh workflow run bump.yaml -R elcuaderno/homebrew-tap`; the tap's daily bump is the fallback), and `brew upgrade --cask elcuaderno/tap/daftar` installs it. A running Daftar keeps its old code until it is quit and opened again: check its start time against the release before calling a fix missing. Never copy a test build into `/Applications`; that makes the cask install fail and hides which version is installed. Test from `build/Daftar.app` (`just app`), with `open -n` and a test `XDG_CONFIG_HOME`; a build run from `build/` asks for notification permission again. The vault is the `vault` line of the config file. `open "daftar://open?path=Folder/Note.md"` opens a note, `daftar://open?path=today` the Today page, and `daftar://terminal` the terminal. A debug build makes the web view inspectable in Safari.
+The installed app comes from Homebrew only (`brew install --cask elcuaderno/tap/daftar`): a release (`VERSION` and a `v*` tag) reaches the tap's cask, and the cask installs it. A release is `just bump X.Y.Z` (`VERSION` and `features.json`) in its own commit and a `v*` tag; CI takes about twenty minutes, then its `brew` job clones the tap with the `TAP_DEPLOY_KEY` secret (a deploy key with write access on the tap), moves the cask with the same steps as the tap's `bump` workflow and pushes, which runs the tap's CI (by hand, `gh workflow run bump.yaml -R elcuaderno/homebrew-tap`; the tap's daily bump is the fallback), and `brew upgrade --cask elcuaderno/tap/daftar` installs it. A running Daftar keeps its old code until it is quit and opened again: check its start time against the release before calling a fix missing. Never copy a test build into `/Applications`; that makes the cask install fail and hides which version is installed. Test from `build/Daftar.app` (`just app`), with `open -n` and a test `XDG_CONFIG_HOME`; a build run from `build/` asks for notification permission again. The vault is the `vault` line of the config file. `open "daftar://open?path=Folder/Note.md"` opens a note, `daftar://open?path=today` the Today page, and `daftar://terminal` the terminal. A debug build makes the web view inspectable in Safari.
 
 A Carbon hot key fires for a synthetic key only when the modifier keys go down first, as on a keyboard (`CGEvent` at `.cghidEventTap`); a key posted to the app's pid never reaches it.
 

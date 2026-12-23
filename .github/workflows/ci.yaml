@@ -14,6 +14,31 @@ jobs:
   actionlint:
     uses: elcuaderno/.github/.github/workflows/actionlint.yaml@main # zizmor: ignore[unpinned-uses]
 
+  features:
+    # features.json says which of the shared specs this app has, and since when;
+    # daftar-linux makes the table of its docs/specs/README.md from it. Its
+    # script and its list of specs are taken from the branch of the same name
+    # when there is one, else from main. No other job needs this one, so a
+    # wrong entry turns the run red and never stops a release.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The tags, with their files.
+          fetch-depth: 0
+      - name: The script and the specs of daftar-linux
+        run: |
+          linux=https://raw.githubusercontent.com/elcuaderno/daftar-linux
+          branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          [ "$GITHUB_REF_TYPE" = tag ] && branch=main
+          mkdir -p "$RUNNER_TEMP/daftar-linux/tools"
+          cd "$RUNNER_TEMP/daftar-linux"
+          # Both from one branch, so the script and the list agree.
+          take() { curl -fsSL --retry 4 "$linux/$1/features.json" -o features.json && curl -fsSL --retry 4 "$linux/$1/tools/features.mjs" -o tools/features.mjs; }
+          take "$branch" || take main
+      - run: node "$RUNNER_TEMP/daftar-linux/tools/features.mjs" check .
+
   test:
     runs-on: macos-26
     steps:

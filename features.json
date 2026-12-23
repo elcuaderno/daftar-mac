@@ -1,0 +1,286 @@
+{
+  "features": {
+    "mac": {
+      "task-reasons-and-statuses": {
+        "state": "released",
+        "version": "0.7.0",
+        "evidence": [
+          "Sources/DaftarCore/TaskLine.swift#reason::"
+        ]
+      },
+      "outline-closing-and-heading-sort": {
+        "state": "released",
+        "version": "0.8.0",
+        "evidence": [
+          "Sources/DaftarUI/OutlineSection.swift#Sort Headings Under"
+        ]
+      },
+      "properties": {
+        "state": "released",
+        "version": "0.5.0",
+        "evidence": [
+          "Sources/DaftarUI/PropertiesView.swift#struct PropertiesView"
+        ]
+      },
+      "export": {
+        "state": "released",
+        "version": "0.14.0",
+        "evidence": [
+          "Sources/DaftarUI/PDFExport.swift#PDFExport"
+        ]
+      },
+      "jalali-recurrence": {
+        "state": "released",
+        "version": "0.15.0",
+        "evidence": [
+          "Sources/DaftarCore/TaskLine.swift#jalali month"
+        ]
+      },
+      "jalali-dates-on-tasks": {
+        "state": "released",
+        "version": "0.38.1",
+        "evidence": [
+          "Sources/DaftarUI/TaskListViews.swift#repeatsByJalali"
+        ]
+      },
+      "calendar-events": {
+        "state": "released",
+        "version": "0.16.0",
+        "evidence": [
+          "Sources/DaftarCore/CalendarEvents.swift#CalendarEvents",
+          "Sources/DaftarUI/DayPicker.swift#DayPicker"
+        ]
+      },
+      "remote-images": {
+        "state": "released",
+        "version": "0.16.0",
+        "evidence": [
+          "Sources/DaftarCore/ConfigFile.swift#remote_images"
+        ]
+      },
+      "new-task": {
+        "state": "released",
+        "version": "0.19.0",
+        "evidence": [
+          "Sources/DaftarUI/TaskEditSheet.swift#NewTask"
+        ]
+      },
+      "quick-add": {
+        "state": "missing",
+        "note": "Today's field adds a task for today and reads no words"
+      },
+      "cli-json": {
+        "state": "released",
+        "version": "0.20.0",
+        "note": "runs it",
+        "evidence": [
+          "Sources/DaftarCore/Meaning.swift#meaning-only"
+        ]
+      },
+      "problems-and-format": {
+        "state": "released",
+        "version": "0.20.0",
+        "evidence": [
+          "Sources/DaftarUI/ProblemsView.swift",
+          "Sources/DaftarCore/ConfigFile.swift#format_on_save"
+        ]
+      },
+      "drill-review": {
+        "state": "released",
+        "version": "0.20.0",
+        "evidence": [
+          "Sources/DaftarUI/DrillView.swift#DrillView"
+        ]
+      },
+      "job-board": {
+        "state": "released",
+        "version": "0.20.0",
+        "evidence": [
+          "Sources/DaftarUI/JobBoardView.swift#JobBoardView"
+        ]
+      },
+      "meaning-search": {
+        "state": "released",
+        "version": "0.20.0",
+        "evidence": [
+          "Sources/DaftarCore/Meaning.swift#meaning-only"
+        ]
+      },
+      "weekly-review": {
+        "state": "released",
+        "version": "0.20.0",
+        "evidence": [
+          "Sources/DaftarCore/WeeklyReview.swift#WeeklyReview"
+        ]
+      },
+      "send-to-daftar": {
+        "state": "released",
+        "version": "0.20.0",
+        "evidence": [
+          "Sources/DaftarCore/SendToDaftar.swift#SendToDaftar"
+        ]
+      },
+      "today-timeline": {
+        "state": "released",
+        "version": "0.22.0",
+        "evidence": [
+          "Sources/DaftarCore/Timeline.swift#struct Timeline"
+        ]
+      },
+      "folded-sections": {
+        "state": "released",
+        "version": "0.24.0",
+        "evidence": [
+          "Sources/DaftarCore/VaultSettings.swift#reader.folded"
+        ]
+      },
+      "language-server": {
+        "state": "not planned"
+      },
+      "read-only-vault": {
+        "state": "released",
+        "version": "0.25.0",
+        "evidence": [
+          "Sources/DaftarCore/Git.swift#daftar.readonly"
+        ]
+      },
+      "git-trust": {
+        "state": "released",
+        "version": "0.39.0",
+        "evidence": [
+          "Sources/DaftarCore/GitTrust.swift#GitTrust",
+          "Sources/DaftarUI/GitTrustSheet.swift#GitTrustSheet"
+        ]
+      },
+      "vault-config": {
+        "state": "released",
+        "version": "0.25.0",
+        "parts": [
+          {
+            "what": "a setting changed in the app goes to the vault",
+            "version": "0.26.0"
+          }
+        ],
+        "evidence": [
+          "Sources/DaftarCore/ResolvedSettings.swift#ResolvedSettings"
+        ]
+      },
+      "open-knowledge-format": {
+        "state": "released",
+        "version": "0.25.0",
+        "note": "sections 1 to 3",
+        "evidence": [
+          "Sources/DaftarCore/OKF.swift#OKF"
+        ]
+      },
+      "several-vaults": {
+        "state": "released",
+        "version": "0.26.0",
+        "evidence": [
+          "Sources/DaftarCore/Vaults.swift#struct Vaults"
+        ]
+      },
+      "notification-rules": {
+        "state": "released",
+        "version": "0.29.0",
+        "parts": [
+          {
+            "what": "an alert with no Markdown marks",
+            "version": null
+          }
+        ],
+        "evidence": [
+          "Sources/DaftarCore/NotificationRule.swift#NotificationRule"
+        ]
+      },
+      "wide-blocks": {
+        "state": "released",
+        "version": "0.30.0",
+        "note": "the reader, and a wide picture in the editor",
+        "evidence": [
+          "Sources/DaftarCore/WideBlock.swift#block_width"
+        ]
+      },
+      "no-obsidian-folder": {
+        "state": "released",
+        "version": "0.30.0",
+        "evidence": [
+          "Sources/DaftarCore/DaftarFolder.swift#DaftarFolder"
+        ]
+      },
+      "more-vault-settings": {
+        "state": "released",
+        "version": "0.30.0",
+        "evidence": [
+          "Sources/DaftarCore/ResolvedSettings.swift#working_day"
+        ]
+      },
+      "mcp-http": {
+        "state": "not planned"
+      },
+      "work-items": {
+        "state": "released",
+        "version": "0.33.1",
+        "evidence": [
+          "Sources/DaftarCore/WorkItems.swift#WorkItems"
+        ]
+      },
+      "redesign": {
+        "state": "released",
+        "version": "0.33.1",
+        "evidence": [
+          "Sources/DaftarCore/CommandTable.swift#CommandTable",
+          "Sources/DaftarCore/Areas.swift#Areas"
+        ]
+      },
+      "look": {
+        "state": "released",
+        "version": "0.27.0",
+        "parts": [
+          {
+            "what": "part 2",
+            "version": "0.28.0"
+          },
+          {
+            "what": "the calm look",
+            "version": "0.39.0"
+          }
+        ],
+        "evidence": [
+          "Sources/DaftarCore/SoftPalette.swift#SoftPalette"
+        ]
+      },
+      "day-planning": {
+        "state": "released",
+        "version": "0.38.1",
+        "evidence": [
+          "Sources/DaftarCore/DayPlan.swift#DayPlan",
+          "Sources/DaftarUI/PlanDay.swift#DayPlan"
+        ]
+      },
+      "nesting-limits": {
+        "state": "released",
+        "version": "0.39.0",
+        "note": "an expression of a base",
+        "parts": [
+          {
+            "what": "the limits for filter lines, YAML and JSON",
+            "version": null
+          }
+        ],
+        "evidence": [
+          "Sources/DaftarCore/BaseExpression.swift#deepest"
+        ]
+      },
+      "agent-scope": {
+        "state": "not planned"
+      },
+      "long-notes": {
+        "state": "not planned"
+      },
+      "old-versions": {
+        "state": "not planned"
+      }
+    }
+  }
+}

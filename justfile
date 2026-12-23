@@ -67,6 +67,16 @@ install: app
 icon:
     python3 Support/make-icon.py art/icon.png Support/Daftar.icns
 
+# features.json, what this app has of the shared specs, held to the code, the tags and VERSION by the sibling daftar-linux checkout's script
+features-check:
+    node "${DAFTAR_LINUX:-../daftar-linux}/tools/features.mjs" check .
+
+# set the release version: VERSION, and what features.json has waiting for a release (e.g. `just bump 0.40.0`)
+bump version:
+    node "${DAFTAR_LINUX:-../daftar-linux}/tools/features.mjs" stamp . {{ version }}
+    echo {{ version }} > VERSION
+    @echo "next: commit it as its own commit, then git tag -a v{{ version }} -m 'v{{ version }}' && git push --follow-tags"
+
 # the command table, copied from the sibling daftar-linux checkout's docs/specs/commands.json
 commands:
     test -f ../daftar-linux/docs/specs/commands.json
