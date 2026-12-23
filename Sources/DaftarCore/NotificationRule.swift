@@ -141,9 +141,9 @@ public struct NotificationRule: Sendable, Equatable {
         return !NoteParser.parse(text).headings.contains { $0.text.trimmingCharacters(in: .whitespaces).hasPrefix(expected) }
     }
 
-    /// The alert's title: the rule's, else the note's name, else (a query) "Tasks".
+    /// The alert's title: the rule's with no Markdown marks, else the note's name, else (a query) "Tasks".
     public var alertTitle: String {
-        if let title { return title }
+        if let title { return TaskText.plain(title) }
         if case .query = kind { return "Tasks" }
         let name = note.split(separator: "/").last.map(String.init) ?? note
         return name.hasSuffix(".md") ? String(name.dropLast(3)) : name
@@ -151,19 +151,19 @@ public struct NotificationRule: Sendable, Equatable {
 
     /// The alert's body on [day]: the rule's message, else what is missing.
     public func body(_ day: Day) -> String {
-        message ?? "No heading for today yet: \(expected(day))"
+        message.map(TaskText.plain) ?? "No heading for today yet: \(expected(day))"
     }
 
     /// A query rule's body: `N tasks: ` and the first three tasks' text, as
     /// the digest writes them ([texts], plain already), joined with `, `.
     public func body(tasks texts: [String]) -> String {
-        message ?? "\(texts.count) tasks: " + texts.prefix(3).joined(separator: ", ")
+        message.map(TaskText.plain) ?? "\(texts.count) tasks: " + texts.prefix(3).joined(separator: ", ")
     }
 
     /// A quiet rule's body: how many days the note has not changed, or, with
     /// nil, that the note is not there.
     public func body(quietFor days: Int?) -> String {
-        message ?? days.map { "No change for \($0) days" } ?? "No such note: \(note)"
+        message.map(TaskText.plain) ?? days.map { "No change for \($0) days" } ?? "No such note: \(note)"
     }
 
     /// Whether the rule rings on [day]'s day of the week.

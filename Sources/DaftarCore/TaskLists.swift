@@ -475,6 +475,7 @@ public enum TaskText {
         case italic(String)
         case code(String)
         case highlight(String)
+        case strikethrough(String)
         case tag(String)
         /// A wikilink: what it shows, and its target as written (`Note#Heading`).
         case link(label: String, target: String)
@@ -484,18 +485,18 @@ public enum TaskText {
         /// The letters the run shows.
         public var text: String {
             switch self {
-            case .plain(let text), .bold(let text), .italic(let text), .code(let text), .highlight(let text), .tag(let text): text
+            case .plain(let text), .bold(let text), .italic(let text), .code(let text), .highlight(let text), .strikethrough(let text), .tag(let text): text
             case .link(let label, _), .web(let label, _): label
             }
         }
     }
 
     nonisolated(unsafe) private static let pattern =
-        /`([^`]+)`|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]|\[([^\]]+)\]\(<?([^)\s>]+)>?\)|\*\*([^*]+)\*\*|==(?:[🔴🟠🟡🟢🔵🟣])?([^=]+)==|\b_([^_\s][^_]*)_\b|(^|\s)(#[\p{L}][\p{L}\p{N}_\/-]*)/
+        /`([^`]+)`|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]|\[([^\]]+)\]\(<?([^)\s>]+)>?\)|\*\*([^*]+)\*\*|==(?:[🔴🟠🟡🟢🔵🟣])?([^=]+)==|\b_([^_\s][^_]*)_\b|(^|\s)(#[\p{L}][\p{L}\p{N}_\/-]*)|~~([^~]+)~~|\*([^*\s](?:[^*]*[^*\s])?)\*/
 
     public static func runs(_ text: String) -> [Run] {
         // No mark, no pattern: most task lines are plain.
-        guard text.utf8.contains(where: { $0 == 0x60 || $0 == 0x5B || $0 == 0x2A || $0 == 0x3D || $0 == 0x5F || $0 == 0x23 }) else {
+        guard text.utf8.contains(where: { $0 == 0x60 || $0 == 0x5B || $0 == 0x2A || $0 == 0x3D || $0 == 0x5F || $0 == 0x23 || $0 == 0x7E }) else {
             return text.isEmpty ? [] : [.plain(text)]
         }
         var runs: [Run] = []
@@ -526,6 +527,10 @@ public enum TaskText {
             } else if let tag = match.10 {
                 plain(match.9 ?? "")
                 runs.append(.tag(String(tag)))
+            } else if let struck = match.11 {
+                runs.append(.strikethrough(String(struck)))
+            } else if let italic = match.12 {
+                runs.append(.italic(String(italic)))
             }
         }
         plain(text[at...])
