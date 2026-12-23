@@ -81,3 +81,9 @@ bump version:
 commands:
     test -f ../daftar-linux/docs/specs/commands.json
     cp ../daftar-linux/docs/specs/commands.json Sources/DaftarUI/Resources/commands.json
+
+# the shared test cases, copied from the sibling daftar-linux checkout's docs/specs/cases
+cases:
+    test -f ../daftar-linux/docs/specs/cases/task-read.json
+    rm -f Tests/Cases/*.json
+    cp ../daftar-linux/docs/specs/cases/*.json Tests/Cases/

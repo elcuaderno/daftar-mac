@@ -1,0 +1,454 @@
+{
+  "version": 1,
+  "kind": "task-tick",
+  "about": "The lines a click on a task's box leaves, with a repeating task's next occurrence above.",
+  "statuses": [
+    {"symbol": "r", "name": "In Review", "next": "x", "type": "IN_PROGRESS"},
+    {"symbol": "w", "name": "Waiting", "next": "x", "type": "ON_HOLD"},
+    {"symbol": "s", "name": "Shipped", "next": " ", "type": "DONE"},
+    {"symbol": "d", "name": "Dropped", "next": " ", "type": "CANCELLED"},
+    {"symbol": "n", "name": "Note", "next": " ", "type": "NON_TASK"}
+  ],
+  "cases": [
+    {
+      "name": "tick/open",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [ ] Ship it ⏳ 2026-10-04",
+      "today": "2026-10-05",
+      "expect": ["- [x] Ship it ⏳ 2026-10-04 ✅ 2026-10-05"]
+    },
+    {
+      "name": "tick/in-progress-indented",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "    - [/] Half done",
+      "today": "2026-10-05",
+      "expect": ["    - [x] Half done ✅ 2026-10-05"]
+    },
+    {
+      "name": "tick/tab-indented",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "\t* [ ] Half done",
+      "today": "2026-10-05",
+      "expect": ["\t* [x] Half done ✅ 2026-10-05"]
+    },
+    {
+      "name": "tick/persian",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [ ] خرید نان و شیر ⏫ 📅 2026-10-04",
+      "today": "2026-10-05",
+      "expect": ["- [x] خرید نان و شیر ⏫ 📅 2026-10-04 ✅ 2026-10-05"]
+    },
+    {
+      "name": "tick/done-opens-again",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [x] Ship it ⏳ 2026-10-04 ✅ 2026-10-05",
+      "today": "2026-10-06",
+      "expect": ["- [ ] Ship it ⏳ 2026-10-04"]
+    },
+    {
+      "name": "tick/capital-x-opens-again",
+      "spec": "task-reasons-and-statuses.md §2, §3",
+      "line": "- [X] Ship it ✅ 2026-10-05",
+      "today": "2026-10-06",
+      "expect": ["- [ ] Ship it"]
+    },
+    {
+      "name": "tick/cancelled-opens-again",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [-] Dropped ❌ 2026-10-05",
+      "today": "2026-10-06",
+      "expect": ["- [ ] Dropped"]
+    },
+    {
+      "name": "tick/cancelled-loses-its-reason",
+      "spec": "task-reasons-and-statuses.md §7",
+      "line": "- [-] Write [reason:: no time] ⏳ 2026-10-04 ❌ 2026-10-28",
+      "today": "2026-10-29",
+      "expect": ["- [ ] Write ⏳ 2026-10-04"]
+    },
+    {
+      "name": "tick/done-repeat-opens-again-alone",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [x] Water 🔁 every week 📅 2026-10-25 ✅ 2026-10-25",
+      "today": "2026-10-26",
+      "expect": ["- [ ] Water 🔁 every week 📅 2026-10-25"]
+    },
+    {
+      "name": "tick/block-id-stays-last",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] t ^abc",
+      "today": "2026-10-25",
+      "expect": ["- [x] t ✅ 2026-10-25 ^abc"]
+    },
+    {
+      "name": "tick/block-id-stays-last-opened",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [x] t ✅ 2026-10-25 ^abc",
+      "today": "2026-10-26",
+      "expect": ["- [ ] t ^abc"]
+    },
+    {
+      "name": "tick/waiting-goes-epic-stays",
+      "spec": "work-items.md §12.3",
+      "line": "- [w] T [waiting:: Arian] [epic:: [[E]]] ⏳ 2026-11-20",
+      "today": "2026-12-01",
+      "expect": ["- [x] T [epic:: [[E]]] ⏳ 2026-11-20 ✅ 2026-12-01"]
+    },
+    {
+      "name": "tick/every-waiting-goes",
+      "spec": "work-items.md §3.1",
+      "line": "- [ ] A [waiting:: x] B [waiting:: y]",
+      "today": "2026-12-01",
+      "expect": ["- [x] A B ✅ 2026-12-01"]
+    },
+    {
+      "name": "tick/own-status-open",
+      "spec": "task-reasons-and-statuses.md §2",
+      "line": "- [r] Ship the importer 📅 2026-11-02",
+      "today": "2026-11-02",
+      "expect": ["- [x] Ship the importer 📅 2026-11-02 ✅ 2026-11-02"]
+    },
+    {
+      "name": "tick/own-status-done",
+      "spec": "task-reasons-and-statuses.md §2",
+      "line": "- [s] Ship ✅ 2026-11-02",
+      "today": "2026-11-03",
+      "expect": ["- [ ] Ship"]
+    },
+    {
+      "name": "tick/own-status-cancelled",
+      "spec": "task-reasons-and-statuses.md §2",
+      "line": "- [d] Ship ❌ 2026-11-02",
+      "today": "2026-11-03",
+      "expect": ["- [ ] Ship"]
+    },
+    {
+      "name": "tick/non-task-is-closed",
+      "spec": "task-reasons-and-statuses.md §2",
+      "line": "- [n] A remark",
+      "today": "2026-11-03",
+      "expect": ["- [ ] A remark"]
+    },
+    {
+      "name": "tick/unknown-status-is-open",
+      "spec": "task-reasons-and-statuses.md §2",
+      "line": "- [>] Sent on",
+      "today": "2026-11-03",
+      "expect": ["- [x] Sent on ✅ 2026-11-03"]
+    },
+    {
+      "name": "tick/id-stays-without-a-repeat",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] A 🆔 a1 ⏳ 2026-12-02",
+      "today": "2026-12-02",
+      "expect": ["- [x] A 🆔 a1 ⏳ 2026-12-02 ✅ 2026-12-02"]
+    },
+    {
+      "name": "tick/a-done-mark-in-the-prose",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [ ] Book ✅ the table — for dinner ⏳ 2026-10-04",
+      "today": "2026-10-04",
+      "expect": ["- [x] Book ✅ the table — for dinner ⏳ 2026-10-04 ✅ 2026-10-04"]
+    },
+    {
+      "name": "tick/not-a-task",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "Ship it",
+      "today": "2026-10-05",
+      "expect": null
+    },
+    {
+      "name": "tick/repeat-leaves-the-next-above",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Water plants 🔁 every week ⏳ 2026-10-01 📅 2026-10-03",
+      "today": "2026-10-02",
+      "expect": [
+        "- [ ] Water plants 🔁 every week ⏳ 2026-10-08 📅 2026-10-10",
+        "- [x] Water plants 🔁 every week ⏳ 2026-10-01 📅 2026-10-03 ✅ 2026-10-02"
+      ]
+    },
+    {
+      "name": "tick/repeat-moves-the-start-too",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] rent 🔁 every month 🛫 2026-09-15 ⏳ 2026-09-18 📅 2026-09-20",
+      "today": "2026-09-20",
+      "expect": [
+        "- [ ] rent 🔁 every month 🛫 2026-10-15 ⏳ 2026-10-18 📅 2026-10-20",
+        "- [x] rent 🔁 every month 🛫 2026-09-15 ⏳ 2026-09-18 📅 2026-09-20 ✅ 2026-09-20"
+      ]
+    },
+    {
+      "name": "tick/repeat-by-its-start-alone",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Swim 🔁 every 2 days 🛫 2026-10-01",
+      "today": "2026-10-01",
+      "expect": [
+        "- [ ] Swim 🔁 every 2 days 🛫 2026-10-03",
+        "- [x] Swim 🔁 every 2 days 🛫 2026-10-01 ✅ 2026-10-01"
+      ]
+    },
+    {
+      "name": "tick/repeat-late-lands-after-today",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Daily 🔁 every day ⏳ 2026-10-01",
+      "today": "2026-10-10",
+      "expect": [
+        "- [ ] Daily 🔁 every day ⏳ 2026-10-11",
+        "- [x] Daily 🔁 every day ⏳ 2026-10-01 ✅ 2026-10-10"
+      ]
+    },
+    {
+      "name": "tick/repeat-early",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Early 🔁 every day 📅 2026-12-01",
+      "today": "2026-11-06",
+      "expect": [
+        "- [ ] Early 🔁 every day 📅 2026-12-02",
+        "- [x] Early 🔁 every day 📅 2026-12-01 ✅ 2026-11-06"
+      ]
+    },
+    {
+      "name": "tick/repeat-when-done",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Haircut 🔁 every month when done ⏳ 2026-01-31",
+      "today": "2026-03-15",
+      "expect": [
+        "- [ ] Haircut 🔁 every month when done ⏳ 2026-04-15",
+        "- [x] Haircut 🔁 every month when done ⏳ 2026-01-31 ✅ 2026-03-15"
+      ]
+    },
+    {
+      "name": "tick/repeat-loses-its-reason",
+      "spec": "task-reasons-and-statuses.md §7",
+      "line": "- [/] Water [reason:: away] 🔁 every week 📅 2026-10-25",
+      "today": "2026-10-25",
+      "expect": [
+        "- [ ] Water 🔁 every week 📅 2026-11-01",
+        "- [x] Water 🔁 every week 📅 2026-10-25 ✅ 2026-10-25"
+      ]
+    },
+    {
+      "name": "tick/repeat-keeps-its-epic",
+      "spec": "work-items.md §3.1",
+      "line": "- [ ] Pay [waiting:: Bank] [epic:: E] 🔁 every month 📅 2026-12-01",
+      "today": "2026-12-01",
+      "expect": [
+        "- [ ] Pay [epic:: E] 🔁 every month 📅 2027-01-01",
+        "- [x] Pay [epic:: E] 🔁 every month 📅 2026-12-01 ✅ 2026-12-01"
+      ]
+    },
+    {
+      "name": "tick/repeat-id-goes-on",
+      "spec": "work-items.md §12.6",
+      "line": "- [ ] Pay 🔁 every month ⛔ a1 🆔 hu-k3f9 ⏳ 2026-12-01",
+      "today": "2026-12-01",
+      "expect": [
+        "- [ ] Pay 🔁 every month ⛔ a1 🆔 hu-k3f9 ⏳ 2027-01-01",
+        "- [x] Pay 🔁 every month ⏳ 2026-12-01 ✅ 2026-12-01"
+      ]
+    },
+    {
+      "name": "tick/repeat-block-id-stays-on-the-done-line",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] t 🔁 every day 📅 2026-10-25 ^abc",
+      "today": "2026-10-25",
+      "expect": [
+        "- [ ] t 🔁 every day 📅 2026-10-26",
+        "- [x] t 🔁 every day 📅 2026-10-25 ✅ 2026-10-25 ^abc"
+      ]
+    },
+    {
+      "name": "tick/repeat-indented-and-numbered",
+      "spec": "jalali-recurrence.md §2",
+      "line": "  1. [ ] t 🔁 every day 📅 2026-10-25",
+      "today": "2026-10-25",
+      "expect": [
+        "  1. [ ] t 🔁 every day 📅 2026-10-26",
+        "  1. [x] t 🔁 every day 📅 2026-10-25 ✅ 2026-10-25"
+      ]
+    },
+    {
+      "name": "tick/repeat-on-completion-kept",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] Bins 🔁 every day 🏁 delete 📅 2026-10-25",
+      "today": "2026-10-25",
+      "expect": [
+        "- [ ] Bins 🔁 every day 🏁 delete 📅 2026-10-26",
+        "- [x] Bins 🔁 every day 🏁 delete 📅 2026-10-25 ✅ 2026-10-25"
+      ]
+    },
+    {
+      "name": "tick/repeat-unknown-rule-has-no-next",
+      "spec": "jalali-recurrence.md §1",
+      "line": "- [ ] Gym 🔁 every Monday ⏳ 2026-10-05",
+      "today": "2026-10-05",
+      "expect": ["- [x] Gym 🔁 every Monday ⏳ 2026-10-05 ✅ 2026-10-05"]
+    },
+    {
+      "name": "tick/repeat-refused-jalali-week",
+      "spec": "jalali-recurrence.md §1",
+      "line": "- [ ] x 🔁 every jalali week 🆔 a1 ⏳ 2026-09-19 ^id",
+      "today": "2026-09-20",
+      "expect": ["- [x] x 🔁 every jalali week 🆔 a1 ⏳ 2026-09-19 ✅ 2026-09-20 ^id"]
+    },
+    {
+      "name": "tick/repeat-over-the-limit",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Far 🔁 every 999999999 years 📅 2026-01-01",
+      "today": "2026-01-01",
+      "expect": ["- [x] Far 🔁 every 999999999 years 📅 2026-01-01 ✅ 2026-01-01"]
+    },
+    {
+      "name": "tick/repeat-off-the-jalali-calendar",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] Far 🔁 every 9000 jalali years ⏳ 2026-12-31",
+      "today": "2026-12-31",
+      "expect": ["- [x] Far 🔁 every 9000 jalali years ⏳ 2026-12-31 ✅ 2026-12-31"]
+    },
+    {
+      "name": "tick/repeat-years-late-days",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Water 🔁 every day 📅 1990-01-01",
+      "today": "2026-11-06",
+      "expect": [
+        "- [ ] Water 🔁 every day 📅 2026-11-07",
+        "- [x] Water 🔁 every day 📅 1990-01-01 ✅ 2026-11-06"
+      ]
+    },
+    {
+      "name": "tick/repeat-years-late-weeks",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Bins 🔁 every 2 weeks 📅 1990-01-01",
+      "today": "2026-11-06",
+      "expect": [
+        "- [ ] Bins 🔁 every 2 weeks 📅 2026-11-16",
+        "- [x] Bins 🔁 every 2 weeks 📅 1990-01-01 ✅ 2026-11-06"
+      ]
+    },
+    {
+      "name": "tick/repeat-years-late-months",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Rent 🔁 every month 📅 1990-01-31",
+      "today": "2026-11-06",
+      "expect": [
+        "- [ ] Rent 🔁 every month 📅 2026-11-28",
+        "- [x] Rent 🔁 every month 📅 1990-01-31 ✅ 2026-11-06"
+      ]
+    },
+    {
+      "name": "tick/done-words-in-the-text-stay-opened",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [x] Bought ✅ 2026-01-01 stickers ✅ 2026-11-01",
+      "today": "2026-11-10",
+      "expect": ["- [ ] Bought ✅ 2026-01-01 stickers"]
+    },
+    {
+      "name": "tick/cancelled-words-in-the-text-stay-opened",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [-] Note the ❌ 2026-01-01 rule ⏳ 2026-11-02 ❌ 2026-11-03 ^b1",
+      "today": "2026-11-10",
+      "expect": ["- [ ] Note the ❌ 2026-01-01 rule ⏳ 2026-11-02 ^b1"]
+    },
+    {
+      "name": "tick/repeat-words-after-a-blocked-mark-stay",
+      "spec": "work-items.md §3.2, §3.3",
+      "line": "- [ ] Talk ⛔ ask again 🔁 every week 📅 2026-12-05",
+      "today": "2026-12-05",
+      "expect": [
+        "- [ ] Talk ⛔ ask again 🔁 every week 📅 2026-12-12",
+        "- [x] Talk ⛔ ask again 🔁 every week 📅 2026-12-05 ✅ 2026-12-05"
+      ]
+    },
+    {
+      "name": "tick/selector-opened",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [x] Both ✅️ 2026-11-01 📅 2026-11-02",
+      "today": "2026-11-10",
+      "expect": ["- [ ] Both 📅 2026-11-02"]
+    },
+    {
+      "name": "tick/link-is-no-task",
+      "spec": "task-reasons-and-statuses.md §1; Obsidian's rule for a list's box",
+      "line": "- [x](https://example.com)",
+      "today": "2026-11-10",
+      "expect": null
+    },
+    {
+      "name": "tick/glued-is-no-task",
+      "spec": "task-reasons-and-statuses.md §1; Obsidian's rule for a list's box",
+      "line": "- [ ]Call",
+      "today": "2026-11-10",
+      "expect": null
+    },
+    {
+      "name": "tick/jalali-month",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 🔁 every jalali month ⏳ 2026-12-31",
+      "today": "2026-12-31",
+      "expect": [
+        "- [ ] Pay 🔁 every jalali month ⏳ 2027-01-30",
+        "- [x] Pay 🔁 every jalali month ⏳ 2026-12-31 ✅ 2026-12-31"
+      ]
+    },
+    {
+      "name": "tick/jalali-month-from-the-31st",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 🔁 every jalali month ⏳ 2026-09-22",
+      "today": "2026-09-22",
+      "expect": [
+        "- [ ] Pay 🔁 every jalali month ⏳ 2026-10-22",
+        "- [x] Pay 🔁 every jalali month ⏳ 2026-09-22 ✅ 2026-09-22"
+      ]
+    },
+    {
+      "name": "tick/jalali-year-from-a-leap-day",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 🔁 every jalali year ⏳ 2025-03-20",
+      "today": "2025-03-20",
+      "expect": [
+        "- [ ] Pay 🔁 every jalali year ⏳ 2026-03-20",
+        "- [x] Pay 🔁 every jalali year ⏳ 2025-03-20 ✅ 2025-03-20"
+      ]
+    },
+    {
+      "name": "tick/jalali-month-late",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 🔁 every jalali month ⏳ 2026-09-01",
+      "today": "2026-11-03",
+      "expect": [
+        "- [ ] Pay 🔁 every jalali month ⏳ 2026-12-01",
+        "- [x] Pay 🔁 every jalali month ⏳ 2026-09-01 ✅ 2026-11-03"
+      ]
+    },
+    {
+      "name": "tick/jalali-month-when-done",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 🔁 every jalali month when done ⏳ 2026-10-01",
+      "today": "2026-11-01",
+      "expect": [
+        "- [ ] Pay 🔁 every jalali month when done ⏳ 2026-12-01",
+        "- [x] Pay 🔁 every jalali month when done ⏳ 2026-10-01 ✅ 2026-11-01"
+      ]
+    },
+    {
+      "name": "tick/jalali-month-due-leads",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 🔁 every jalali month ➕ 2026-12-01 ⏳ 2026-12-31 📅 2027-01-02",
+      "today": "2026-12-31",
+      "expect": [
+        "- [ ] Pay 🔁 every jalali month ➕ 2026-12-01 ⏳ 2027-01-30 📅 2027-02-01",
+        "- [x] Pay 🔁 every jalali month ➕ 2026-12-01 ⏳ 2026-12-31 📅 2027-01-02 ✅ 2026-12-31"
+      ]
+    },
+    {
+      "name": "tick/jalali-three-months",
+      "spec": "jalali-recurrence.md §4",
+      "line": "- [ ] Pay 🔁 every 3 jalali months ⏳ 2026-12-31",
+      "today": "2026-12-31",
+      "expect": [
+        "- [ ] Pay 🔁 every 3 jalali months ⏳ 2027-03-30",
+        "- [x] Pay 🔁 every 3 jalali months ⏳ 2026-12-31 ✅ 2026-12-31"
+      ]
+    }
+  ]
+}

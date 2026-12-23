@@ -1,0 +1,392 @@
+{
+  "version": 1,
+  "kind": "task-read",
+  "about": "What a task line says: its status, its text and each field.",
+  "statuses": [
+    {"symbol": "r", "name": "In Review", "next": "x", "type": "IN_PROGRESS"},
+    {"symbol": "w", "name": "Waiting", "next": "x", "type": "ON_HOLD"},
+    {"symbol": "s", "name": "Shipped", "next": " ", "type": "DONE"},
+    {"symbol": "d", "name": "Dropped", "next": " ", "type": "CANCELLED"},
+    {"symbol": "n", "name": "Note", "next": " ", "type": "NON_TASK"}
+  ],
+  "cases": [
+    {
+      "name": "read/plain",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] Call the bank",
+      "expect": {"status": " ", "text": "Call the bank"}
+    },
+    {
+      "name": "read/planned-dates",
+      "spec": "work-items.md §3.2",
+      "line": "- [/] Ship ➕ 2026-10-01 🛫 2026-10-02 ⏳ 2026-10-03 📅 2026-10-04",
+      "expect": {"status": "/", "text": "Ship", "created": "2026-10-01", "start": "2026-10-02", "scheduled": "2026-10-03", "due": "2026-10-04"}
+    },
+    {
+      "name": "read/done-date",
+      "spec": "task-reasons-and-statuses.md §3",
+      "line": "- [x] Paid ⏳ 2026-10-03 ✅ 2026-10-05",
+      "expect": {"status": "x", "text": "Paid", "scheduled": "2026-10-03", "done": "2026-10-05"}
+    },
+    {
+      "name": "read/cancelled-with-reason",
+      "spec": "task-reasons-and-statuses.md §7",
+      "line": "- [-] Deploy [reason:: no budget] ➕ 2025-05-17 ❌ 2025-11-16",
+      "expect": {"status": "-", "text": "Deploy", "reason": "no budget", "created": "2025-05-17", "cancelled": "2025-11-16"}
+    },
+    {
+      "name": "read/priority-highest",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] Pay 🔺 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "🔺", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/priority-high",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] Pay ⏫ 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "⏫", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/priority-medium",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] Pay 🔼 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "🔼", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/priority-low",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] Pay 🔽 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "🔽", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/priority-lowest",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] Pay ⏬ 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "⏬", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/priority-after-the-dates",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] Pay 📅 2026-12-01 ⏫",
+      "expect": {"status": " ", "text": "Pay", "priority": "⏫", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/id-and-dependencies",
+      "spec": "work-items.md §3.2, §3.3",
+      "line": "- [ ] Pay 🔁 every month ⛔ a1, b_2 🆔 hu-k3f9 ⏳ 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "recurring": "every month", "depends_on": ["a1", "b_2"], "id": "hu-k3f9", "scheduled": "2026-12-01"}
+    },
+    {
+      "name": "read/dependencies-skip-an-empty-entry",
+      "spec": "work-items.md §3.3",
+      "line": "- [ ] B ⛔ a1,, zz 📅 2026-12-05",
+      "expect": {"status": " ", "text": "B", "depends_on": ["a1", "zz"], "due": "2026-12-05"}
+    },
+    {
+      "name": "read/what-is-no-id",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] T 🆔 a.b",
+      "expect": {"status": " ", "text": "T"}
+    },
+    {
+      "name": "read/rule",
+      "spec": "jalali-recurrence.md §1",
+      "line": "- [ ] Renew the car insurance 🔁 every jalali year when done 📅 2027-03-20",
+      "expect": {"status": " ", "text": "Renew the car insurance", "recurring": "every jalali year when done", "due": "2027-03-20"}
+    },
+    {
+      "name": "read/on-completion",
+      "spec": "work-items.md §3.2",
+      "line": "- [ ] Bins 🔁 every day 🏁 delete 📅 2026-10-25",
+      "expect": {"status": " ", "text": "Bins", "recurring": "every day", "due": "2026-10-25"}
+    },
+    {
+      "name": "read/tags-in-the-text",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] Fix the oven door #kit #home/yard 📅 2026-10-20",
+      "expect": {"status": " ", "text": "Fix the oven door #kit #home/yard", "due": "2026-10-20"}
+    },
+    {
+      "name": "read/block-id",
+      "spec": "task-reasons-and-statuses.md §7",
+      "line": "- [r] Ship [reason:: waiting on [[Importer]]] 📅 2026-11-02 ^imp",
+      "expect": {"status": "r", "text": "Ship", "reason": "waiting on [[Importer]]", "due": "2026-11-02"}
+    },
+    {
+      "name": "read/block-id-alone",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] Ship ^imp-2",
+      "expect": {"status": " ", "text": "Ship"}
+    },
+    {
+      "name": "read/reason-in-the-middle",
+      "spec": "task-reasons-and-statuses.md §7",
+      "line": "- [ ] Call [reason:: busy] the bank",
+      "expect": {"status": " ", "text": "Call the bank", "reason": "busy"}
+    },
+    {
+      "name": "read/reason-key-in-any-case",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] Call [Reason ::busy] the bank",
+      "expect": {"status": " ", "text": "Call the bank", "reason": "busy"}
+    },
+    {
+      "name": "read/reason-empty",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] Call [reason:: ] the bank 📅 2026-11-02",
+      "expect": {"status": " ", "text": "Call the bank", "due": "2026-11-02"}
+    },
+    {
+      "name": "read/second-reason-is-text",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] a [reason:: one] b [reason:: two]",
+      "expect": {"status": " ", "text": "a b [reason:: two]", "reason": "one"}
+    },
+    {
+      "name": "read/reason-never-closed",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] a [reason:: open",
+      "expect": {"status": " ", "text": "a [reason:: open"}
+    },
+    {
+      "name": "read/three-fields",
+      "spec": "work-items.md §12.1",
+      "line": "- [w] Ship [reason:: staging first] [waiting:: [[Alireza]]] [epic:: [[Bayat]]] ⏳ 2026-12-02",
+      "expect": {"status": "w", "text": "Ship", "reason": "staging first", "waiting": "[[Alireza]]", "epic": "[[Bayat]]", "scheduled": "2026-12-02"}
+    },
+    {
+      "name": "read/second-waiting-is-text",
+      "spec": "work-items.md §12.1",
+      "line": "- [ ] A [waiting:: x] B [waiting:: y]",
+      "expect": {"status": " ", "text": "A B [waiting:: y]", "waiting": "x"}
+    },
+    {
+      "name": "read/fields-in-any-order",
+      "spec": "work-items.md §3.1",
+      "line": "- [ ] T [Epic:: E] [due:: soon] [WAITING :: Sara]",
+      "expect": {"status": " ", "text": "T [due:: soon]", "waiting": "Sara", "epic": "E"}
+    },
+    {
+      "name": "read/persian",
+      "spec": "jalali-recurrence.md §2",
+      "line": "- [ ] پرداخت قسط دوچرخه مورخ ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05",
+      "expect": {"status": " ", "text": "پرداخت قسط دوچرخه مورخ ۱۶ بهمن ۱۴۰۵", "recurring": "every jalali month", "scheduled": "2027-02-05"}
+    },
+    {
+      "name": "read/persian-fields",
+      "spec": "work-items.md §3.1",
+      "line": "- [w] تماس با بانک [reason:: منتظر پاسخ] [waiting:: علی‌رضا] 🔼 📅 2026-12-05 ^bank",
+      "expect": {"status": "w", "text": "تماس با بانک", "reason": "منتظر پاسخ", "waiting": "علی‌رضا", "priority": "🔼", "due": "2026-12-05"}
+    },
+    {
+      "name": "read/persian-half-space-and-tag",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] خانه‌تکانی را شروع کن #خانه 📅 2027-03-10",
+      "expect": {"status": " ", "text": "خانه‌تکانی را شروع کن #خانه", "due": "2027-03-10"}
+    },
+    {
+      "name": "read/unknown-status",
+      "spec": "task-reasons-and-statuses.md §2",
+      "line": "- [>] Sent on",
+      "expect": {"status": ">", "text": "Sent on"}
+    },
+    {
+      "name": "read/bullet-star",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "* [ ] Call",
+      "expect": {"status": " ", "text": "Call"}
+    },
+    {
+      "name": "read/bullet-plus",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "+ [ ] Call",
+      "expect": {"status": " ", "text": "Call"}
+    },
+    {
+      "name": "read/numbered",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "12. [ ] Call",
+      "expect": {"status": " ", "text": "Call"}
+    },
+    {
+      "name": "read/numbered-parenthesis",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "3) [/] Call",
+      "expect": {"status": "/", "text": "Call"}
+    },
+    {
+      "name": "read/indented",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "    - [ ] Call 📅 2026-12-05",
+      "expect": {"status": " ", "text": "Call", "due": "2026-12-05"}
+    },
+    {
+      "name": "read/not-a-task-prose",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "Call the bank 📅 2026-12-05",
+      "expect": null
+    },
+    {
+      "name": "read/not-a-task-bullet",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- Call the bank",
+      "expect": null
+    },
+    {
+      "name": "read/not-a-task-empty-box",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [] Call",
+      "expect": null
+    },
+    {
+      "name": "read/not-a-task-two-characters",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ab] Call",
+      "expect": null
+    },
+    {
+      "name": "read/not-a-task-no-bullet",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "[ ] Call",
+      "expect": null
+    },
+    {
+      "name": "read/selector-after-created",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay ➕️ 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "created": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-start",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay 🛫️ 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "start": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-scheduled",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay ⏳️ 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "scheduled": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-due",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay 📅️ 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-done",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay ✅️ 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "done": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-cancelled",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay ❌️ 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "cancelled": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-priority-highest",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay 🔺️ 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "🔺", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-priority-high",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay ⏫️ 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "⏫", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-priority-medium",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay 🔼️ 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "🔼", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-priority-low",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay 🔽️ 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "🔽", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-priority-lowest",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay ⏬️ 📅 2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "priority": "⏬", "due": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-after-the-rest",
+      "spec": "work-items.md §3.2; the Tasks plugin",
+      "line": "- [ ] Pay 🔁️ every week ⛔️ a1 🆔️ b2 ⏳️2026-12-01",
+      "expect": {"status": " ", "text": "Pay", "recurring": "every week", "depends_on": ["a1"], "id": "b2", "scheduled": "2026-12-01"}
+    },
+    {
+      "name": "read/selector-in-the-text-stays",
+      "spec": "task-reasons-and-statuses.md §1",
+      "line": "- [ ] Buy ✅️ stickers 📅 2026-11-10",
+      "expect": {"status": " ", "text": "Buy ✅️ stickers", "due": "2026-11-10"}
+    },
+    {
+      "name": "read/not-a-task-link",
+      "spec": "task-reasons-and-statuses.md §1; Obsidian's rule for a list's box",
+      "line": "- [x](https://example.com) a link",
+      "expect": null
+    },
+    {
+      "name": "read/not-a-task-link-to-a-note",
+      "spec": "task-reasons-and-statuses.md §1; Obsidian's rule for a list's box",
+      "line": "- [A](Notes/A.md)",
+      "expect": null
+    },
+    {
+      "name": "read/not-a-task-glued",
+      "spec": "task-reasons-and-statuses.md §1; Obsidian's rule for a list's box",
+      "line": "- [ ]Call",
+      "expect": null
+    },
+    {
+      "name": "read/words-after-a-date-mark",
+      "spec": "new-task.md",
+      "line": "- [ ] Call 📅 tomorrow morning ⏫",
+      "expect": {"status": " ", "text": "Call 📅 tomorrow morning", "priority": "⏫"}
+    },
+    {
+      "name": "read/words-after-a-done-mark",
+      "spec": "new-task.md",
+      "line": "- [ ] Book ✅ the table for dinner ⏳ 2026-10-04",
+      "expect": {"status": " ", "text": "Book ✅ the table for dinner", "scheduled": "2026-10-04"}
+    },
+    {
+      "name": "read/words-after-a-priority-mark",
+      "spec": "new-task.md",
+      "line": "- [ ] 🔺 urgent thing",
+      "expect": {"status": " ", "text": "🔺 urgent thing"}
+    },
+    {
+      "name": "read/words-after-a-blocked-mark",
+      "spec": "work-items.md §3.3",
+      "line": "- [ ] Talk to legal ⛔ ask again next week 📅 2026-12-05",
+      "expect": {"status": " ", "text": "Talk to legal ⛔ ask again next week", "due": "2026-12-05"}
+    },
+    {
+      "name": "read/dependencies-with-spaces-and-gaps",
+      "spec": "work-items.md §3.3",
+      "line": "- [ ] T ⛔ a1 , ,b_2, 📅 2026-12-05",
+      "expect": {"status": " ", "text": "T", "depends_on": ["a1", "b_2"], "due": "2026-12-05"}
+    },
+    {
+      "name": "read/many-commas-after-a-blocked-mark",
+      "spec": "work-items.md §3.3; nesting-limits.md",
+      "line": "- [ ] T ⛔ , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , !",
+      "expect": {"status": " ", "text": "T ⛔ , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , , !"}
+    },
+    {
+      "name": "read/a-second-date-of-a-kind-is-text",
+      "spec": "new-task.md",
+      "line": "- [ ] Pay 📅 2026-12-01 then 📅 2026-12-05",
+      "expect": {"status": " ", "text": "Pay 📅 2026-12-01 then", "due": "2026-12-05"}
+    }
+  ]
+}

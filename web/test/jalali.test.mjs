@@ -81,7 +81,7 @@ test("every chip of a Jalali task is right to left, and its rule is Persian", ()
 });
 
 test("a task written in Persian has Persian chips whatever its rule", () => {
-  assert.ok(isPersianText("پرداخت قسط وام ازدواج بانک سامان"));
+  assert.ok(isPersianText("پرداخت قسط دوچرخه"));
   assert.ok(isPersianText("  ۱۲ پرداخت"));
   assert.ok(isPersianText("[[وام]] قسط"));
   assert.ok(!isPersianText("Pay rent پرداخت"));

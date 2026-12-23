@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "kind": "task-postpone",
+  "about": "A task with one planned day, put off.",
+  "statuses": [
+    {"symbol": "r", "name": "In Review", "next": "x", "type": "IN_PROGRESS"},
+    {"symbol": "w", "name": "Waiting", "next": "x", "type": "ON_HOLD"},
+    {"symbol": "s", "name": "Shipped", "next": " ", "type": "DONE"},
+    {"symbol": "d", "name": "Dropped", "next": " ", "type": "CANCELLED"},
+    {"symbol": "n", "name": "Note", "next": " ", "type": "NON_TASK"}
+  ],
+  "cases": [
+    {
+      "name": "postpone/due-by-a-day",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Report 📅 2026-10-30",
+      "by": "day",
+      "today": "2026-10-26",
+      "expect": "- [ ] Report 📅 2026-10-31"
+    },
+    {
+      "name": "postpone/due-by-2-days-from-today",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Report 📅 2026-10-26",
+      "by": "2days",
+      "today": "2026-10-26",
+      "expect": "- [ ] Report 📅 2026-10-28"
+    },
+    {
+      "name": "postpone/due-by-3-days",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Report 📅 2026-10-30",
+      "by": "3days",
+      "today": "2026-10-26",
+      "expect": "- [ ] Report 📅 2026-11-02"
+    },
+    {
+      "name": "postpone/overdue-moves-from-today",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Report 📅 2026-10-01",
+      "by": "week",
+      "today": "2026-10-26",
+      "expect": "- [ ] Report 📅 2026-11-02"
+    },
+    {
+      "name": "postpone/due-by-2-weeks",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Report 📅 2026-10-30",
+      "by": "2weeks",
+      "today": "2026-10-26",
+      "expect": "- [ ] Report 📅 2026-11-13"
+    },
+    {
+      "name": "postpone/due-by-a-month",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Report 📅 2026-10-30",
+      "by": "month",
+      "today": "2026-10-26",
+      "expect": "- [ ] Report 📅 2026-11-30"
+    },
+    {
+      "name": "postpone/a-month-into-a-short-one",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Report 📅 2027-01-31",
+      "by": "month",
+      "today": "2026-10-26",
+      "expect": "- [ ] Report 📅 2027-02-28"
+    },
+    {
+      "name": "postpone/scheduled-when-no-due",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Plan ➕ 2026-10-01 ⏳ 2026-10-27",
+      "by": "3days",
+      "today": "2026-10-26",
+      "expect": "- [ ] Plan ➕ 2026-10-01 ⏳ 2026-10-30"
+    },
+    {
+      "name": "postpone/scheduled-by-a-month-of-a-leap-year",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Plan ⏳ 2028-01-30",
+      "by": "month",
+      "today": "2026-10-26",
+      "expect": "- [ ] Plan ⏳ 2028-02-29"
+    },
+    {
+      "name": "postpone/block-id-stays-last",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [/] Plan ⏳ 2026-10-20 ^id-1",
+      "by": "2weeks",
+      "today": "2026-10-26",
+      "expect": "- [/] Plan ⏳ 2026-11-09 ^id-1"
+    },
+    {
+      "name": "postpone/persian-with-fields",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [w] تماس با بانک [waiting:: علی] 🔼 📅 2026-10-30",
+      "by": "day",
+      "today": "2026-10-26",
+      "expect": "- [w] تماس با بانک [waiting:: علی] 🔼 📅 2026-10-31"
+    },
+    {
+      "name": "postpone/repeat-keeps-its-rule-and-id",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Pay 🔁 every jalali month 🆔 pay1 ⏳ 2026-10-30",
+      "by": "week",
+      "today": "2026-10-26",
+      "expect": "- [ ] Pay 🔁 every jalali month 🆔 pay1 ⏳ 2026-11-06"
+    },
+    {
+      "name": "postpone/the-day-in-the-text-stays",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] Rent of 30 Oct 2026 📅 2026-10-30",
+      "by": "day",
+      "today": "2026-10-26",
+      "expect": "- [ ] Rent of 30 Oct 2026 📅 2026-10-31"
+    },
+    {
+      "name": "postpone/no-date",
+      "spec": "day-planning.md §3.5; the Tasks plugin's Postpone, as every app's own tests have it",
+      "line": "- [ ] No date",
+      "by": "day",
+      "today": "2026-10-26",
+      "expect": null
+    }
+  ]
+}

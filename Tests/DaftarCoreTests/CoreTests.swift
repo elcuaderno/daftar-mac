@@ -259,6 +259,9 @@ import Testing
         let withID = TaskLine.toggled("- [ ] Pay of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 🆔 pay1", today: "2027-02-05")
         #expect(withID?.first == "- [ ] Pay of ۱۶ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07 🆔 pay1")
         #expect(withID?.last == "- [x] Pay of ۱۶ بهمن ۱۴۰۵ 🔁 every jalali month ⏳ 2027-02-05 ✅ 2027-02-05")
+        // A half space (U+200C) is no letter: the day is a whole word beside one.
+        #expect(next("- [ ] وام\u{200C}۱۶ بهمن ۱۴۰۵\u{200C}ام 🔁 every jalali month ⏳ 2027-02-05", "2027-02-05")
+            == "- [ ] وام\u{200C}۱۶ اسفند ۱۴۰۵\u{200C}ام 🔁 every jalali month ⏳ 2027-03-07")
         #expect(next("- [ ] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-03-07", "2027-03-07")
             == "- [ ] Pay of ۱۷ اسفند ۱۴۰۵ 🔁 every jalali month ⏳ 2027-04-05")
     }

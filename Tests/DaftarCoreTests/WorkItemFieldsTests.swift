@@ -162,6 +162,9 @@ import Testing
         #expect(TaskLine.withDependency("- [ ] Talk ⛔ ask again next week", "hu-k3f9") == "- [ ] Talk ⛔ ask again next week ⛔ hu-k3f9")
         let list = try #require(TaskLine.parse("- [ ] T ⛔ a1 , ,b_2, 📅 2026-12-05", line: 0, section: ""))
         #expect(list.text == "T" && list.dependsOn == ["a1", "b_2"] && list.due == "2026-12-05")
+        // Many commas and then a word that is no ID: read at once, not in exponential time.
+        let commas = "T ⛔ " + String(repeating: ", ", count: 60) + "!"
+        #expect(TaskLine.parse("- [ ] \(commas)", line: 0, section: "")?.text == commas)
         let many = (0..<60).map { "hu-k\($0)" }.joined(separator: ",")
         #expect(TaskLine.parse("- [ ] T ⛔ \(many)", line: 0, section: "")?.dependsOn.count == 60)
     }

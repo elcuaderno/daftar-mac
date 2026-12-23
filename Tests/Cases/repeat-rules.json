@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "kind": "repeat-rule",
+  "about": "What a repeat rule reads as.",
+  "cases": [
+    {
+      "name": "rule/day",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every day",
+      "expect": {"amount": 1, "unit": "day", "when_done": false}
+    },
+    {
+      "name": "rule/week",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every week",
+      "expect": {"amount": 1, "unit": "week", "when_done": false}
+    },
+    {
+      "name": "rule/month",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every month",
+      "expect": {"amount": 1, "unit": "month", "when_done": false}
+    },
+    {
+      "name": "rule/year",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every year",
+      "expect": {"amount": 1, "unit": "year", "when_done": false}
+    },
+    {
+      "name": "rule/many-days",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every 10 days",
+      "expect": {"amount": 10, "unit": "day", "when_done": false}
+    },
+    {
+      "name": "rule/jalali-month",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "every jalali month",
+      "expect": {"amount": 1, "unit": "jalali_month", "when_done": false}
+    },
+    {
+      "name": "rule/jalali-months-when-done",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "Every 3 Jalali Months when done",
+      "expect": {"amount": 3, "unit": "jalali_month", "when_done": true}
+    },
+    {
+      "name": "rule/jalali-year",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "every jalali year",
+      "expect": {"amount": 1, "unit": "jalali_year", "when_done": false}
+    },
+    {
+      "name": "rule/jalali-years",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "every 2 jalali years",
+      "expect": {"amount": 2, "unit": "jalali_year", "when_done": false}
+    },
+    {
+      "name": "rule/capitals-and-spaces",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "  EVERY   2   Weeks  WHEN DONE  ",
+      "expect": {"amount": 2, "unit": "week", "when_done": true}
+    },
+    {
+      "name": "rule/the-limit",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every 10000 years",
+      "expect": {"amount": 10000, "unit": "year", "when_done": false}
+    },
+    {
+      "name": "rule/over-the-limit",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every 10001 days",
+      "expect": null
+    },
+    {
+      "name": "rule/far-over-the-limit",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every 99999999999999999999 weeks",
+      "expect": null
+    },
+    {
+      "name": "rule/zero",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every 0 days",
+      "expect": null
+    },
+    {
+      "name": "rule/negative",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every -1 days",
+      "expect": null
+    },
+    {
+      "name": "rule/jalali-week",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "every jalali week",
+      "expect": null
+    },
+    {
+      "name": "rule/jalali-day",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "every jalali day",
+      "expect": null
+    },
+    {
+      "name": "rule/jalali-alone",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "every jalali",
+      "expect": null
+    },
+    {
+      "name": "rule/zero-jalali-months",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "every 0 jalali months",
+      "expect": null
+    },
+    {
+      "name": "rule/jalali-month-on-a-day",
+      "spec": "jalali-recurrence.md §4",
+      "rule": "every jalali month on the 10th",
+      "expect": null
+    },
+    {
+      "name": "rule/persian-month",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every persian month",
+      "expect": null
+    },
+    {
+      "name": "rule/weekday",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every Monday",
+      "expect": null
+    },
+    {
+      "name": "rule/weekdays",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every weekday",
+      "expect": null
+    },
+    {
+      "name": "rule/month-on-a-day",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "every month on the 1st",
+      "expect": null
+    },
+    {
+      "name": "rule/empty",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "",
+      "expect": null
+    },
+    {
+      "name": "rule/in-persian",
+      "spec": "jalali-recurrence.md §1",
+      "rule": "هر ماه",
+      "expect": null
+    }
+  ]
+}
