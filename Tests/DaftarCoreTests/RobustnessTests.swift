@@ -811,4 +811,54 @@ import Testing
             }
         }
     }
+
+    // MARK: The nesting limits (docs/specs/nesting-limits.md in daftar-linux)
+
+    private static func many(_ text: String, _ count: Int = 20_000) -> String { String(repeating: text, count: count) }
+
+    @Test func anExpressionPastTheLimitsIsRefused() {
+        for source in [
+            Self.many("("), Self.many("!") + "true", Self.many("[") + "true" + Self.many("]"), "true" + Self.many(" && true"),
+            "true" + Self.many(" ? true : true"), "'a'" + Self.many(".toLowerCase()"),
+        ] {
+            #expect(TaskExpression.parse(source) == nil, "\(source.prefix(20))")
+        }
+        #expect(TaskExpression.parse("true" + Self.many(" && true", 200)) != nil)
+        #expect(TaskExpression.parse(Self.many("(", 60) + "true" + Self.many(")", 60)) != nil)
+    }
+
+    @Test func aFilterPastTheLimitsIsNotUnderstood() {
+        for line in [
+            Self.many("(") + "done" + Self.many(")"), Self.many("NOT (") + "done" + Self.many(")"), "(done)" + Self.many(" OR (done)"),
+            "filter by function " + Self.many("(") + "true" + Self.many(")"),
+        ] {
+            #expect(TasksQuery.parse(line).notUnderstood.count == 1, "\(line.prefix(20))")
+        }
+        for line in [Self.many("(", 60) + "done" + Self.many(")", 60), "(done)" + Self.many(" OR (done)", 200)] {
+            #expect(TasksQuery.parse(line).notUnderstood.isEmpty)
+        }
+    }
+
+    @Test func aYamlValueNestedPastAnyUseIsNull() {
+        func depth(_ node: YAMLNode) -> Int {
+            switch node {
+            case .list(let items): 1 + (items.map(depth).max() ?? 0)
+            case .map(let entries): 1 + (entries.map { depth($0.value) }.max() ?? 0)
+            default: 0
+            }
+        }
+        let staircase = (0..<2000).map { String(repeating: " ", count: $0) + "a:\n" }.joined()
+        for source in ["a: " + Self.many("[") + Self.many("]"), Self.many("- ") + "a", Self.many("- a: ") + "b: 1", staircase] {
+            #expect(depth(YAML.parse(source)) <= YAML.deepest + 1, "\(source.prefix(20))")
+        }
+        #expect(depth(YAML.parse("a: " + Self.many("[", 60) + "1" + Self.many("]", 60))) == 61)
+        // What follows a value too deep is still read.
+        #expect(YAML.parse(staircase + "next: 1\n")["next"]?.string == "1")
+    }
+
+    @Test func jsonPastTheLimitIsRefused() throws {
+        _ = try OrderedJSON.parse(Self.many("[", 64) + Self.many("]", 64))
+        #expect(throws: OrderedJSON.Failure.self) { try OrderedJSON.parse(Self.many("[", 65) + Self.many("]", 65)) }
+        #expect(throws: OrderedJSON.Failure.self) { try OrderedJSON.parse(Self.many("{\"a\":")) }
+    }
 }

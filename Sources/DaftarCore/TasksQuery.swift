@@ -540,9 +540,18 @@ public struct TasksQuery: Sendable {
 
     /// `(a) AND (b)`, `(a) OR NOT (b)`, nested to any depth, in the plugin's
     /// order of operators: `NOT`, `XOR`, `AND`, `OR`.
+    /// Brackets and `NOT` one in another, and the operators of a line, have
+    /// the limits a function line has (`TaskExpression.deepest`, `longest`).
     private struct Combination {
         var text: [Character]
         var at = 0
+        var depth = 0
+        var steps = 0
+
+        private mutating func step() -> Bool {
+            steps += 1
+            return steps <= TaskExpression.longest
+        }
 
         mutating func parse() -> Filter? {
             guard let result = sequence() else { return nil }
@@ -555,7 +564,7 @@ public struct TasksQuery: Sendable {
         private mutating func sequence() -> Filter? {
             guard var left = conjunction() else { return nil }
             while take("OR ") {
-                guard let right = conjunction() else { return nil }
+                guard step(), let right = conjunction() else { return nil }
                 let l = left
                 left = { t, d in l(t, d) || right(t, d) }
             }
@@ -566,7 +575,7 @@ public struct TasksQuery: Sendable {
             guard var left = exclusive() else { return nil }
             // `AND NOT (b)` is `AND` and then an operand that starts with `NOT`.
             while take("AND ") {
-                guard let right = exclusive() else { return nil }
+                guard step(), let right = exclusive() else { return nil }
                 let l = left
                 left = { t, d in l(t, d) && right(t, d) }
             }
@@ -576,7 +585,7 @@ public struct TasksQuery: Sendable {
         private mutating func exclusive() -> Filter? {
             guard var left = operand() else { return nil }
             while take("XOR ") {
-                guard let right = operand() else { return nil }
+                guard step(), let right = operand() else { return nil }
                 let l = left
                 left = { t, d in l(t, d) != right(t, d) }
             }
@@ -600,6 +609,9 @@ public struct TasksQuery: Sendable {
             skipSpace()
             if let match = String(text[at...]).prefixMatch(of: TasksQuery.negation) {
                 at += match.0.count - 1
+                guard depth < TaskExpression.deepest else { return nil }
+                depth += 1
+                defer { depth -= 1 }
                 guard let inner = operand() else { return nil }
                 return { t, d in !inner(t, d) }
             }
@@ -607,7 +619,9 @@ public struct TasksQuery: Sendable {
             let inside = String(text[(at + 1)..<close]).trimmingCharacters(in: .whitespaces)
             at = close + 1
             if inside.hasPrefix("(") || inside.prefixMatch(of: TasksQuery.negation) != nil {
-                var nested = Combination(text: Array(inside))
+                guard depth < TaskExpression.deepest else { return nil }
+                var nested = Combination(text: Array(inside), depth: depth + 1, steps: steps)
+                defer { steps = nested.steps }
                 return nested.parse()
             }
             return TasksQuery.filter(inside)

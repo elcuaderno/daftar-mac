@@ -36,8 +36,15 @@ public indirect enum OrderedJSON: Equatable, Sendable {
     }
 
     private struct Parser {
+        /// The most objects and arrays one in another that are read, since
+        /// reading, writing and releasing go down them by recursion
+        /// (`docs/specs/nesting-limits.md` in daftar-linux).
+        static let deepest = 64
+
         let scalars: [Unicode.Scalar]
         var at = 0
+        /// The values open around the one being read.
+        var depth = 0
 
         mutating func space() {
             while at < scalars.count, [" ", "\n", "\r", "\t"].contains(scalars[at]) { at += 1 }
@@ -53,6 +60,9 @@ public indirect enum OrderedJSON: Equatable, Sendable {
         mutating func value() throws -> OrderedJSON {
             space()
             guard at < scalars.count else { throw Failure() }
+            if depth == Self.deepest, scalars[at] == "{" || scalars[at] == "[" { throw Failure() }
+            depth += 1
+            defer { depth -= 1 }
             switch scalars[at] {
             case "{":
                 at += 1

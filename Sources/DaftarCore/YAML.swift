@@ -40,6 +40,12 @@ public struct YAMLEntry: Sendable, Equatable {
 }
 
 public enum YAML {
+    /// The most lists and maps one in another that are read, block or flow; a
+    /// value deeper than that is null. The reader and the release of what it
+    /// read go down by recursion, and a stack that overflows ends the app
+    /// (`docs/specs/nesting-limits.md` in daftar-linux).
+    static let deepest = 64
+
     struct Line {
         var indent: Int
         var text: String
@@ -54,17 +60,22 @@ public enum YAML {
         }
         guard let first = lines.first else { return .null }
         var at = 0
-        return block(&lines, &at, indent: first.indent)
+        return block(&lines, &at, indent: first.indent, depth: 0)
     }
 
     private static func isItem(_ text: String) -> Bool { text == "-" || text.hasPrefix("- ") }
 
-    private static func block(_ lines: inout [Line], _ at: inout Int, indent: Int) -> YAMLNode {
+    private static func block(_ lines: inout [Line], _ at: inout Int, indent: Int, depth: Int) -> YAMLNode {
         guard at < lines.count else { return .null }
-        return isItem(lines[at].text) ? list(&lines, &at, indent: indent) : map(&lines, &at, indent: indent)
+        guard depth < deepest else {
+            // Its lines are passed over, so what follows it is still read.
+            while at < lines.count, lines[at].indent >= indent { at += 1 }
+            return .null
+        }
+        return isItem(lines[at].text) ? list(&lines, &at, indent: indent, depth: depth) : map(&lines, &at, indent: indent, depth: depth)
     }
 
-    private static func list(_ lines: inout [Line], _ at: inout Int, indent: Int) -> YAMLNode {
+    private static func list(_ lines: inout [Line], _ at: inout Int, indent: Int, depth: Int) -> YAMLNode {
         var items: [YAMLNode] = []
         while at < lines.count, lines[at].indent == indent, isItem(lines[at].text) {
             let text = lines[at].text
@@ -72,7 +83,7 @@ public enum YAML {
             if rest.isEmpty {
                 at += 1
                 if at < lines.count, lines[at].indent > indent {
-                    items.append(block(&lines, &at, indent: lines[at].indent))
+                    items.append(block(&lines, &at, indent: lines[at].indent, depth: depth + 1))
                 } else {
                     items.append(.null)
                 }
@@ -80,7 +91,7 @@ public enum YAML {
                 // `- key: value` starts a map whose keys line up after the dash.
                 let inner = indent + text.count - rest.count
                 lines[at] = Line(indent: inner, text: rest)
-                items.append(block(&lines, &at, indent: inner))
+                items.append(block(&lines, &at, indent: inner, depth: depth + 1))
             } else {
                 items.append(scalar(rest, &lines, &at, parent: indent))
             }
@@ -88,7 +99,7 @@ public enum YAML {
         return .list(items)
     }
 
-    private static func map(_ lines: inout [Line], _ at: inout Int, indent: Int) -> YAMLNode {
+    private static func map(_ lines: inout [Line], _ at: inout Int, indent: Int, depth: Int) -> YAMLNode {
         var entries: [YAMLEntry] = []
         while at < lines.count, lines[at].indent == indent, !isItem(lines[at].text) {
             guard let (key, value) = splitKey(lines[at].text) else {
@@ -99,7 +110,7 @@ public enum YAML {
                 at += 1
                 // A list under a key may sit at the key's own indent.
                 if at < lines.count, lines[at].indent > indent || (lines[at].indent == indent && isItem(lines[at].text)) {
-                    entries.append(YAMLEntry(key: key, value: block(&lines, &at, indent: lines[at].indent)))
+                    entries.append(YAMLEntry(key: key, value: block(&lines, &at, indent: lines[at].indent, depth: depth + 1)))
                 } else {
                     entries.append(YAMLEntry(key: key, value: .null))
                 }
@@ -146,13 +157,16 @@ public enum YAML {
     }
 
     /// One value on one line: quoted, a flow list, or plain.
-    static func inline(_ value: String) -> YAMLNode {
+    static func inline(_ value: String) -> YAMLNode { inline(value, depth: 0) }
+
+    private static func inline(_ value: String, depth: Int) -> YAMLNode {
         let text = stripComment(value)
         if text == "~" || text == "null" || text.isEmpty { return .null }
         if text == "{}" { return .map([]) }
         if text.hasPrefix("["), text.hasSuffix("]") {
+            guard depth < deepest else { return .null }
             let inner = text.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
-            return .list(inner.isEmpty ? [] : splitFlow(inner).map(inline))
+            return .list(inner.isEmpty ? [] : splitFlow(inner).map { inline($0, depth: depth + 1) })
         }
         if text.count >= 2, text.hasPrefix("'"), text.hasSuffix("'") {
             return .scalar(String(text.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'"))

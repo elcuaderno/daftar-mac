@@ -104,10 +104,36 @@ public struct TaskExpression: Sendable {
         return out
     }
 
+    /// The most brackets, arguments, `!` and `? :` one in another that are
+    /// read, and the most links of the chains (`a && b && c`, `a.b().c()`) in
+    /// one expression or one filter line. Parsing, evaluating and releasing go
+    /// down both by recursion, and a stack that overflows ends the app
+    /// (`docs/specs/nesting-limits.md` in daftar-linux).
+    static let deepest = 64
+    static let longest = 200
+
     /// Recursive descent, lowest precedence first: `? :`, `||`, `&&`, equality, `!`.
     private struct Parser {
         let tokens: [String]
         var at = 0
+        /// How many `expression` and `!` are open.
+        var depth = 0
+        /// The links of every chain read so far.
+        var steps = 0
+
+        /// `read` one level further in.
+        mutating func nested(_ read: (inout Parser) -> Node?) -> Node? {
+            guard depth < deepest else { return nil }
+            depth += 1
+            defer { depth -= 1 }
+            return read(&self)
+        }
+
+        /// One more link of a chain; false past the most.
+        mutating func step() -> Bool {
+            steps += 1
+            return steps <= longest
+        }
 
         func peek() -> String? { at < tokens.count ? tokens[at] : nil }
 
@@ -117,7 +143,9 @@ public struct TaskExpression: Sendable {
             return true
         }
 
-        mutating func expression() -> Node? {
+        mutating func expression() -> Node? { nested { $0.conditional() } }
+
+        mutating func conditional() -> Node? {
             guard let condition = or() else { return nil }
             guard take("?") else { return condition }
             guard let yes = expression(), take(":"), let no = expression() else { return nil }
@@ -127,7 +155,7 @@ public struct TaskExpression: Sendable {
         mutating func or() -> Node? {
             guard var left = and() else { return nil }
             while take("||") {
-                guard let right = and() else { return nil }
+                guard step(), let right = and() else { return nil }
                 let l = left
                 left = { t in let v = l(t); return v.truthy ? v : right(t) }
             }
@@ -137,7 +165,7 @@ public struct TaskExpression: Sendable {
         mutating func and() -> Node? {
             guard var left = equality() else { return nil }
             while take("&&") {
-                guard let right = equality() else { return nil }
+                guard step(), let right = equality() else { return nil }
                 let l = left
                 left = { t in let v = l(t); return v.truthy ? right(t) : v }
             }
@@ -148,7 +176,7 @@ public struct TaskExpression: Sendable {
             guard var left = unary() else { return nil }
             while let op = peek(), ["===", "!==", "==", "!="].contains(op) {
                 at += 1
-                guard let right = unary() else { return nil }
+                guard step(), let right = unary() else { return nil }
                 let negate = op.hasPrefix("!")
                 let l = left
                 left = { t in .bool((l(t) == right(t)) != negate) }
@@ -158,7 +186,7 @@ public struct TaskExpression: Sendable {
 
         mutating func unary() -> Node? {
             if take("!") {
-                guard let inner = unary() else { return nil }
+                guard let inner = nested({ $0.unary() }) else { return nil }
                 return { .bool(!inner($0).truthy) }
             }
             guard let base = primary() else { return nil }
@@ -214,7 +242,7 @@ public struct TaskExpression: Sendable {
         mutating func postfix(_ start: @escaping Node) -> Node? {
             var node = start
             while take(".") {
-                guard let method = peek() else { return nil }
+                guard step(), let method = peek() else { return nil }
                 at += 1
                 guard take("(") else { return nil }
                 var args: [Node] = []
