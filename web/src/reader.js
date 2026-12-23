@@ -767,7 +767,7 @@ function diagramName(svg) {
 }
 
 /**
- * A picture file on its own page: fitted to the window, zoomed and panned
+ * A picture file on its own page: fitted to the window (a long one to its width), zoomed and panned
  * by `PanZoom`, with its bar and a line of what it is. The view is kept
  * when the same file is shown again after it changed on disk.
  */
@@ -797,9 +797,9 @@ function showImage(main, note) {
       const width = img.naturalWidth || stage.clientWidth, height = img.naturalHeight || stage.clientHeight;
       page.querySelector(".image-info").innerHTML = imageInfo(img.naturalWidth, img.naturalHeight, info.size, info.type);
       const viewer = new PanZoom(stage, img, { width, height, pad: 24, onChange: (view) => (label.textContent = percent(view.scale)) });
-      if (kept && !kept.fitted && kept.width === width && kept.height === height) {
-        viewer.fitted = false;
-        viewer.apply(kept.view);
+      if (kept && kept.width === width && kept.height === height) {
+        Object.assign(viewer, { fitted: kept.fitted, view: kept.view });
+        viewer.follow();
       }
       imagePage.viewer = viewer;
       img.classList.add("is-loaded");
