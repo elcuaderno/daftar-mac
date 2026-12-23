@@ -66,6 +66,15 @@ import Testing
         #expect(said.body(Self.day) == "Nothing is logged in the diary today.")
     }
 
+    @Test func anAlertShowsNoMarks() throws {
+        let said = try #require(rules(Self.diary + "title = \"**Food** diary\"\nmessage = \"Log ==it== in [[Diet/Diary|the diary]], *now*: ~~lunch~~ `dinner`\"\n").first)
+        #expect(said.alertTitle == "Food diary")
+        #expect(said.body(Self.day) == "Log it in the diary, now: lunch dinner")
+        #expect(said.body(tasks: ["one"]) == said.body(Self.day) && said.body(quietFor: 3) == said.body(Self.day))
+        // What only looks like a mark stays.
+        #expect(TaskText.plain("5 * 3 * 2, #kit, -3 °C and *.log") == "5 * 3 * 2, #kit, -3 °C and *.log")
+    }
+
     @Test func aVaultMaySetARule() throws {
         let settings = ResolvedSettings.resolved(vault: Self.diary, computer: "")
         #expect(NotificationRule.all(settings) == [try diary()])

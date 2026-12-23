@@ -201,6 +201,27 @@ import WebKit
         #expect(try await run(web, "!document.querySelector('#reading-cursor.is-on')") == "1")
     }
 
+    /// A long picture, a screenshot of a whole page, opens as wide as the
+    /// window from its top; 0 shows all of it, and a double click goes back.
+    @Test func aLongPictureOpensAsWideAsTheWindow() async throws {
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 4000, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try #require(bitmap.representation(using: .png, properties: [:])).write(to: root.appending(path: "uploads/long.png"))
+        let (web, window) = try await page("uploads/long.png", ready: "!!document.querySelector('.image-file.is-loaded')")
+        defer { window.orderOut(nil) }
+        let state = "[document.querySelector('.image-percent').textContent, document.querySelector('.image-file').style.width, new DOMMatrix(document.querySelector('.image-file').style.transform).f].join('|')"
+        #expect(try await run(web, state) == "100 %|400px|0")
+        // Scrolled, then a narrower window: the same place of the picture is at the top.
+        _ = try await run(web, "document.querySelector('.image-stage').dispatchEvent(new WheelEvent('wheel', { deltaY: 1000, bubbles: true, cancelable: true })); document.querySelector('.image-stage').style.flex = 'none'; document.querySelector('.image-stage').style.width = '248px'; document.querySelector('.image-stage').style.height = '400px'; 1")
+        for _ in 0..<50 where try await run(web, state) == "100 %|400px|-1000" { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(try await run(web, state) == "50 %|200px|-500")
+        _ = try await run(web, "document.dispatchEvent(new KeyboardEvent('keydown', { key: '0' })); 1")
+        #expect(try await run(web, state).hasPrefix("9 %|35.2px|"))
+        _ = try await run(web, "document.querySelector('.image-stage').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })); 1")
+        #expect(try await run(web, state).hasPrefix("50 %|200px|"))
+    }
+
     @Test func anEmbeddedPictureOpensLargeAndAClickOnItKeepsItOpen() async throws {
         let (web, window) = try await page("Pictures.md", ready: "!!document.querySelector('#note img')?.complete")
         defer { window.orderOut(nil) }

@@ -178,6 +178,8 @@ import Testing
         #expect(TaskText.runs("ie-assignments#9 and snake_case_name") == [.plain("ie-assignments#9 and snake_case_name")])
         #expect(TaskText.runs("a _contrato_ at [site](https://example.com)") == [.plain("a "), .italic("contrato"), .plain(" at "), .web(label: "site", address: "https://example.com")])
         #expect(TaskText.plain("==🔴never== do **this**") == "never do this")
+        #expect(TaskText.runs("~~old~~ and *new one*") == [.strikethrough("old"), .plain(" and "), .italic("new one")])
+        #expect(TaskText.runs("5 * 3 * 2 and *.log ~5 €") == [.plain("5 * 3 * 2 and *.log ~5 €")])
         #expect(TaskText.links("[[A]] then [[A]] and [[B|b]]").map(\.target) == ["A", "B"])
     }
 

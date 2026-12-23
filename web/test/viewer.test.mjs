@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitScale, clampScale, zoomAbout, clampPan, toggleScale, percent, svgSize, MAX_SCALE } from "../src/viewer.js";
+import { fitScale, openScale, clampScale, zoomAbout, clampPan, toggleScale, percent, svgSize, MAX_SCALE } from "../src/viewer.js";
 
 test("a picture fits the box, and a small one stays at 100 %", () => {
   assert.equal(fitScale(2000, 1000, 1000, 1000), 0.5);
@@ -15,6 +15,19 @@ test("a picture fits the box, and a small one stays at 100 %", () => {
   // A size not known yet is drawn at 100 %.
   assert.equal(fitScale(0, 0, 1000, 800), 1);
   assert.equal(fitScale(100, 100, 0, 0), 1);
+});
+
+test("a long picture opens as wide as the box, any other picture whole", () => {
+  // A screenshot of a whole page: 122 px wide if all of it were shown.
+  assert.equal(openScale(960, 5876, 1008, 800, 24), 1);
+  assert.equal(openScale(1920, 11752, 1008, 800, 24), 0.5);
+  // Never above 100 %, and never under fit.
+  assert.equal(openScale(100, 5000, 1000, 800), 1);
+  assert.equal(openScale(100, 300, 1000, 800), 1);
+  // A phone's screenshot, a photo and a wide picture are shown whole.
+  for (const [w, h] of [[1170, 2532], [4032, 3024], [7680, 1000]]) assert.equal(openScale(w, h, 1000, 800, 24), fitScale(w, h, 1000, 800, 24));
+  assert.equal(openScale(0, 0, 1000, 800), 1);
+  assert.equal(openScale(100, 1000, 0, 0), 1);
 });
 
 test("the zoom stays between a quarter of fit and 1600 %", () => {
@@ -50,6 +63,9 @@ test("a double click goes between fit and 100 %", () => {
   // A small picture is at 100 % when fitted: it goes to 200 %.
   assert.equal(toggleScale(1, 1), 2);
   assert.equal(toggleScale(2, 1), 1);
+  // A long picture: whole, and back to the size it opened at.
+  assert.equal(toggleScale(0.5, 0.1, 0.5), 0.1);
+  assert.equal(toggleScale(0.1, 0.1, 0.5), 0.5);
 });
 
 test("the zoom is said in whole percents", () => {

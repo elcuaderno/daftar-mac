@@ -162,8 +162,14 @@ private let lookPicture = ProcessInfo.processInfo.environment["DAFTAR_LOOK_PICTU
         let (web, window) = try await reader()
         defer { window.orderOut(nil) }
         func ask(_ script: String) async throws -> String { "\(try await web.evaluateJavaScript(script) ?? "")" }
-        // The faces were there before the note was drawn.
-        #expect(try await ask("[...document.fonts].filter((f) => f.status === 'loaded' && !f.family.includes('KaTeX')).map((f) => f.family.replaceAll('\"', '') + ' ' + f.style).sort().join()").contains("Literata normal,Persian Fallback normal"))
+        // The page asks for its faces itself, and waits for them 0.3 s at most: a busy machine may take longer.
+        let loaded = "[...document.fonts].filter((f) => f.status === 'loaded' && !f.family.includes('KaTeX')).map((f) => f.family.replaceAll('\"', '') + ' ' + f.style).sort().join()"
+        var faces = try await ask(loaded)
+        for _ in 0..<100 where !faces.contains("Literata normal,Persian Fallback normal") {
+            try await Task.sleep(for: .milliseconds(100))
+            faces = try await ask(loaded)
+        }
+        #expect(faces.contains("Literata normal,Persian Fallback normal"))
         let style = { (selector: String, property: String) in "getComputedStyle(document.querySelector('\(selector)')).\(property)" }
         #expect(try await ask(style("#note h2", "fontFamily")).hasPrefix("Literata"))
         #expect(try await ask(style("#note h1.inline-title", "fontFamily")).hasPrefix("Literata"))

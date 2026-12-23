@@ -239,6 +239,7 @@ struct TaskRow: View {
                 part.inlinePresentationIntent = .code
                 part.swiftUI.foregroundColor = Palette.mint
             case .highlight: part.swiftUI.backgroundColor = Palette.yellow.opacity(0.28)
+            case .strikethrough: part.inlinePresentationIntent = .strikethrough
             case .tag: part.swiftUI.foregroundColor = Palette.purple
             case .link, .web: part.swiftUI.foregroundColor = Palette.link
             }

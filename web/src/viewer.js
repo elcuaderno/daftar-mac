@@ -17,6 +17,19 @@ export function fitScale(width, height, boxWidth, boxHeight, pad = 0) {
   return Math.min(1, Math.max(boxWidth - 2 * pad, 1) / width, Math.max(boxHeight - 2 * pad, 1) / height);
 }
 
+/** A picture this many times as tall as it is wide is a long one: a screenshot of a whole page. */
+export const LONG = 3;
+
+/**
+ * The scale a picture opens at: all of it, but a long one as wide as the
+ * box, never above 100 %, since all of it would be a strip nobody can read.
+ */
+export function openScale(width, height, boxWidth, boxHeight, pad = 0) {
+  const fit = fitScale(width, height, boxWidth, boxHeight, pad);
+  if (!(width > 0 && boxWidth > 0) || height < LONG * width) return fit;
+  return Math.max(fit, Math.min(1, Math.max(boxWidth - 2 * pad, 1) / width));
+}
+
 /** [scale] kept between a quarter of the fitted scale and [MAX_SCALE]. */
 export function clampScale(scale, fit) {
   return Math.min(Math.max(scale, Math.min(fit, 1) / 4), MAX_SCALE);
@@ -40,9 +53,13 @@ export function clampPan(view, width, height, boxWidth, boxHeight) {
   return { scale: view.scale, x: axis(view.x, w, boxWidth), y: axis(view.y, h, boxHeight) };
 }
 
-/** A double click: from the fitted size to 100 % (200 % for a small picture), from any other size back to fit. */
-export function toggleScale(scale, fit) {
+/**
+ * A double click: from the fitted size to the size a long picture opens at
+ * ([open]), else to 100 % (200 % for a small picture); from any other size back to fit.
+ */
+export function toggleScale(scale, fit, open = fit) {
   if (Math.abs(scale - fit) > 0.001) return fit;
+  if (open - fit > 0.001) return open;
   return Math.abs(fit - 1) > 0.001 ? 1 : 2;
 }
 
@@ -65,13 +82,14 @@ export function svgSize(viewBox, width, height, drawn) {
  * box with `overflow: hidden`. A pinch or ⌘-scroll zooms around the
  * pointer, a scroll or a drag pans, a double click goes between fit and
  * 100 %, and `key` takes + − 0 1 and the arrows. Until the person zooms,
- * the picture follows the box's size.
+ * the picture follows the box's size: `fitted` is "open" at the size it
+ * opened at, "whole" once all of it was asked for, and false after a zoom.
  */
 export class PanZoom {
   constructor(stage, content, { width, height, pad = 0, onChange = () => {} }) {
     Object.assign(this, { stage, content, width, height, pad, onChange });
     this.view = { scale: 1, x: 0, y: 0 };
-    this.fitted = true;
+    this.fitted = "open";
     this.drag = null;
     this.moved = false;
     this.pinch = null;
@@ -80,7 +98,7 @@ export class PanZoom {
     this.listen();
     this.observer = new ResizeObserver(() => this.resized());
     this.observer.observe(stage);
-    this.fit();
+    this.open();
   }
 
   get box() {
@@ -92,12 +110,16 @@ export class PanZoom {
     return fitScale(this.width, this.height, width, height, this.pad);
   }
 
+  get openScale() {
+    const { width, height } = this.box;
+    return openScale(this.width, this.height, width, height, this.pad);
+  }
+
   /** The picture's natural size, once it is known (an `<img>` that loaded). */
   setSize(width, height) {
     if (!(width > 0 && height > 0)) return;
     Object.assign(this, { width, height });
-    if (this.fitted) this.fit();
-    else this.apply(this.view);
+    this.follow();
   }
 
   apply(view) {
@@ -114,8 +136,22 @@ export class PanZoom {
     this.onChange(this.view);
   }
 
+  /** As it opens: a long picture from its top. */
+  open() {
+    this.fitted = "open";
+    this.apply({ scale: this.openScale, x: 0, y: 0 });
+  }
+
+  /** The box or the picture has another size: a long picture stays at the place it was scrolled to. */
+  follow() {
+    if (this.fitted === "whole") return this.fit();
+    if (!this.fitted) return this.apply(this.view);
+    const scale = this.openScale;
+    this.apply({ scale, x: 0, y: (this.view.y * scale) / this.view.scale });
+  }
+
   fit() {
-    this.fitted = true;
+    this.fitted = "whole";
     this.apply({ scale: this.fitScale, x: 0, y: 0 });
   }
 
@@ -141,8 +177,7 @@ export class PanZoom {
 
   resized() {
     if (!this.stage.isConnected) return this.observer.disconnect();
-    if (this.fitted) this.fit();
-    else this.apply(this.view);
+    this.follow();
   }
 
   /** + − 0 1 and the arrows. True when the key was taken. */
@@ -224,7 +259,7 @@ export class PanZoom {
     stage.addEventListener("dblclick", (event) => {
       if (event.target.closest?.("button, a, [role=toolbar]")) return;
       event.preventDefault();
-      const target = toggleScale(this.view.scale, this.fitScale);
+      const target = toggleScale(this.view.scale, this.fitScale, this.openScale);
       if (target === this.fitScale) this.fit();
       else this.zoomTo(target, event.clientX, event.clientY);
     });
