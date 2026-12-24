@@ -1,0 +1,119 @@
+{
+  "about": "The themes beside naz, naz soft and Daylight (look.md, \"The palettes\"). `dark` holds the values of `appearance.dark_palette`, `light` those of `appearance.light_palette`. Each theme says what a colour of naz or of Daylight becomes; the apps name only those base colours.",
+  "dark": {
+    "carbon": {
+      "name": "Carbón",
+      "colors": {
+        "#282826": "#121211",
+        "#323232": "#000000",
+        "#707080": "#75756e",
+        "#3a3a35": "#171715",
+        "#f5f5f0": "#d9d9d3",
+        "#d0d0d0": "#a3a39b",
+        "#a8a8a0": "#a3a39b",
+        "#8e8e9c": "#8f8f88",
+        "#4a4a4a": "#363633",
+        "#ffb040": "#e9b87d",
+        "#ffe0a0": "#e9b87d",
+        "#ffb070": "#e9b87d",
+        "#ffd850": "#d7c47b",
+        "#f0e890": "#d7c47b",
+        "#ffe040": "#dec172",
+        "#ff5070": "#df666e",
+        "#ff7088": "#df666e",
+        "#20ffa0": "#8ed7ad",
+        "#a0ff40": "#bace89",
+        "#b8ffd0": "#a0d3ac",
+        "#40d0ff": "#88cdfb",
+        "#60d8ff": "#88cdfb",
+        "#80e5ff": "#83d3e3",
+        "#f0a0f0": "#deb1ec",
+        "#ff69b4": "#faa8c7",
+        "#b09070": "#debd9f"
+      }
+    },
+    "nitido-noche": {
+      "name": "Nítido noche",
+      "colors": {
+        "#282826": "#141414",
+        "#323232": "#000000",
+        "#707080": "#a0a0a0",
+        "#3a3a35": "#1a1a1a",
+        "#f5f5f0": "#ffffff",
+        "#d0d0d0": "#c4c4c4",
+        "#a8a8a0": "#c4c4c4",
+        "#8e8e9c": "#b4b4b4",
+        "#4a4a4a": "#8a8a8a",
+        "#ffb040": "#ffc266",
+        "#ffe0a0": "#ffc266",
+        "#ffb070": "#ffc266",
+        "#ffd850": "#ecd065",
+        "#f0e890": "#ecd065",
+        "#ffe040": "#f5cc54",
+        "#ff5070": "#fe8087",
+        "#ff7088": "#fe8087",
+        "#20ffa0": "#80ebb0",
+        "#a0ff40": "#c3df7b",
+        "#b8ffd0": "#9ce5af",
+        "#40d0ff": "#a1d9ff",
+        "#60d8ff": "#a1d9ff",
+        "#80e5ff": "#6ee4fb",
+        "#f0a0f0": "#eebbfe",
+        "#ff69b4": "#ffbad4",
+        "#b09070": "#ebcaac"
+      }
+    }
+  },
+  "light": {
+    "albero": {
+      "name": "Albero",
+      "colors": {
+        "#527000": "#4e6100",
+        "#faf9f5": "#f7eedc",
+        "#efede6": "#ece0c8",
+        "#2a2a28": "#32281b",
+        "#6a6a62": "#65563f",
+        "#64645d": "#5f5139",
+        "#7e7e76": "#7d6c50",
+        "#9a9a92": "#a08f72",
+        "#4a4a46": "#32281b",
+        "#d8d5cc": "#d5c5a4",
+        "#a85200": "#97400f",
+        "#8a6a00": "#6c5900",
+        "#c01030": "#b11736",
+        "#0a7a48": "#00683f",
+        "#5a7a00": "#4e6100",
+        "#0070a0": "#00608c",
+        "#00707a": "#016372",
+        "#8040a0": "#784687",
+        "#b02a70": "#933b63",
+        "#7a5a3a": "#705439"
+      }
+    },
+    "nitido": {
+      "name": "Nítido",
+      "colors": {
+        "#527000": "#445500",
+        "#faf9f5": "#ffffff",
+        "#efede6": "#f0f0f0",
+        "#2a2a28": "#000000",
+        "#6a6a62": "#3f3f3f",
+        "#64645d": "#3a3a3a",
+        "#7e7e76": "#595959",
+        "#9a9a92": "#6b6b6b",
+        "#4a4a46": "#000000",
+        "#d8d5cc": "#767676",
+        "#a85200": "#7d3000",
+        "#8a6a00": "#5e4d00",
+        "#c01030": "#a2002c",
+        "#0a7a48": "#005b36",
+        "#5a7a00": "#445500",
+        "#0070a0": "#01547b",
+        "#00707a": "#005764",
+        "#8040a0": "#753188",
+        "#b02a70": "#951a5a",
+        "#7a5a3a": "#65492f"
+      }
+    }
+  }
+}

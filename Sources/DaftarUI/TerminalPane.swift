@@ -9,7 +9,8 @@ import SwiftUI
 final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
     private(set) var view: LocalProcessTerminalView?
     private(set) var title = "Terminal"
-    private var dark: Bool?
+    /// The palette the view was painted in.
+    private var painted: String?
     /// The view keeps its delegate weakly, so the session holds it.
     private var gate: TerminalGate?
     /// Hears that a program in the pane wrote the clipboard.
@@ -17,7 +18,7 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
 
     func view(in folder: URL?, dark: Bool) -> LocalProcessTerminalView {
         if let view {
-            if self.dark != dark { paint(view, dark: dark) }
+            if painted != Self.palette(dark: dark) { paint(view, dark: dark) }
             return view
         }
         let view = LocalProcessTerminalView(frame: .zero)
@@ -47,22 +48,28 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
             execName: name, currentDirectory: folder?.path ?? NSHomeDirectory())
     }
 
-    /// naz on dark and Daylight on light, as everywhere else in the app.
+    private static func palette(dark: Bool) -> String {
+        dark ? AppSettings.shared.darkPalette.rawValue : AppSettings.shared.lightPalette.rawValue
+    }
+
+    /// The dark or the light palette, as everywhere else in the app; naz soft is naz here.
     private func paint(_ view: LocalProcessTerminalView, dark: Bool) {
-        self.dark = dark
+        painted = Self.palette(dark: dark)
+        let theme = NSPalette.theme(light: AppSettings.shared.lightPalette, dark: AppSettings.shared.darkPalette, isDark: dark)
+        func themed(_ value: UInt32) -> UInt32 { theme?.color(value) ?? value }
         let palette: [UInt32] = dark
             ? [0x3A3A35, 0xFF5070, 0xA0FF40, 0xF0E890, 0x40D0FF, 0xF0A0F0, 0x80E5FF, 0xD0D0D0,
                0x707080, 0xFF7088, 0x20FFA0, 0xFFE040, 0x60D8FF, 0xFF69B4, 0xB8FFD0, 0xF5F5F0]
             : [0x2A2A28, 0xC01030, 0x5A7A00, 0x8A6A00, 0x0070A0, 0x8040A0, 0x00707A, 0x6A6A62,
                0x4A4A46, 0xC01030, 0x0A7A48, 0xA85200, 0x0070A0, 0xB02A70, 0x00707A, 0x2A2A28]
-        view.installColors(palette.map { value in
+        view.installColors(palette.map(themed).map { value in
             SwiftTerm.Color(
                 red8: UInt16((value >> 16) & 0xFF), green8: UInt16((value >> 8) & 0xFF), blue8: UInt16(value & 0xFF))
         })
-        view.nativeBackgroundColor = Self.color(dark ? 0x282826 : 0xEFEDE6)
-        view.nativeForegroundColor = Self.color(dark ? 0xF5F5F0 : 0x2A2A28)
-        view.caretColor = Self.color(dark ? 0xFFB040 : 0xA85200)
-        view.selectedTextBackgroundColor = Self.color(dark ? 0x4A4A4A : 0xD8D5CC)
+        view.nativeBackgroundColor = Self.color(themed(dark ? 0x282826 : 0xEFEDE6))
+        view.nativeForegroundColor = Self.color(themed(dark ? 0xF5F5F0 : 0x2A2A28))
+        view.caretColor = Self.color(themed(dark ? 0xFFB040 : 0xA85200))
+        view.selectedTextBackgroundColor = Self.color(themed(dark ? 0x4A4A4A : 0xD8D5CC))
     }
 
     private static func color(_ value: UInt32) -> NSColor {

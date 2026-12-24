@@ -16,7 +16,7 @@ test("only the title and the first level have a colour of their own", () => {
   for (const selector of [".inline-title", "h1"]) assert.equal(styleOf(selector).color, "var(--h1-color)");
   for (const selector of ["h2", "h3", "h4", "h5"]) assert.equal(styleOf(selector).color, "var(--text)");
   assert.equal(styleOf("h6").color, "var(--text-muted)");
-  assert.deepEqual(Object.entries(palettes).map(([name, palette]) => [name, palette["--h1-color"]]), [["Daylight", "#a85200"], ["naz", "#ffe0a0"], ["naz soft", "#f9da9a"]]);
+  assert.deepEqual(Object.entries(palettes).map(([name, palette]) => [name, palette["--h1-color"]]), [["Daylight", "#a85200"], ["naz", "#ffe0a0"], ["naz soft", "#f9da9a"], ["Albero", "#97400f"], ["Nítido", "#7d3000"], ["Carbón", "#e9b87d"], ["Nítido noche", "#ffc266"]]);
   for (const [name, palette] of Object.entries(palettes)) {
     const ratio = contrast(paint("var(--text-muted)", palette), paint("var(--background)", palette));
     assert.ok(ratio >= 4.5, `the sixth level in ${name} is ${ratio.toFixed(2)}:1`);

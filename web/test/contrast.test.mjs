@@ -50,10 +50,11 @@ test("the arithmetic is WCAG's", () => {
   assert.equal(Math.round(contrast("#707080", "#323232") * 100) / 100, 2.64);
 });
 
-test("the three palettes are read from reader.css", () => {
+test("the palettes are read from reader.css", () => {
   assert.equal(daylight["--background"], "#faf9f5");
   assert.equal(naz["--background"], "#323232");
   assert.equal(soft["--background"], "#2f2f2d");
+  assert.deepEqual(["Albero", "Nítido", "Carbón", "Nítido noche"].map((name) => palettes[name]["--background"]), ["#f7eedc", "#ffffff", "#000000", "#000000"]);
   // Daylight has no faint grey of its own; naz has, and it is too weak for words.
   assert.ok(contrast(naz["--text-faint"], naz["--background"]) < 4.5);
 });

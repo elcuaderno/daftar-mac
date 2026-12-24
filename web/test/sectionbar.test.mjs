@@ -82,10 +82,10 @@ test("the section bar and the table header that stays are not see-through", () =
   assert.equal(declared("table:not(.properties) thead th", "background")?.split(";")[0], "var(--panel)");
   // Shown, the bar is whole: nothing makes it clear again.
   assert.match(rule("#section-bar.is-on"), /opacity: 1;/);
-  // Daylight, naz and naz-soft each set the two colours, with no alpha.
+  // Daylight, naz, naz-soft and the four themes each set the two colours, with no alpha.
   for (const name of ["--background", "--panel"]) {
     const values = [...css.matchAll(new RegExp(`^\\s*${name}:\\s*([^;]+);`, "gm"))].map((match) => match[1]);
-    assert.equal(values.length, 3, name);
+    assert.equal(values.length, 7, name);
     for (const value of values) assert.match(value, /^#[0-9a-f]{6}$/, `${name}: ${value}`);
   }
 });

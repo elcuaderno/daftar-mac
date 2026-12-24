@@ -751,7 +751,7 @@ enum FileAction: Identifiable, Equatable {
     }
 }
 
-/// The colours of Daftar on the phone: naz on dark, Daylight on light.
+/// The colours of Daftar on the phone, by naz's and Daylight's: the chosen palettes change them (`NSPalette.choose`).
 enum Palette {
     static let accent = color(dark: 0xFFB040, light: 0xA85200)
     static let link = color(dark: 0x80E5FF, light: 0x00707A)
@@ -911,9 +911,40 @@ enum NSPalette {
         }
     }
 
-    /// The dark colours are naz's with their strength capped (`appearance.dark_palette`).
-    /// Set on the main thread by `AppSettings.applyPalette`, read when a colour is drawn, on any thread.
-    static let soft = Atomic(false)
+    /// The chosen palettes (`appearance.dark_palette`, `appearance.light_palette`), each
+    /// by its place in its `allCases`. Set on the main thread by
+    /// `AppSettings.applyPalette`, read when a colour is drawn, on any thread.
+    private static let darkChoice = Atomic(0), lightChoice = Atomic(0)
+
+    /// Takes the palettes; false when they are the ones in use.
+    static func choose(light: AppSettings.LightPalette, dark: AppSettings.DarkPalette) -> Bool {
+        let light = AppSettings.LightPalette.allCases.firstIndex(of: light)!, dark = AppSettings.DarkPalette.allCases.firstIndex(of: dark)!
+        let wasLight = lightChoice.exchange(light, ordering: .relaxed), wasDark = darkChoice.exchange(dark, ordering: .relaxed)
+        return wasLight != light || wasDark != dark
+    }
+
+    /// The themes this build carries: `Resources/palettes.json`.
+    static let table: PaletteTable = {
+        guard let folder = Resources.folder, let data = try? Data(contentsOf: folder.appending(path: "Resources/palettes.json")),
+            let table = try? PaletteTable(json: data)
+        else { preconditionFailure("Resources/palettes.json is not in the app's bundle") }
+        return table
+    }()
+
+    /// The theme over the base palette; nil for Daylight, naz and naz soft.
+    static func theme(light: AppSettings.LightPalette, dark: AppSettings.DarkPalette, isDark: Bool) -> PaletteTable.Theme? {
+        isDark ? darkThemes[AppSettings.DarkPalette.allCases.firstIndex(of: dark)!] : lightThemes[AppSettings.LightPalette.allCases.firstIndex(of: light)!]
+    }
+    private static let darkThemes = AppSettings.DarkPalette.allCases.map { table.dark[$0.rawValue] }
+    private static let lightThemes = AppSettings.LightPalette.allCases.map { table.light[$0.rawValue] }
+    private static let softChoice = AppSettings.DarkPalette.allCases.firstIndex(of: .soft)!
+
+    /// A colour of naz as the chosen dark palette has it, and one of Daylight as the light one has it.
+    private static func inDark(_ value: UInt32) -> UInt32 {
+        let choice = darkChoice.load(ordering: .relaxed)
+        return choice == softChoice ? SoftPalette.soften(value) : darkThemes[choice]?.color(value) ?? value
+    }
+    private static func inLight(_ value: UInt32) -> UInt32 { lightThemes[lightChoice.load(ordering: .relaxed)]?.color(value) ?? value }
 
     /// A grey, and a stronger one for Increase Contrast.
     struct Grey {
@@ -925,10 +956,10 @@ enum NSPalette {
 
         func value(in appearance: NSAppearance.Name?) -> UInt32 {
             switch appearance {
-            case .darkAqua: softened(dark)
+            case .darkAqua: NSPalette.inDark(dark)
             case .accessibilityHighContrastDarkAqua: strongDark
             case .accessibilityHighContrastAqua: strongLight
-            default: light
+            default: NSPalette.inLight(light)
             }
         }
     }
@@ -942,12 +973,9 @@ enum NSPalette {
     static func dynamic(dark: UInt32, light: UInt32, alpha: CGFloat = 1) -> NSColor {
         NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return rgb(isDark ? softened(dark) : light, alpha: alpha)
+            return rgb(isDark ? inDark(dark) : inLight(light), alpha: alpha)
         }
     }
-
-    /// [dark] as the palette's setting has it.
-    private static func softened(_ dark: UInt32) -> UInt32 { soft.load(ordering: .relaxed) ? SoftPalette.soften(dark) : dark }
 
     static func rgb(_ value: UInt32, alpha: CGFloat = 1) -> NSColor {
         NSColor(

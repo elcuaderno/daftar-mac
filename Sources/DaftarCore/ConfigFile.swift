@@ -233,11 +233,15 @@ public struct ConfigFile: Sendable, Equatable {
         vault_settings = true
 
         [appearance]
-        # "system", "light" (Daftar's Daylight palette) or "dark" (naz).
+        # "system", "light" or "dark"; the two keys after it choose the colours of each.
         theme = "system"
-        # The dark theme's colours: "naz", or "naz-soft" (naz's hues with the
-        # colour strength capped, for long sessions).
+        # The dark theme's colours: "naz", "naz-soft" (naz's hues with the
+        # colour strength capped, for long sessions), "carbon" (on black) or
+        # "nitido-noche" (on black, high contrast).
         dark_palette = "naz"
+        # The light theme's colours: "daylight", "albero" (warm sand) or
+        # "nitido" (on white, high contrast).
+        light_palette = "daylight"
         # The size of a note's text, in points.
         text_size = 16
         # The font of notes, in the reader and the editor: a font family, or

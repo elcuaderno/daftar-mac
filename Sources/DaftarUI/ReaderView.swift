@@ -34,7 +34,7 @@ struct ReaderView: NSViewRepresentable {
         var values: [String: Any] = [
             "textSize": settings.textSize, "fontText": fonts.text, "fontCode": fonts.code,
             "readingLine": settings.readingLine, "textWidth": settings.textWidth, "blockWidth": settings.blockWidth, "remoteImages": settings.remoteImages,
-            "palette": settings.darkPalette == .soft ? "soft" : "naz",
+            "palette": settings.darkPalette.page, "lightPalette": settings.lightPalette.rawValue,
             "linkPreview": settings.linkPreview, "sectionBar": settings.sectionBar, "readingCaret": settings.readingCaret,
         ]
         // Only a chosen font is sent: without one the page's headings are in its own Literata.
@@ -44,7 +44,7 @@ struct ReaderView: NSViewRepresentable {
 
     /// The settings the note on screen was drawn with: a change to one draws it again.
     @MainActor static func shownKey(_ settings: AppSettings, folded: Bool = false) -> String {
-        "\(settings.textSize)|\(settings.font)|\(settings.codeFont)|\(settings.readingLine)|\(settings.textWidth)|\(settings.blockWidth)|\(settings.remoteImages)|\(settings.darkPalette.rawValue)|\(folded)"
+        "\(settings.textSize)|\(settings.font)|\(settings.codeFont)|\(settings.readingLine)|\(settings.textWidth)|\(settings.blockWidth)|\(settings.remoteImages)|\(settings.darkPalette.rawValue)|\(settings.lightPalette.rawValue)|\(folded)"
             + "|\(settings.linkPreview)|\(settings.sectionBar)|\(settings.readingCaret)"
     }
 

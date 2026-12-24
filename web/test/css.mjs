@@ -50,7 +50,13 @@ const dark = (rule) => rule.media.includes("prefers-color-scheme: dark");
 export const daylight = variables((rule) => rule.selector === ":root" && !rule.media);
 export const naz = { ...daylight, ...variables((rule) => rule.selector === ":root" && dark(rule)) };
 export const soft = { ...naz, ...variables((rule) => rule.selector === ':root[data-palette="soft"]' && dark(rule)) };
-export const palettes = { Daylight: daylight, naz, "naz soft": soft };
+/** A theme of `palettes.json` by its attribute on the root, over the palette it changes. */
+const theme = (attribute, id, base) => ({ ...base, ...variables((rule) => rule.selector === `:root[${attribute}="${id}"]`) });
+export const palettes = {
+  Daylight: daylight, naz, "naz soft": soft,
+  Albero: theme("data-light-palette", "albero", daylight), "Nítido": theme("data-light-palette", "nitido", daylight),
+  "Carbón": theme("data-palette", "carbon", naz), "Nítido noche": theme("data-palette", "nitido-noche", naz),
+};
 
 const listed = (rule, selector) => rule.selector.split(",").map((part) => part.trim()).includes(selector);
 const screenRules = all.filter((rule) => !rule.media);

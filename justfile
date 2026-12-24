@@ -63,9 +63,9 @@ install: app
     rm -rf /Applications/Daftar.app
     cp -R {{ APP }} /Applications/
 
-# Support/Daftar.icns from art/icon.png, the logo of Daftar on Android
+# Support/Daftar.icns from art/icon.png, the logo of Daftar on Android too, and the menu bar image from art/mark.svg
 icon:
-    python3 Support/make-icon.py art/icon.png Support/Daftar.icns
+    python3 Support/make-icon.py art/icon.png Support/Daftar.icns art/mark.svg Sources/DaftarUI/Images
 
 # features.json, what this app has of the shared specs, held to the code, the tags and VERSION by the sibling daftar-linux checkout's script
 features-check:
@@ -113,6 +113,12 @@ release-here:
 commands:
     test -f ../daftar-linux/docs/specs/commands.json
     cp ../daftar-linux/docs/specs/commands.json Sources/DaftarUI/Resources/commands.json
+
+# the themes, copied from the sibling daftar-linux checkout's docs/specs/palettes.json into the app and the reader's CSS
+palettes:
+    test -f ../daftar-linux/docs/specs/palettes.json
+    cp ../daftar-linux/docs/specs/palettes.json Sources/DaftarUI/Resources/palettes.json
+    node web/palettes.mjs Sources/DaftarUI/Resources/palettes.json
 
 # the shared test cases, copied from the sibling daftar-linux checkout's docs/specs/cases
 cases:

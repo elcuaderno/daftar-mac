@@ -77,7 +77,7 @@ function loadMermaid() {
   return mermaidLoading;
 }
 
-/** The palette as Mermaid takes it, from the page's colours, naz or Daylight. */
+/** The palette as Mermaid takes it, from the page's colours, whichever theme it has. */
 function diagramTheme() {
   const css = getComputedStyle(document.documentElement);
   const color = (name) => css.getPropertyValue(name).trim();
@@ -2076,8 +2076,10 @@ window.daftar = {
     // A line or a heading that is gone to stops under where the bar is, not under the bar.
     document.documentElement.classList.toggle("keeps-section-bar", sectionBar.on && !note.canvas && !note.image && !note.base);
     const root = document.documentElement.style;
-    if (note.palette && note.palette !== document.documentElement.dataset.palette) {
-      document.documentElement.dataset.palette = note.palette;
+    for (const palette of ["palette", "lightPalette"]) {
+      const { dataset } = document.documentElement;
+      if (!note[palette] || note[palette] === dataset[palette]) continue;
+      dataset[palette] = note[palette];
       forgetDiagrams();
     }
     if (note.textSize) root.setProperty("--text-size", `${note.textSize}px`);

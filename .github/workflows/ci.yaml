@@ -91,7 +91,7 @@ jobs:
       # (`CommandTableTests.theCopyIsTheSpecs`): on the branch of the same
       # name when there is one, as a shared feature has one branch in each
       # repository, else on main.
-      - name: The command table of the specs
+      - name: The command table and the themes of the specs
         run: |
           specs=https://raw.githubusercontent.com/elcuaderno/daftar-linux
           # A tag is never a branch name: a release tag can match an old tag of
@@ -101,6 +101,10 @@ jobs:
           curl -fsSL --retry 4 "$specs/$branch/docs/specs/commands.json" -o "$RUNNER_TEMP/commands.json" \
             || curl -fsSL --retry 4 "$specs/main/docs/specs/commands.json" -o "$RUNNER_TEMP/commands.json"
           echo "COMMANDS_JSON=$RUNNER_TEMP/commands.json" >> "$GITHUB_ENV"
+          # The themes' copy, the same way (`PaletteTableTests.theCopyIsTheSpecs`).
+          curl -fsSL --retry 4 "$specs/$branch/docs/specs/palettes.json" -o "$RUNNER_TEMP/palettes.json" \
+            || curl -fsSL --retry 4 "$specs/main/docs/specs/palettes.json" -o "$RUNNER_TEMP/palettes.json"
+          echo "PALETTES_JSON=$RUNNER_TEMP/palettes.json" >> "$GITHUB_ENV"
       # The shared cases' copy is held to the specs' the same way
       # (`SharedCasesTests.theCopyIsTheSpecs`): the whole folder,
       # so a file added there is seen as well as one that changed.

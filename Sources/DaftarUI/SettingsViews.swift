@@ -285,10 +285,17 @@ struct SettingControl: View {
             }
             .pickerStyle(.segmented)
             .fromVault(key, settings)
+        case "appearance.light_palette":
+            Picker("Light palette", selection: $settings.lightPalette) {
+                ForEach(AppSettings.LightPalette.allCases) { Text($0.title).tag($0) }
+            }
+            .help("Nítido has the strongest contrast.")
+            .fromVault(key, settings)
         case "appearance.dark_palette":
             Picker("Dark palette", selection: $settings.darkPalette) {
                 ForEach(AppSettings.DarkPalette.allCases) { Text($0.title).tag($0) }
             }
+            .help("Carbón and Nítido noche are on black; Nítido noche has the strongest contrast.")
             .fromVault(key, settings)
         case "appearance.font":
             Picker("Font", selection: $settings.font) {

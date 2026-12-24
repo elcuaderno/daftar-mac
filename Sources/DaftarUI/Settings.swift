@@ -55,8 +55,10 @@ final class AppSettings {
     /// Every vault this computer knows (`vaults`), the one in use among them.
     private(set) var vaults = Vaults(config: "")
     var appearance: Appearance { didSet { write("appearance.theme", .string(appearance.rawValue)); applyAppearance() } }
-    /// The dark theme's palette: naz, or naz with its colour strength capped (`SoftPalette`).
+    /// The dark theme's palette: naz, naz with its colour strength capped (`SoftPalette`), or a theme of `PaletteTable`.
     var darkPalette: DarkPalette { didSet { write("appearance.dark_palette", .string(darkPalette.rawValue)); applyPalette() } }
+    /// The light theme's palette: Daylight, or a theme of `PaletteTable`.
+    var lightPalette: LightPalette { didSet { write("appearance.light_palette", .string(lightPalette.rawValue)); applyPalette() } }
     var textSize: Int { didSet { write("appearance.text_size", .int(textSize)) } }
     /// The text size with no setting: Zoom to Actual Size (⌘0) goes back to it.
     static let defaultTextSize = 16
@@ -208,9 +210,30 @@ final class AppSettings {
     }
 
     enum DarkPalette: String, CaseIterable, Identifiable {
-        case naz, soft = "naz-soft"
+        case naz, soft = "naz-soft", carbon, nitidoNoche = "nitido-noche"
         var id: String { rawValue }
-        var title: String { self == .naz ? "naz" : "naz, soft" }
+        var title: String {
+            switch self {
+            case .naz: "naz"
+            case .soft: "naz, soft"
+            case .carbon: "Carbón"
+            case .nitidoNoche: "Nítido noche"
+            }
+        }
+        /// The page's `data-palette`.
+        var page: String { self == .soft ? "soft" : rawValue }
+    }
+
+    enum LightPalette: String, CaseIterable, Identifiable {
+        case daylight, albero, nitido
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .daylight: "Daylight"
+            case .albero: "Albero"
+            case .nitido: "Nítido"
+            }
+        }
     }
 
     enum Appearance: String, CaseIterable, Identifiable {
@@ -242,6 +265,7 @@ final class AppSettings {
         vaultPath = nil
         appearance = .system
         darkPalette = .naz
+        lightPalette = .daylight
         textSize = Self.defaultTextSize
         font = Fonts.standard
         codeFont = "SF Mono"
@@ -350,6 +374,7 @@ final class AppSettings {
         vaultPath = vault.isEmpty ? nil : (vault as NSString).expandingTildeInPath
         appearance = resolved.string("appearance.theme").flatMap(Appearance.init(rawValue:)) ?? .system
         darkPalette = resolved.string("appearance.dark_palette").flatMap(DarkPalette.init(rawValue:)) ?? .naz
+        lightPalette = resolved.string("appearance.light_palette").flatMap(LightPalette.init(rawValue:)) ?? .daylight
         textSize = resolved.int("appearance.text_size") ?? Self.defaultTextSize
         font = resolved.string("appearance.font") ?? Fonts.standard
         codeFont = resolved.string("appearance.code_font") ?? "SF Mono"
@@ -598,13 +623,11 @@ final class AppSettings {
         fileWatcher = source
     }
 
-    /// The palette the app's own colours take in the dark (`NSPalette.dynamic`).
+    /// The palettes the app's own colours take, light and dark (`NSPalette.dynamic`).
     /// The colours are asked again when the appearance changes, so it is
     /// changed and put back.
     func applyPalette() {
-        let soft = darkPalette == .soft
-        guard NSPalette.soft.load(ordering: .relaxed) != soft else { return }
-        NSPalette.soft.store(soft, ordering: .relaxed)
+        guard NSPalette.choose(light: lightPalette, dark: darkPalette) else { return }
         guard let app = NSApp, !app.windows.isEmpty else { return }
         let dark = app.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         app.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)

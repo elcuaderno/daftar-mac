@@ -248,11 +248,16 @@
           {
             "what": "code in the editor in the reader's colours",
             "version": "0.41.0"
+          },
+          {
+            "what": "four more themes",
+            "version": null
           }
         ],
         "evidence": [
           "Sources/DaftarCore/SoftPalette.swift#SoftPalette",
-          "Sources/DaftarCore/CodeColours.swift#CodeColours"
+          "Sources/DaftarCore/CodeColours.swift#CodeColours",
+          "Sources/DaftarCore/PaletteTable.swift#PaletteTable"
         ]
       },
       "day-planning": {

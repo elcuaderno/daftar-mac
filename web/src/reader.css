@@ -216,6 +216,206 @@
   }
 }
 
+/* The other themes of `appearance.light_palette` (`data-light-palette`) and
+   `appearance.dark_palette` (`data-palette`); paper stays Daylight. */
+/* themes: made by palettes.mjs from palettes.json, never by hand */
+/* Albero */
+@media screen and (prefers-color-scheme: light) {
+  :root[data-light-palette="albero"] {
+    --background: #f7eedc;
+    --panel: #ece0c8;
+    --text: #32281b;
+    --text-muted: #65563f;
+    --text-faint: #65563f;
+    --rule-color: #d5c5a4;
+    --accent: #97400f;
+    --h1-color: #97400f;
+    --strong-color: #97400f;
+    --em-color: #00683f;
+    --strike-color: #32281b;
+    --code-inline: #6c5900;
+    --code-background: #ece0c8;
+    --link-color: #016372;
+    --link-external-color: #016372;
+    --quote-color: #97400f;
+    --list-marker: #97400f;
+    --done-color: #65563f;
+    --table-header-color: #97400f;
+    --table-hairline: #d5c5a4;
+    --highlight-bg: #6c5900;
+    --highlight-fg: #f7eedc;
+    --img-border: #d5c5a4;
+    --red: #b11736;
+    --orange: #97400f;
+    --yellow: #6c5900;
+    --vivid-yellow: #6c5900;
+    --spring-green: #00683f;
+    --chartreuse: #4e6100;
+    --lime-green: #00683f;
+    --blue: #00608c;
+    --aqua: #016372;
+    --purple: #784687;
+    --pink: #933b63;
+    --grey: #65563f;
+    --warm-grey: #705439;
+    --code-text: #32281b;
+    --code-keyword: #016372;
+    --code-string: #4e6100;
+    --code-literal: #784687;
+    --code-comment: #65563f;
+    --code-key: #97400f;
+    --code-punctuation: #65563f;
+  }
+}
+
+/* Nítido */
+@media screen and (prefers-color-scheme: light) {
+  :root[data-light-palette="nitido"] {
+    --background: #ffffff;
+    --panel: #f0f0f0;
+    --text: #000000;
+    --text-muted: #3f3f3f;
+    --text-faint: #3f3f3f;
+    --rule-color: #767676;
+    --accent: #7d3000;
+    --h1-color: #7d3000;
+    --strong-color: #7d3000;
+    --em-color: #005b36;
+    --strike-color: #000000;
+    --code-inline: #5e4d00;
+    --code-background: #f0f0f0;
+    --link-color: #005764;
+    --link-external-color: #005764;
+    --quote-color: #7d3000;
+    --list-marker: #7d3000;
+    --done-color: #3f3f3f;
+    --table-header-color: #7d3000;
+    --table-hairline: #767676;
+    --highlight-bg: #5e4d00;
+    --highlight-fg: #ffffff;
+    --img-border: #767676;
+    --red: #a2002c;
+    --orange: #7d3000;
+    --yellow: #5e4d00;
+    --vivid-yellow: #5e4d00;
+    --spring-green: #005b36;
+    --chartreuse: #445500;
+    --lime-green: #005b36;
+    --blue: #01547b;
+    --aqua: #005764;
+    --purple: #753188;
+    --pink: #951a5a;
+    --grey: #3f3f3f;
+    --warm-grey: #65492f;
+    --code-text: #000000;
+    --code-keyword: #005764;
+    --code-string: #445500;
+    --code-literal: #753188;
+    --code-comment: #3f3f3f;
+    --code-key: #7d3000;
+    --code-punctuation: #3f3f3f;
+  }
+}
+
+/* Carbón */
+@media screen and (prefers-color-scheme: dark) {
+  :root[data-palette="carbon"] {
+    --background: #000000;
+    --panel: #171715;
+    --text: #d9d9d3;
+    --text-muted: #a3a39b;
+    --text-faint: #75756e;
+    --rule-color: #363633;
+    --accent: #e9b87d;
+    --h1-color: #e9b87d;
+    --strong-color: #e9b87d;
+    --em-color: #a0d3ac;
+    --strike-color: #d9d9d3;
+    --code-inline: #d7c47b;
+    --code-background: #121211;
+    --link-color: #83d3e3;
+    --link-external-color: #83d3e3;
+    --quote-color: #e9b87d;
+    --list-marker: #e9b87d;
+    --done-color: #75756e;
+    --table-header-color: #e9b87d;
+    --table-hairline: #363633;
+    --highlight-bg: #d7c47b;
+    --highlight-fg: #000000;
+    --img-border: #363633;
+    --red: #df666e;
+    --orange: #e9b87d;
+    --yellow: #d7c47b;
+    --vivid-yellow: #dec172;
+    --spring-green: #8ed7ad;
+    --chartreuse: #bace89;
+    --lime-green: #a0d3ac;
+    --blue: #88cdfb;
+    --aqua: #83d3e3;
+    --purple: #deb1ec;
+    --pink: #faa8c7;
+    --grey: #a3a39b;
+    --warm-grey: #debd9f;
+    --code-text: #d9d9d3;
+    --code-keyword: #83d3e3;
+    --code-string: #bace89;
+    --code-literal: #deb1ec;
+    --code-comment: #a3a39b;
+    --code-key: #e9b87d;
+    --code-punctuation: #a3a39b;
+  }
+}
+
+/* Nítido noche */
+@media screen and (prefers-color-scheme: dark) {
+  :root[data-palette="nitido-noche"] {
+    --background: #000000;
+    --panel: #1a1a1a;
+    --text: #ffffff;
+    --text-muted: #c4c4c4;
+    --text-faint: #a0a0a0;
+    --rule-color: #8a8a8a;
+    --accent: #ffc266;
+    --h1-color: #ffc266;
+    --strong-color: #ffc266;
+    --em-color: #9ce5af;
+    --strike-color: #ffffff;
+    --code-inline: #ecd065;
+    --code-background: #141414;
+    --link-color: #6ee4fb;
+    --link-external-color: #6ee4fb;
+    --quote-color: #ffc266;
+    --list-marker: #ffc266;
+    --done-color: #a0a0a0;
+    --table-header-color: #ffc266;
+    --table-hairline: #8a8a8a;
+    --highlight-bg: #ecd065;
+    --highlight-fg: #000000;
+    --img-border: #8a8a8a;
+    --red: #fe8087;
+    --orange: #ffc266;
+    --yellow: #ecd065;
+    --vivid-yellow: #f5cc54;
+    --spring-green: #80ebb0;
+    --chartreuse: #c3df7b;
+    --lime-green: #9ce5af;
+    --blue: #a1d9ff;
+    --aqua: #6ee4fb;
+    --purple: #eebbfe;
+    --pink: #ffbad4;
+    --grey: #c4c4c4;
+    --warm-grey: #ebcaac;
+    --code-text: #ffffff;
+    --code-keyword: #6ee4fb;
+    --code-string: #c3df7b;
+    --code-literal: #eebbfe;
+    --code-comment: #c4c4c4;
+    --code-key: #ffc266;
+    --code-punctuation: #c4c4c4;
+  }
+}
+/* end of themes */
+
 html {
   background: var(--background);
 }
@@ -1252,7 +1452,7 @@ a.detected:hover { color: var(--link-color, var(--accent)); }
 
 /* Increase Contrast: the faint grey is the muted one, and lines are firmer. */
 @media (prefers-contrast: more) {
-  :root { --text-faint: var(--text-muted); --rule-color: var(--text-muted); --table-hairline: var(--text-muted); }
+  :root, :root[data-palette], :root[data-light-palette] { --text-faint: var(--text-muted); --rule-color: var(--text-muted); --table-hairline: var(--text-muted); }
   .heading-link, .fold-toggle { color: var(--text-muted); }
   /* A highlight's colour is a meaning: a line of its own kind says it too, not the hue alone. */
   mark[data-highlight] { text-decoration: underline 2px var(--highlight-bg); text-underline-offset: 0.3em; }
