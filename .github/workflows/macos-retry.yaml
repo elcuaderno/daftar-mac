@@ -1,0 +1,35 @@
+name: macos-retry
+
+# GitHub cancels a job that found no macOS runner in about 25 minutes. When the
+# newest release has such a job, its run's failed jobs are started again here,
+# at night in America, when more runners are free.
+on:
+  schedule:
+    - cron: "23 6,9 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start the release's failed macOS jobs again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The newest tag's run, of the last week, with no more than five tries.
+          since=$(date -u -d '7 days ago' +%FT%TZ)
+          run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yaml/runs?event=push&per_page=50&created=>$since" \
+            --jq '[.workflow_runs[] | select(.head_branch | test("^v[0-9]"))][0]
+              | select(.status == "completed" and .conclusion != "success" and .run_attempt < 6) | .id')
+          if [ -z "$run" ]; then echo "The newest release has nothing to start again."; exit 0; fi
+          failed=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
+            --jq '[.jobs[] | select((.labels | any(startswith("macos-"))) and (.conclusion == "failure" or .conclusion == "cancelled")) | .name] | join(", ")')
+          if [ -z "$failed" ]; then echo "What failed in run $run is not a macOS job."; exit 0; fi
+          echo "::notice::run $run: $failed"
+          gh run rerun "$run" --failed

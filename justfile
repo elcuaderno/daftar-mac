@@ -77,6 +77,38 @@ bump version:
     echo {{ version }} > VERSION
     @echo "next: commit it as its own commit, then git tag -a v{{ version }} -m 'v{{ version }}' && git push --follow-tags"
 
+# the release of the tag at HEAD, built and published from this Mac, for when GitHub has no macOS runner: CI's checks, but no attestation, and this Mac's Xcode, which can be newer than CI's
+[confirm("This publishes the release from this Mac. Go on? (y/N)")]
+release-here:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repo=elcuaderno/daftar-mac
+    tag="v{{ VERSION }}"
+    zip="Daftar-{{ VERSION }}.zip"
+    stop() { echo "error: $1" >&2; exit 1; }
+    public() { [ "$(gh release view "$tag" -R "$repo" --json isDraft -q .isDraft 2>/dev/null)" = false ]; }
+    [ -z "$(git status --porcelain)" ] || stop "the checkout has changes"
+    [ "$(gh api "repos/$repo/commits/$tag" --jq .sha)" = "$(git rev-parse HEAD)" ] || stop "HEAD is not $tag on GitHub"
+    ! public || stop "$tag is public already"
+    just test
+    just app
+    test -s {{ APP }}/Contents/Resources/Metadata.appintents/extract.actionsdata || stop "the app has no App Intents metadata"
+    codesign --verify --strict {{ APP }}
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    ditto -c -k --keepParent {{ APP }} "$work/$zip"
+    cd "$work"
+    shasum -a 256 "$zip" > "$zip.sha256"
+    # CI may have found a runner meanwhile.
+    ! public || stop "$tag is public already"
+    gh release view "$tag" -R "$repo" >/dev/null 2>&1 || gh release create "$tag" -R "$repo" --draft --verify-tag --title "$tag" --generate-notes
+    gh release upload "$tag" "$zip" "$zip.sha256" -R "$repo" --clobber
+    want=$(cut -d' ' -f1 "$zip.sha256")
+    [ "$(gh release view "$tag" -R "$repo" --json assets -q ".assets[] | select(.name == \"$zip\") | .digest")" = "sha256:$want" ] || stop "the zip on the release is not the one built here; it is still a draft"
+    gh release edit "$tag" -R "$repo" --draft=false --latest
+    # The tap's own bump moves the cask.
+    gh workflow run bump.yaml -R elcuaderno/homebrew-tap
+
 # the command table, copied from the sibling daftar-linux checkout's docs/specs/commands.json
 commands:
     test -f ../daftar-linux/docs/specs/commands.json
