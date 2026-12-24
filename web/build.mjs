@@ -33,6 +33,17 @@ await build({
   legalComments: "eof",
 });
 
+// The editor colours code blocks with the reader's highlighter, in JavaScriptCore.
+await build({
+  entryPoints: ["src/editor-code.js"],
+  bundle: true,
+  minify: true,
+  format: "iife",
+  target: "safari17",
+  outfile: `${out}/editor-code.js`,
+  legalComments: "eof",
+});
+
 // Mermaid is most of the weight, and most notes have no diagram: the page
 // loads it the first time a note needs it.
 await build({

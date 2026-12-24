@@ -830,6 +830,16 @@ enum NSPalette {
     static let mint = dynamic(dark: 0xB8FFD0, light: 0x0A7A48)
     static let warmGrey = dynamic(dark: 0xB09070, light: 0x7A5A3A)
 
+    /// The colours of code, the reader's `--code-…`: one object each, so an
+    /// editor can see that a letter has its colour already.
+    static func code(_ role: CodeColours.Role) -> NSColor { codeRoles[role] ?? text }
+    private static let codeRoles: [CodeColours.Role: NSColor] = [
+        .keyword: dynamic(dark: 0x80E5FF, light: 0x00707A), .string: dynamic(dark: 0xA0FF40, light: 0x527000),
+        .literal: dynamic(dark: 0xF0A0F0, light: 0x8040A0), .comment: dynamic(dark: 0xA8A8A0, light: 0x6A6A62),
+        .key: dynamic(dark: 0xFFB040, light: 0xA85200), .punctuation: dynamic(dark: 0xD0D0D0, light: 0x6A6A62),
+        .deletion: dynamic(dark: 0xFF7088, light: 0xC01030),
+    ]
+
     /// The colours of the palette as pairs, so a tint can be made of each.
     private static let pairs: [String: (UInt32, UInt32)] = [
         "orange": (0xFFB040, 0xA85200), "aqua": (0x80E5FF, 0x00707A), "pink": (0xFF69B4, 0xB02A70),

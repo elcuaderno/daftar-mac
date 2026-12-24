@@ -371,34 +371,96 @@ extension EditorController {
         }
     }
 
-    /// The colours of a code line, by the language its fence names; when
-    /// the fence is above what is being styled, it is found once.
-    private func colourCode(_ r: NSRange, in storage: NSTextStorage, text: NSString, language: inout String?) {
-        if language == nil {
-            // Up from the line to its fence.
-            var start = text.lineRange(for: NSRange(location: r.location, length: 0)).location
-            var found = ""
-            var lines = 0
-            while start > 0, lines < 5000 {
-                let above = text.lineRange(for: NSRange(location: start - 1, length: 0))
-                let line = text.substring(with: above).trimmingCharacters(in: CharacterSet(charactersIn: "> \t\n"))
-                if line.hasPrefix("```") || line.hasPrefix("~~~") {
-                    found = line.trimmingCharacters(in: CharacterSet(charactersIn: "`~ ")).split(separator: " ").first.map(String.init) ?? ""
-                    break
+    /// The reader's highlighter; nil only when its script is missing.
+    static let codeHighlighter: CodeColours? = Resources.reader
+        .flatMap { try? String(contentsOf: $0.appending(path: "editor-code.js"), encoding: .utf8) }
+        .flatMap(CodeColours.init(script:))
+
+    /// The language the fence above [r] names, and the lines between it and its closing fence.
+    private func codeBlock(around r: NSRange, in text: NSString) -> (language: String, body: NSRange) {
+        var start = text.lineRange(for: NSRange(location: r.location, length: 0)).location
+        var lines = 0
+        while start > 0, lines < 5000 {
+            let above = text.lineRange(for: NSRange(location: start - 1, length: 0))
+            let line = text.substring(with: above).trimmingCharacters(in: CharacterSet(charactersIn: "> \t\n"))
+            if line.hasPrefix("```") || line.hasPrefix("~~~") {
+                let state = blockStates.state(before: start, in: text)
+                var body = Self.isFence(state) ? fenceBody(after: above, state: state, in: text) : text.lineRange(for: r)
+                // Without the closing fence, which `fenceBody` has.
+                if NSMaxRange(body) > body.location {
+                    let last = text.lineRange(for: NSRange(location: NSMaxRange(body) - 1, length: 0))
+                    if last.location >= body.location, !Self.isFence(blockStates.state(before: NSMaxRange(last), in: text)) { body.length = last.location - body.location }
                 }
-                start = above.location
-                lines += 1
+                return (line.trimmingCharacters(in: CharacterSet(charactersIn: "`~ ")).split(separator: " ").first.map(String.init) ?? "", body)
             }
-            language = found
+            start = above.location
+            lines += 1
         }
-        let colours: [CodeTokens.Kind: NSColor] = [
-            .comment: NSPalette.secondaryText, .string: NSPalette.named("chartreuse"), .number: NSPalette.named("purple"), .keyword: NSPalette.named("pink"),
-        ]
-        for token in CodeTokens.tokens(in: text.substring(with: r), language: language ?? "") {
-            let at = NSRange(location: r.location + token.range.location, length: token.range.length)
-            guard NSMaxRange(at) <= storage.length, let colour = colours[token.kind] else { continue }
-            storage.addAttribute(.foregroundColor, value: colour, range: at)
+        return ("", text.lineRange(for: r))
+    }
+
+    /// The colours of the code lines [lines]. A block is coloured whole, as
+    /// the reader does: a quote typed in one line changes the lines under
+    /// it. A block in a language no grammar knows, or a very long one, has
+    /// each of its lines coloured on its own.
+    private func colourCode(_ lines: [NSRange], in storage: NSTextStorage, text: NSString) {
+        var block: (language: String, body: NSRange)?
+        var whole = false
+        for r in lines {
+            if block.map({ NSLocationInRange(r.location, $0.body) }) != true {
+                let found = codeBlock(around: r, in: text)
+                block = found
+                whole = false
+                if found.body.length <= CodeColours.longest,
+                    let spans = Self.codeHighlighter?.spans(in: code(of: found.body, in: text), language: found.language)
+                {
+                    paint(spans, over: found.body, in: storage)
+                    whole = true
+                }
+            }
+            guard !whole else { continue }
+            for token in CodeTokens.tokens(in: text.substring(with: r), language: block?.language ?? "") {
+                let at = NSRange(location: r.location + token.range.location, length: token.range.length)
+                guard NSMaxRange(at) <= storage.length else { continue }
+                let role: CodeColours.Role = switch token.kind {
+                case .comment: .comment
+                case .string: .string
+                case .number: .literal
+                case .keyword: .keyword
+                }
+                storage.addAttribute(.foregroundColor, value: NSPalette.code(role), range: at)
+            }
         }
+    }
+
+    /// The lines of a block as code: in a quote or a callout, the `>` of
+    /// each line is a space, so that every letter keeps its place.
+    private func code(of body: NSRange, in text: NSString) -> String {
+        let written = text.substring(with: body)
+        let fence = text.lineRange(for: NSRange(location: max(0, body.location - 1), length: 0))
+        guard text.substring(with: fence).drop(while: { $0 == " " || $0 == "\t" }).hasPrefix(">") else { return written }
+        return written.replacing(/(?m)^[ \t]*(?:>[ \t]?)+/) { String(repeating: " ", count: $0.output.utf16.count) }
+    }
+
+    /// Gives [body] the colours of [spans], and the text's colour between
+    /// them. Only what changed is touched: an attribute that is set again
+    /// has its line laid out again.
+    private func paint(_ spans: [CodeColours.Span], over body: NSRange, in storage: NSTextStorage) {
+        func fill(_ range: NSRange, _ colour: NSColor) {
+            guard range.length > 0, NSMaxRange(range) <= storage.length else { return }
+            var same = NSRange()
+            let now = storage.attribute(.foregroundColor, at: range.location, longestEffectiveRange: &same, in: range) as? NSColor
+            if now === colour, same == range { return }
+            storage.addAttribute(.foregroundColor, value: colour, range: range)
+        }
+        var at = body.location
+        for span in spans {
+            let start = body.location + span.range.location
+            fill(NSRange(location: at, length: start - at), NSPalette.text)
+            fill(NSRange(location: start, length: span.range.length), NSPalette.code(span.role))
+            at = start + span.range.length
+        }
+        fill(NSRange(location: at, length: NSMaxRange(body) - at), NSPalette.text)
     }
 
     /// A quote's line, marked for its bar; a callout's, for its panel in
@@ -469,8 +531,8 @@ extension EditorController {
             }
             return Fonts.heading(size: heading.size, level: heading.level, italic: italic)
         }
-        // The language of the code block being styled, from its fence.
-        var language: String?
+        /// The lines of code, coloured last: a block takes its colours whole.
+        var code: [NSRange] = []
         for span in spans {
             let r = span.range
             guard NSMaxRange(r) <= storage.length else { continue }
@@ -494,7 +556,16 @@ extension EditorController {
             case .bold:
                 storage.addAttributes([.font: emphasis(r, italic: false), .foregroundColor: NSPalette.strong], range: r)
             case .italic:
-                storage.addAttributes([.font: emphasis(r, italic: true)], range: r)
+                // Slanted and in its colour: Persian has no slanted letters, so there the colour is all that shows it.
+                // Bold, a link and code in it keep theirs, and on a highlight it is in the text's.
+                storage.addAttribute(.font, value: emphasis(r, italic: true), range: r)
+                guard !highlights.contains(where: { NSIntersectionRange($0, r).length == r.length }) else { continue }
+                let plain = [NSPalette.text, NSPalette.heading1]
+                var pieces: [NSRange] = []
+                storage.enumerateAttribute(.foregroundColor, in: r) { colour, piece, _ in
+                    if plain.contains(where: { $0 === colour as? NSColor }) { pieces.append(piece) }
+                }
+                for piece in pieces { storage.addAttribute(.foregroundColor, value: NSPalette.italic, range: piece) }
             case .strike:
                 storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: r)
             case .highlight:
@@ -508,12 +579,11 @@ extension EditorController {
                 storage.addAttribute(.font, value: block, range: r)
                 // The whole lines with their breaks: a block is one run, one panel.
                 storage.addAttributes([.paragraphStyle: codeParagraph, NoteTextView.codeBlock: true], range: text.lineRange(for: r))
-                colourCode(r, in: storage, text: text, language: &language)
+                code.append(r)
             case .fence:
                 // The fence line in its language's colour, as the reader's label.
                 let name = text.substring(with: r).trimmingCharacters(in: CharacterSet(charactersIn: "`~> \t\n"))
                     .split(separator: " ").first.map(String.init) ?? ""
-                language = name
                 let color = NSPalette.named(NSPalette.languageColor(name))
                 storage.addAttributes([.font: block, .foregroundColor: color], range: r)
                 storage.addAttributes([.paragraphStyle: codeParagraph, NoteTextView.codeBlock: true], range: text.lineRange(for: r))
@@ -590,6 +660,7 @@ extension EditorController {
                 storage.addAttributes([.foregroundColor: NSPalette.muted, .font: Fonts.text(size: fontSize * 0.85)], range: r)
             }
         }
+        colourCode(code, in: storage, text: text)
         // The tables of these lines that are drawn as grids, once their marks are hidden.
         let tables = store.settings.livePreview ? tables(touching: range, text: text) : []
         lineUpTables(in: range, of: storage, text: text, mono: mono, grids: tables.compactMap { $0.grid?.range })

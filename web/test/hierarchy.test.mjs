@@ -82,6 +82,8 @@ test("markers, table headers and the bars of quotes and embeds are quiet", () =>
   }
   // What can be clicked or must be seen keeps its colour.
   assert.equal(styleOf("strong").color, "var(--strong-color)");
+  // Persian has no slanted letters: the colour is what shows italic.
+  assert.equal(styleOf("em").color, "var(--em-color)");
   assert.equal(styleOf("a.internal-link").color, "var(--link-color)");
   assert.equal(styleOf("a.internal-link.embed-title").color, "var(--accent)");
   // A tag's words are its colour taken a little toward the text, to read on its tint (readability.test.mjs).
