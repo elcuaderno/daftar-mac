@@ -6,6 +6,12 @@ on:
     tags: ["v*"]
   pull_request:
 
+# A new push to a pull request stops the run of the one before it: macOS
+# runners are few. A push to main or a tag has a group of its own.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 # A job that needs more says so itself.
 permissions:
   contents: read
@@ -39,7 +45,34 @@ jobs:
           take "$branch" || take main
       - run: node "$RUNNER_TEMP/daftar-linux/tools/features.mjs" check .
 
+  changes:
+    # Whether `test` has something new to test: macOS runners are few. A pull
+    # request and a tag always have. On main, the merge of a pull request was
+    # tested there, and a release's commit is tested by its tag.
+    runs-on: ubuntu-latest
+    outputs:
+      test: ${{ steps.test.outputs.needed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: test
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          needed=true
+          if [ "$GITHUB_REF" = refs/heads/main ] && git cat-file -e "$BEFORE^{commit}"; then
+            # Only merges on main's own line since the last push.
+            [ -z "$(git rev-list --first-parent --no-merges "$BEFORE..HEAD")" ] && needed=false
+            git diff --quiet "$BEFORE" HEAD -- VERSION || needed=false
+          fi
+          echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    # Not 'false', so a `changes` that failed never leaves a tag untested.
+    if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,7 +116,7 @@ jobs:
           git -C "$RUNNER_TEMP/specs" sparse-checkout set docs/specs/cases
           echo "SPEC_CASES=$RUNNER_TEMP/specs/docs/specs/cases" >> "$GITHUB_ENV"
       - run: just test
-      # The release's build, on every push, so a tag never finds it broken:
+      # The release's build, on every pull request, so a tag never finds it broken:
       # 0.35.0's failed only at its release, when Xcode 26's compiler read the
       # App Intents protocol list as malformed. The actions of Shortcuts and
       # Spotlight must be in the bundle.
@@ -171,6 +204,12 @@ jobs:
           }
           tag="$GITHUB_REF_NAME"
           zip="Daftar-${tag#v}.zip"
+          # Already public: `just release-here` made it while there was no
+          # runner. Its zip is the one the cask names, so it stays.
+          if [ "$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
+            echo "::notice::$tag is public already; nothing is uploaded"
+            exit 0
+          fi
           # A create that made the release and then failed is not made twice.
           draft() { gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --verify-tag --title "$tag" --generate-notes; }
           retry draft
