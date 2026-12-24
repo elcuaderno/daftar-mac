@@ -5,7 +5,7 @@
 import MarkdownIt from "markdown-it";
 import footnote from "markdown-it-footnote";
 import katex from "katex";
-import hljs from "highlight.js/lib/common";
+import { highlightCode } from "./code.js";
 import { sanitizeHtml, cleanAddress, schemeOf } from "./sanitize.js";
 import { isPersianText } from "./jalali.js";
 
@@ -985,16 +985,7 @@ function lineAttribute(token) {
 
 function fences(md) {
   md.options.highlight = (code, lang) => {
-    if (lang && hljs.getLanguage(lang)) {
-      return remembered(`\u0000${lang}\u0000${code}`, () => {
-        try {
-          return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
-        } catch (error) {
-          return "";
-        }
-      });
-    }
-    return "";
+    return lang ? remembered(`\u0000${lang}\u0000${code}`, () => highlightCode(code, lang)) : "";
   };
   const base = md.renderer.rules.fence;
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {

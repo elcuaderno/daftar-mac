@@ -52,6 +52,7 @@
      text: on the tint the palette's own grey falls under 4.5:1. */
   --muted-on-tint: color-mix(in srgb, var(--text-muted) 70%, var(--text));
   --strong-on-tint: color-mix(in srgb, var(--strong-color) 85%, var(--text));
+  --em-on-tint: color-mix(in srgb, var(--em-color) 85%, var(--text));
   /* Red for words (no match, not in the vault, a mistake in a diagram or in
      TeX), taken toward the text: naz's own red is 3.6:1 on the panel. */
   --error-ink: color-mix(in srgb, var(--red) 70%, var(--text));
@@ -295,6 +296,10 @@ h5, h6 { font-size: 0.82em; }
 :is(h1, h2, h3, h4, h5, h6) + :is(h2, h3, h4, h5, h6) { margin-top: 0.4em; }
 .folded-away + :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.1em; }
 strong { font-weight: 650; color: var(--strong-color); }
+/* Persian has no slanted letters: there the colour is all that shows a word
+   is italic. In bold and in a link it takes theirs. */
+em { color: var(--em-color); }
+strong em, a em { color: inherit; }
 
 p, ul, ol, table, pre, blockquote, .callout { margin: 0 0 1em; }
 /* A paragraph's last line is never one short word alone, and a heading of
@@ -304,9 +309,9 @@ p, li { text-wrap: pretty; }
    32% naz's light words lost their contrast on the bright tints, and
    Daylight's tints were muddy. */
 mark { background: color-mix(in oklch, var(--highlight-bg) var(--mark-tint), transparent); color: inherit; border-radius: 3px; padding: 0.05em 0.15em; --text-muted: var(--text); }
-/* On the tint, bold words, links and muted words fell under 4.5:1 in their
+/* On the tint, bold and italic words, links and muted words fell under 4.5:1 in their
    own colours: they take the text's, and keep the weight and an underline. */
-mark strong, mark a:not(.tag) { color: inherit; }
+mark strong, mark em, mark a:not(.tag) { color: inherit; }
 mark a:not(.tag) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
 mark a.internal-link:not(.attachment) { text-decoration-color: currentColor; }
 /* A tag's own tint on a third ground read in no mix: here its colour is its outline. */
@@ -413,6 +418,7 @@ img { max-width: 100%; border-radius: 6px; border: 1px solid var(--img-border); 
   /* Muted and bold words (a footnote, a date, a done task) on the tint. */
   --text-muted: var(--muted-on-tint);
   --strong-color: var(--strong-on-tint);
+  --em-color: var(--em-on-tint);
   /* A late date, a tag or a highlight on the callout's tint and its own. */
   --chip-ink: 45%;
   --mark-tint: 20%;
@@ -491,11 +497,11 @@ pre.mermaid.mermaid-error { color: var(--error-ink); text-align: left; }
 
 /* Code colours: Daftar's `CodeHighlighter` roles. */
 pre code { color: var(--code-text); }
-.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type, .hljs-title { color: var(--code-keyword); }
+.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type, .hljs-title, .hljs-name { color: var(--code-keyword); }
 .hljs-string, .hljs-template-string, .hljs-regexp, .hljs-addition { color: var(--code-string); }
 .hljs-number, .hljs-literal, .hljs-symbol { color: var(--code-literal); }
 .hljs-comment, .hljs-quote { color: var(--code-comment); font-style: italic; }
-.hljs-attr, .hljs-attribute, .hljs-property, .hljs-meta, .hljs-section, .hljs-variable { color: var(--code-key); }
+.hljs-attr, .hljs-attribute, .hljs-property, .hljs-meta, .hljs-section, .hljs-variable, .hljs-template-variable { color: var(--code-key); }
 .hljs-punctuation, .hljs-operator { color: var(--code-punctuation); }
 .hljs-deletion { color: var(--red); }
 

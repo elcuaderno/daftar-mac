@@ -30,7 +30,7 @@ function ground(palette, vars, ...layers) {
 }
 
 /** What a highlight can hold, by the rules that colour each: every one reads on the tint. A tag has no ground of its own there. */
-const inMark = { words: "mark", bold: "mark strong", "a link": "mark a:not(.tag)", "a tag": "mark a.tag" };
+const inMark = { words: "mark", bold: "mark strong", italic: "mark em", "a link": "mark a:not(.tag)", "a tag": "mark a.tag" };
 
 function markReads(colour, name, vars, on, where) {
   for (const [what, selector] of Object.entries(inMark)) {
@@ -71,6 +71,7 @@ for (const kind of kinds) {
       reads(`a link in ${kind}`, words(vars, "a", "a.internal-link"), tint, name);
       reads(`a web link in ${kind}`, words(vars, "a"), tint, name);
       reads(`bold in ${kind}`, words(vars, "strong"), tint, name);
+      reads(`italic in ${kind}`, words(vars, "em"), tint, name);
       reads(`code in ${kind}`, words(vars, "code"), ground(palette, vars, [".callout"], [".callout :not(pre) > code"]), name);
       reads(`a done task in ${kind}`, words(vars, "li.task-list-item.is-checked > .task-line"), tint, name);
     }
@@ -231,9 +232,9 @@ test("a task's words and marks read", () => {
   }
 });
 
-test("headings and bold read on the page", () => {
+test("headings, bold and italic read on the page", () => {
   for (const [name, palette] of Object.entries(palettes)) {
     const vars = scope(palette);
-    for (const level of ["h1", "h2", "h3", "h4", "h5", "h6", ".inline-title", "strong"]) reads(level, words(vars, level), page(palette), name);
+    for (const level of ["h1", "h2", "h3", "h4", "h5", "h6", ".inline-title", "strong", "em"]) reads(level, words(vars, level), page(palette), name);
   }
 });

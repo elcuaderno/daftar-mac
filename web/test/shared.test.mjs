@@ -10,8 +10,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 const here = new URL("../", import.meta.url);
 const others = ["daftar-mac", "daftar-linux"].map((name) => new URL(`../../${name}/web/`, here)).filter((other) => other.href !== here.href && existsSync(new URL("src/reader.js", other)));
 
-/** The Quick Look extension is the Mac's alone. */
-const OWN = new Set(["src/quicklook.js", "test/quicklook.test.mjs"]);
+/** The Quick Look extension and the editor's code colours are the Mac's alone. */
+const OWN = new Set(["src/quicklook.js", "src/editor-code.js", "test/quicklook.test.mjs"]);
 const under = (root, folder) => readdirSync(new URL(folder, root), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? under(root, `${folder}/${entry.name}`) : [`${folder}/${entry.name}`]));
 const files = (root) => ["src", "test"].flatMap((folder) => under(root, folder)).filter((file) => !OWN.has(file)).sort();
 /** A file's bytes as they are, one letter a byte: a font is no text. */

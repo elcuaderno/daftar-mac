@@ -244,10 +244,15 @@
           {
             "what": "the calm look",
             "version": "0.39.0"
+          },
+          {
+            "what": "code in the editor in the reader's colours",
+            "version": null
           }
         ],
         "evidence": [
-          "Sources/DaftarCore/SoftPalette.swift#SoftPalette"
+          "Sources/DaftarCore/SoftPalette.swift#SoftPalette",
+          "Sources/DaftarCore/CodeColours.swift#CodeColours"
         ]
       },
       "day-planning": {
