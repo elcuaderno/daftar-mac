@@ -62,14 +62,19 @@ final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
                0x707080, 0xFF7088, 0x20FFA0, 0xFFE040, 0x60D8FF, 0xFF69B4, 0xB8FFD0, 0xF5F5F0]
             : [0x2A2A28, 0xC01030, 0x5A7A00, 0x8A6A00, 0x0070A0, 0x8040A0, 0x00707A, 0x6A6A62,
                0x4A4A46, 0xC01030, 0x0A7A48, 0xA85200, 0x0070A0, 0xB02A70, 0x00707A, 0x2A2A28]
-        view.installColors(palette.map(themed).map { value in
-            SwiftTerm.Color(
-                red8: UInt16((value >> 16) & 0xFF), green8: UInt16((value >> 8) & 0xFF), blue8: UInt16(value & 0xFF))
-        })
+        view.installColors(palette.map { Self.terminalColor(themed($0)) })
         view.nativeBackgroundColor = Self.color(themed(dark ? 0x282826 : 0xEFEDE6))
         view.nativeForegroundColor = Self.color(themed(dark ? 0xF5F5F0 : 0x2A2A28))
         view.caretColor = Self.color(themed(dark ? 0xFFB040 : 0xA85200))
         view.selectedTextBackgroundColor = Self.color(themed(dark ? 0x4A4A4A : 0xD8D5CC))
+    }
+
+    // A function of its own, with its types said: inside the map, the compiler of CI gave up on it.
+    private static func terminalColor(_ value: UInt32) -> SwiftTerm.Color {
+        let red = UInt16((value >> 16) & 0xFF)
+        let green = UInt16((value >> 8) & 0xFF)
+        let blue = UInt16(value & 0xFF)
+        return SwiftTerm.Color(red8: red, green8: green, blue8: blue)
     }
 
     private static func color(_ value: UInt32) -> NSColor {
