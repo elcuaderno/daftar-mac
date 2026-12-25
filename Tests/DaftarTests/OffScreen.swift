@@ -22,6 +22,10 @@ final class TestWindow: NSWindow {
         super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
         animationBehavior = .none
     }
+
+    /// Where it was put: AppKit moves a window with a title bar onto the
+    /// screen, and a row under the person's pointer there chose itself.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// A SwiftUI view drawn off screen into a bitmap.
