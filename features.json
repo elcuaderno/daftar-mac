@@ -282,6 +282,14 @@
           "Sources/DaftarCore/BaseExpression.swift#deepest"
         ]
       },
+      "tonights-read": {
+        "state": "unreleased",
+        "evidence": [
+          "Sources/DaftarCore/TonightsRead.swift#TonightsRead",
+          "Sources/DaftarUI/HomeView.swift#TonightCard",
+          "Sources/DaftarUI/Notifier.swift#tonightsNotes"
+        ]
+      },
       "agent-scope": {
         "state": "not planned"
       },

@@ -14,8 +14,9 @@ import Foundation
 ///
 /// Two more kinds ring on other conditions (`docs/specs/more-vault-settings.md`,
 /// section 5): `query`, a Tasks query that has open tasks, and `quiet_days`,
-/// a note that has not changed for that many days. `days` keeps any rule to
-/// some days of the week.
+/// a note that has not changed for that many days. A fourth, `tonight = true`
+/// (`docs/specs/tonights-read.md`), rings with the note to read tonight.
+/// `days` keeps any rule to some days of the week.
 public struct NotificationRule: Sendable, Equatable {
     /// The section every rule is under, with its id after the dot.
     static let section = "notifications.rules"
@@ -23,7 +24,7 @@ public struct NotificationRule: Sendable, Equatable {
     /// The keys of a rule, and what a vault's value of each must be.
     static let kinds: [String: ResolvedSettings.Kind] = [
         "note": .path, "heading": .text, "at": .clock, "title": .text, "message": .text,
-        "days": .strings, "query": .strings, "quiet_days": .int(1...3650),
+        "days": .strings, "query": .strings, "quiet_days": .int(1...3650), "tonight": .bool,
     ]
 
     /// What makes a rule ring.
@@ -34,13 +35,15 @@ public struct NotificationRule: Sendable, Equatable {
         case query([String])
         /// The note has not changed for this many days.
         case quiet(Int)
+        /// There is a note to read tonight.
+        case tonight
     }
 
     /// The names of the days in `days`, Monday first.
     static let dayNames = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
     public var id: String
-    /// The note's path in the vault.
+    /// The note's path in the vault; empty for a query and a tonight rule, which name none.
     public var note: String
     /// A moment.js format of the day's heading.
     public var heading: String
@@ -80,8 +83,8 @@ public struct NotificationRule: Sendable, Equatable {
         func said(_ name: String) -> String? { key(name).flatMap { !$0.trimmingCharacters(in: .whitespaces).isEmpty && oneLine($0) ? $0 : nil } }
         let name = { (key: String) in "\(section).\(id).\(key)" }
         guard let at = key("at").flatMap(minutes) else { return nil }
-        // Exactly one of `heading`, `query` and `quiet_days`.
-        let present = ["heading", "query", "quiet_days"].filter { settings[name($0)] != nil }
+        // Exactly one of `heading`, `query`, `quiet_days` and `tonight`.
+        let present = ["heading", "query", "quiet_days", "tonight"].filter { settings[name($0)] != nil }
         guard present.count == 1 else { return nil }
         var days: Set<Int>?
         if settings[name("days")] != nil {
@@ -96,6 +99,9 @@ public struct NotificationRule: Sendable, Equatable {
         case "query":
             guard let lines = settings.strings(name("query")), !lines.isEmpty, lines.allSatisfy(oneLine) else { return nil }
             return NotificationRule(id: id, note: "", heading: "", at: at, title: title, message: message, kind: .query(lines), days: days)
+        case "tonight":
+            guard settings.bool(name("tonight")) == true else { return nil }
+            return NotificationRule(id: id, note: "", heading: "", at: at, title: title, message: message, kind: .tonight, days: days)
         case "quiet_days":
             guard let note, Vault.holds(note, in: root), let count = settings.int(name("quiet_days")), (1...3650).contains(count) else { return nil }
             return NotificationRule(id: id, note: note, heading: "", at: at, title: title, message: message, kind: .quiet(count), days: days)
@@ -141,10 +147,11 @@ public struct NotificationRule: Sendable, Equatable {
         return !NoteParser.parse(text).headings.contains { $0.text.trimmingCharacters(in: .whitespaces).hasPrefix(expected) }
     }
 
-    /// The alert's title: the rule's with no Markdown marks, else the note's name, else (a query) "Tasks".
+    /// The alert's title: the rule's with no Markdown marks, else the kind's own (a query's "Tasks"), else the note's name.
     public var alertTitle: String {
         if let title { return TaskText.plain(title) }
         if case .query = kind { return "Tasks" }
+        if kind == .tonight { return "Tonight's read" }
         let name = note.split(separator: "/").last.map(String.init) ?? note
         return name.hasSuffix(".md") ? String(name.dropLast(3)) : name
     }
@@ -164,6 +171,11 @@ public struct NotificationRule: Sendable, Equatable {
     /// nil, that the note is not there.
     public func body(quietFor days: Int?) -> String {
         message.map(TaskText.plain) ?? days.map { "No change for \($0) days" } ?? "No such note: \(note)"
+    }
+
+    /// A tonight rule's body: the title of the note to read and its minutes.
+    public func body(tonight note: TonightsNote) -> String {
+        message.map(TaskText.plain) ?? "\(note.title) · \(note.minutes) min"
     }
 
     /// Whether the rule rings on [day]'s day of the week.

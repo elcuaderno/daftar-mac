@@ -122,6 +122,8 @@ final class AppSettings {
     private(set) var workSettings = WorkSettings()
     /// `[folders."<folder>"]`: a note's direction, folding and template by its folder.
     private(set) var folderRules = FolderRules()
+    /// `[tonight]`: where the note to read tonight comes from, and how long it may be.
+    private(set) var tonight = TonightsRead()
     var shell: String { didSet { write("terminal.shell", .string(shell)) } }
     var vimMode: Bool { didSet { write("editor.vim_mode", .bool(vimMode)) } }
     var livePreview: Bool { didSet { write("editor.live_preview", .bool(livePreview)) } }
@@ -420,6 +422,8 @@ final class AppSettings {
         if work != workSettings { workSettings = work }
         let folders = FolderRules(resolved)
         if folders != folderRules { folderRules = folders }
+        let tonight = TonightsRead(settings: resolved)
+        if tonight != self.tonight { self.tonight = tonight }
         shell = resolved.string("terminal.shell") ?? ""
         vimMode = resolved.bool("editor.vim_mode") ?? false
         livePreview = resolved.bool("editor.live_preview") ?? true

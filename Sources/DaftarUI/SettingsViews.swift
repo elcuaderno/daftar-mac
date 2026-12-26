@@ -631,7 +631,7 @@ enum SettingsFooters {
             "Your Neovim owns the buffer and writes the file; the editor shows it, with its colours, images and right-to-left text. Your config sees g:daftar = 1. ⌘ shortcuts stay with the app. The cursor moves as in Neovide; an Option key that is Meta sends <M-x> to Neovim and no longer types å or €. Reduce Motion stops the slide and the effects."
         case (.notifications, "Meetings"): "Meetings come from the week notes in Calendar/, which Daftar on the phone writes."
         case (.notifications, "Rules"):
-            "A rule is a [notifications.rules.<id>] section of the settings file or the vault's .daftar.toml: at a time each day, an alert when a note has no heading for today, when a Tasks query has open tasks (query), or when a note has not changed for some days (quiet_days)."
+            "A rule is a [notifications.rules.<id>] section of the settings file or the vault's .daftar.toml: at a time each day, an alert when a note has no heading for today, when a Tasks query has open tasks (query), when a note has not changed for some days (quiet_days), or with the note to read tonight (tonight = true)."
         case (.capture, "Capture"):
             "The shortcut opens the capture panel from any app; it is written as ctrl+opt+n, cmd+shift+space or f13, and empty turns it off. “daily” is today's note, as \(CommandTable.mac("go.periodic-note").key) opens it; a path such as Inbox.md names one note. The heading may hold the day, ## {{date:YYYY-MM-DD}}, so one note gets a section for each day. Return adds the line, ⌘↩ adds it as a task."
         case (.capture, "Scratchpad"):
@@ -658,7 +658,7 @@ enum SettingsFooters {
         case (.files, "Search by meaning"):
             "“By meaning” under the search and “Related notes” in the inspector, with daftar-cli's model on this Mac. The model (531 MB) is downloaded once, when you ask."
         case (.home, "Home page"):
-            "The picture fills the page a window or a pane shows with no note open. PNG, JPEG, HEIC or WebP. A picture in the vault is kept as its path in the vault."
+            "The picture fills the page a window or a pane shows with no note open. PNG, JPEG, HEIC or WebP. A picture in the vault is kept as its path in the vault. Tonight's read is a card with one note a night, from the folders of [tonight] in the vault's .daftar.toml."
         case (.home, "Sidebar"): "A row can be hidden, never moved. A hidden area keeps its place in the focus's menu and the palette."
         case (.concepts, "Concepts"):
             "A note with a type in its properties is a concept, as the Open Knowledge Format has it: the inspector shows who confirmed it and whether it is stale, and Mark as Verified adds your name and the time."
