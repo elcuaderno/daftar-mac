@@ -57,6 +57,17 @@ import Testing
         #expect(seen.spotlight > spotlight)
     }
 
+    /// Another note asked for tonight: the alert of a tonight rule has to name it too.
+    @Test func anotherReadPlansTheAlertsAgain() async throws {
+        let seen = Seen()
+        let follower = follower(seen)
+        follower.follow(store)
+        for _ in 0..<100 where seen.plans < 1 { try await Task.sleep(for: .milliseconds(50)) }
+        store.tonight.another()
+        for _ in 0..<100 where seen.plans < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(seen.plans == 2)
+    }
+
     @Test func theBadgesSwitchShowsAtOnce() async throws {
         let seen = Seen()
         let follower = follower(seen)

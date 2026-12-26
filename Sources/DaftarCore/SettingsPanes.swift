@@ -188,6 +188,7 @@ public enum SettingsPanes {
         listed(.home, "Home page", "home.greeting", "Greeting"),
         listed(.home, "Home page", "home.clock", "Clock"),
         listed(.home, "Home page", "home.show", "Parts shown"),
+        listed(.home, "Home page", "tonight", "Tonight's read", ["reading", "habit", "article", "random"]),
         row(.home, "Tabs", "home.new_tab", "A new tab shows Home", []),
         row(.home, "Sidebar", "sidebar.hidden", "Shown in the sidebar", ["hide", "places"]),
         row(.home, "Sidebar", "sidebar.tags_folded", "Tags start folded", ["tags"]),

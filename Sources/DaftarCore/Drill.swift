@@ -357,8 +357,12 @@ public struct DrillState: Sendable, Equatable {
     static func hash(_ root: URL) -> String {
         var path = root.path(percentEncoded: false)
         while path.count > 1, path.hasSuffix("/") { path.removeLast() }
-        let value = path.utf8.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x0000_0100_0000_01b3 }
-        return String(format: "%016llx", value)
+        return String(format: "%016llx", fnv(path))
+    }
+
+    /// FNV-1a of [text]'s bytes, 64 bits, as `reading_places::fnv` in daftar-linux.
+    static func fnv(_ text: String) -> UInt64 {
+        text.utf8.reduce(0xcbf2_9ce4_8422_2325) { ($0 ^ UInt64($1)) &* 0x0000_0100_0000_01b3 }
     }
 
     /// The state in [file]; empty when there is none or it cannot be read.

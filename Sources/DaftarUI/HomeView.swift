@@ -38,6 +38,13 @@ struct HomeView: View {
                 VStack(spacing: compact ? 14 : 22) {
                     if settings.showTime || settings.showGreeting { clock }
                     if settings.showSearch { search }
+                    if let note = store.tonight.note {
+                        TonightCard(note: note) {
+                            model.open(note.path, in: pane, store: store)
+                        } another: {
+                            store.tonight.another()
+                        }
+                    }
                     lists
                     if settings.showQuote, !compact, let quote { quoteCard(quote) }
                 }
@@ -61,6 +68,13 @@ struct HomeView: View {
         .onAppear {
             store.refreshBeautitab()
             quote = store.beautitab.quotes.randomElement()
+        }
+        // Again when the vault, `[tonight]` or the count of others asked for changes, and when the night turns.
+        .task(id: TonightBook.Key(store)) {
+            while !Task.isCancelled {
+                await store.tonight.refresh(store)
+                try? await Task.sleep(for: .seconds(TonightsRead.turn(after: Date()).timeIntervalSinceNow))
+            }
         }
     }
 
@@ -293,6 +307,43 @@ private struct HomeNoteRow: View {
         .buttonStyle(.plain)
         .help(path)
         .accessibilityLabel(folder.isEmpty ? Vault.title(of: path) : "\(Vault.title(of: path)), in \(folder)")
+    }
+}
+
+/// Tonight's read (`docs/specs/tonights-read.md` in daftar-linux, section 4):
+/// the note's title, its folder and the minutes it takes; a click opens it,
+/// and the button names another in its place.
+private struct TonightCard: View {
+    var note: TonightsNote
+    var open: () -> Void
+    var another: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Tonight's read", systemImage: "book")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(note.title).font(.title3).lineLimit(2)
+                    Text(note.folder.isEmpty ? "\(note.minutes) min" : "\(note.folder) · \(note.minutes) min")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .hoverHighlight()
+            }
+            .buttonStyle(.plain)
+            .help(note.path)
+            .accessibilityLabel("Tonight's read: \(note.title)\(note.folder.isEmpty ? "" : ", in \(note.folder)"), \(note.minutes) minutes to read")
+            Button("Another one", action: another)
+                .help("Name another note for tonight")
+        }
+        .padding(10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
     }
 }
 

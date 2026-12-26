@@ -86,6 +86,7 @@ import Testing
         isA("at the start")
         // A project folded on `A`'s Today page.
         store.todayFolds.flip(TodayFolds.id(card: "Slipped", section: "Alpha.md\u{1}"))
+        store.tonight.another()
         store.treeBook.set("Sub", open: true)
         store.treeBook.tags = true
         let alpha = text(a.appending(path: "Alpha.md"))
@@ -119,6 +120,8 @@ import Testing
         #expect(store.todayFolds.folds == TodayFolds())
         #expect(TodayFolds(data: (try? Data(contentsOf: TodayFoldBook.file(root: a, directory: store.settings.stateDirectory))) ?? Data()).flipped.count == 1)
         #expect(!FileManager.default.fileExists(atPath: TodayFoldBook.file(root: b, directory: store.settings.stateDirectory).path))
+        // Another read asked for in `A` is `A`'s alone.
+        #expect(store.tonight.asked == TonightBook.Asked())
         // No finding of `A` in the Problems panel.
         #expect(store.checks.problems.isEmpty && !store.checks.any)
         // `vault` is `B`, and the list has both, `A` first.

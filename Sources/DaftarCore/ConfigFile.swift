@@ -389,7 +389,8 @@ public struct ConfigFile: Sendable, Equatable {
         # In place of `heading`, `query = ["due before tomorrow", "not done"]`
         # rings when the Tasks query has open tasks, and `quiet_days = 14` when
         # the note has not changed for that many days. `days = ["mon", "fri"]`
-        # keeps a rule to those days of the week.
+        # keeps a rule to those days of the week. `tonight = true`, with no note,
+        # rings with the note to read tonight ([tonight] below).
 
         [tasks]
         # A new task's ⏳ scheduled date, in days after today; 0 adds none.
@@ -465,6 +466,15 @@ public struct ConfigFile: Sendable, Equatable {
         # length = 30
         # buffer = 5
         # step = 15
+
+        [tonight]
+        # Tonight's read, a note for each night on the home page, the same on
+        # every device: the folders its notes come from (none turns it off),
+        # folders or notes left out of them, and how many words a note may have.
+        folders = []
+        exclude = []
+        min_words = 600
+        max_words = 3000
 
         [terminal]
         # Empty is the login shell in $SHELL.

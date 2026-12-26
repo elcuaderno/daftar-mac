@@ -79,8 +79,20 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// What was asked of Notification Center last, kept until the app quits.
     private var planned: [Planned]?
 
-    /// The meeting alerts, the digest and the rules' alerts the vault calls for now.
-    static func plan(store: VaultStore, now: Date = Date()) -> [Planned] {
+    /// The note each tonight rule rings with next, by the rule's id: the one
+    /// of the night it rings in, so the home page's while that night lasts.
+    static func tonightsNotes(store: VaultStore, now: Date = Date()) async -> [String: TonightsNote] {
+        var notes: [String: TonightsNote] = [:]
+        for rule in store.settings.notificationRules where rule.kind == .tonight {
+            guard let next = rule.next(now: now, due: { _ in true }) else { continue }
+            notes[rule.id] = await store.tonight.read(store, night: TonightsRead.night(next.at))
+        }
+        return notes
+    }
+
+    /// The meeting alerts, the digest and the rules' alerts the vault calls
+    /// for now; [tonight] is what `tonightsNotes` found, read off the main thread.
+    static func plan(store: VaultStore, now: Date = Date(), tonight: [String: TonightsNote] = [:]) -> [Planned] {
         let settings = store.settings
         var out: [Planned] = []
         let minute: (Date) -> DateComponents = { Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: $0) }
@@ -141,9 +153,21 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 out.append(Planned(
                     id: rule.alertId, title: rule.alertTitle, body: rule.body(quietFor: changed == nil ? nil : quiet), userInfo: ["open": rule.note],
                     sound: true, at: minute(at)))
+            case .tonight:
+                guard let note = tonight[rule.id], let (at, _) = rule.next(now: now, due: { _ in true }) else { continue }
+                out.append(Planned(
+                    id: rule.alertId, title: rule.alertTitle, body: rule.body(tonight: note), userInfo: ["open": note.path], sound: true, at: minute(at)))
             }
         }
         return out
+    }
+
+    /// `plan` with the notes of its tonight rules; nil when a newer plan took
+    /// this one's place while they were read, so that a slow read never puts
+    /// back what the vault said before.
+    static func wanted(store: VaultStore, now: Date = Date()) async -> [Planned]? {
+        let tonight = await tonightsNotes(store: store, now: now)
+        return Task.isCancelled ? nil : plan(store: store, now: now, tonight: tonight)
     }
 
     /// When the note at [path] last changed: its last commit in the vault's
@@ -163,7 +187,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         if !authorized { authorized = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false }
         guard authorized else { return }
         self.store = store
-        let wanted = Self.plan(store: store)
+        guard let wanted = await Self.wanted(store: store) else { return }
         let pending = await center.pendingNotificationRequests().map(\.identifier).filter(Self.isPlanned)
         if wanted == planned, Set(pending) == Set(wanted.map(\.id)) { return }
         planned = nil

@@ -172,6 +172,8 @@ final class VaultStore {
     @ObservationIgnored let places = PlaceBook()
     /// What is folded on the Today page, for this vault (`TodayFoldBook`).
     let todayFolds = TodayFoldBook()
+    /// The note to read tonight, and how often another was asked for.
+    let tonight = TonightBook()
     /// The focus kept for the vault's next launch (`FocusBook`).
     let focusBook = FocusBook()
     /// The job search's notes, for the index they were found in (`jobNotes`).
@@ -438,6 +440,7 @@ final class VaultStore {
         checks.left()
         todayFolds.left()
         focusBook.left()
+        tonight.left()
         revision += 1
     }
 
@@ -463,6 +466,7 @@ final class VaultStore {
         places.load(root: url, directory: settings.stateDirectory)
         todayFolds.load(root: url, directory: settings.stateDirectory)
         focusBook.load(root: url, directory: settings.stateDirectory)
+        tonight.load(root: url, directory: settings.stateDirectory)
         todayFolds.listed = { [weak self] in self?.todayFoldIds }
         treeBook.load(root: url, directory: settings.stateDirectory)
         viewMemory.load(root: url, directory: settings.stateDirectory)
@@ -636,6 +640,7 @@ final class VaultStore {
         places.load(root: url, directory: settings.stateDirectory)
         todayFolds.load(root: url, directory: settings.stateDirectory)
         focusBook.load(root: url, directory: settings.stateDirectory)
+        tonight.load(root: url, directory: settings.stateDirectory)
         todayFolds.listed = { [weak self] in self?.todayFoldIds }
         treeBook.load(root: url, directory: settings.stateDirectory)
         viewMemory.load(root: url, directory: settings.stateDirectory)

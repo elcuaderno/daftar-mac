@@ -129,6 +129,11 @@ public struct ResolvedSettings: Sendable, Equatable {
         "plan.step": .int(5...30),
         "calendar.block": .bool,
         "calendar.block_title": .name,
+        // `docs/specs/tonights-read.md`.
+        "tonight.folders": .strings,
+        "tonight.exclude": .strings,
+        "tonight.min_words": .int(0...TonightsRead.mostWords),
+        "tonight.max_words": .int(1...TonightsRead.mostWords),
     ]
 
     /// The kind of [key] when a vault may set it on every platform: a key
