@@ -283,7 +283,8 @@
         ]
       },
       "tonights-read": {
-        "state": "unreleased",
+        "state": "released",
+        "version": "0.43.0",
         "evidence": [
           "Sources/DaftarCore/TonightsRead.swift#TonightsRead",
           "Sources/DaftarUI/HomeView.swift#TonightCard",
