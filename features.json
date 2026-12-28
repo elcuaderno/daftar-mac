@@ -292,7 +292,8 @@
         ]
       },
       "guided-review": {
-        "state": "unreleased",
+        "state": "released",
+        "version": "0.44.0",
         "note": "File › Review Late Tasks…, with keys",
         "evidence": [
           "Sources/DaftarCore/GuidedReview.swift#GuidedReview",
@@ -301,7 +302,8 @@
         ]
       },
       "trackers": {
-        "state": "unreleased",
+        "state": "released",
+        "version": "0.44.0",
         "note": "a card on Today, and a page",
         "evidence": [
           "Sources/DaftarCore/Trackers.swift#Tracker",
@@ -309,7 +311,8 @@
         ]
       },
       "dates-ahead": {
-        "state": "unreleased",
+        "state": "released",
+        "version": "0.44.0",
         "note": "a page, a line on Today and the reader's mark",
         "evidence": [
           "Sources/DaftarCore/DatesAhead.swift#DatesAhead",
@@ -318,7 +321,8 @@
         ]
       },
       "shopping-list": {
-        "state": "unreleased",
+        "state": "released",
+        "version": "0.44.0",
         "note": "a page, with a field that adds an item",
         "evidence": [
           "Sources/DaftarCore/ShoppingList.swift#ShoppingList",
