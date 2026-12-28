@@ -122,6 +122,34 @@ public enum TaskMetadata {
         }
         return String(decoding: bytes, as: UTF8.self)
     }
+
+    /// [line] with the date of its [emoji] field set to [date], every other
+    /// byte as it is; nil when it has no such field with a date.
+    static func setting(_ emoji: String, to date: String, in line: String) -> String? {
+        let read = fields(line)
+        guard let at = read.meta.firstIndex(where: { $0.emoji == emoji }), !read.meta[at].value.isEmpty else { return nil }
+        let start = line.utf8.index(line.startIndex, offsetBy: read.starts[at])
+        guard let value = line.range(of: read.meta[at].value, options: .literal, range: start..<line.endIndex) else { return nil }
+        return line.replacingCharacters(in: value, with: date)
+    }
+
+    /// [line] with [priority] in the place of the one it has, before its
+    /// first field when it has none; nil takes the one it has away, with
+    /// the spaces before it.
+    static func settingPriority(_ priority: String?, in line: String) -> String {
+        let read = fields(line)
+        guard let at = read.meta.firstIndex(where: { symbols[$0.emoji] == "priority" }) else {
+            guard let priority else { return line }
+            guard let first = read.starts.first else { return line + " " + priority }
+            let place = line.utf8.index(line.startIndex, offsetBy: first)
+            return line[..<place] + priority + " " + line[place...]
+        }
+        var start = line.utf8.index(line.startIndex, offsetBy: read.starts[at])
+        let end = line.utf8.index(start, offsetBy: read.meta[at].emoji.utf8.count)
+        if let priority { return line.replacingCharacters(in: start..<end, with: priority) }
+        while start > line.startIndex, line[line.index(before: start)].isWhitespace { start = line.index(before: start) }
+        return line.replacingCharacters(in: start..<end, with: "")
+    }
 }
 
 /// A task's inline fields, Dataview's `[key:: value]` in its description,
@@ -339,6 +367,14 @@ public enum TaskLine {
     public static func untimed(_ raw: String) -> String? {
         guard let match = raw.wholeMatch(of: pattern), let rest = TaskTime.removed(from: String(match.3)) else { return nil }
         return raw[..<match.3.startIndex] + rest
+    }
+
+    /// [raw] with [change] made to its text and fields: the indent, the box
+    /// and the block id after them stay as they are. Nil when it is no task.
+    static func changingFields(_ raw: String, _ change: (String) -> String?) -> String? {
+        guard let match = raw.wholeMatch(of: pattern) else { return nil }
+        let end = match.3.firstMatch(of: blockId)?.range.lowerBound ?? match.3.endIndex
+        return change(String(match.3[..<end])).map { raw[..<match.3.startIndex] + $0 + match.3[end...] }
     }
 
     static func parse(_ raw: String, line: Int, section: String) -> ParsedTask? {

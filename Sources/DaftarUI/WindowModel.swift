@@ -45,8 +45,14 @@ final class WindowModel {
     /// (N), and the times the field gave the keys back to the page (Escape).
     var todayAdd = 0
     var todayKeysBack = 0
-    /// Quick add's field has the keys: the page's key handler, which hears its keys first, leaves them to it.
-    @ObservationIgnored var todayTyping = false
+    /// A field of the page (quick add's, a tracker's) has the keys: the page's key handler, which hears its keys first, leaves them to it.
+    var todayTyping: Bool { !todayFields.isEmpty }
+    @ObservationIgnored private var todayFields: Set<String> = []
+
+    /// The field [name] of the Today page has the keys, or gave them back.
+    func typing(_ on: Bool, in name: String) {
+        if on { todayFields.insert(name) } else { todayFields.remove(name) }
+    }
     /// The lists of Today shown whole, `Show all N`: Do today (`doToday`) and the groups of Slipped and waiting (`slipped`, `waiting`). Kept while the app runs.
     var todayWhole: Set<String> = []
     var showsReady: Bool {
@@ -296,6 +302,9 @@ final class WindowModel {
     }
     /// Plan Day's sheet is up (`PlanDaySheet`).
     var planDay = false
+    /// The guided review under way (`GuidedReviewView`), kept while a note
+    /// opened from it is read; nil once it is finished or left.
+    var lateReview: LateReview?
     /// The task whose edit form is open.
     var taskEdit: TaskRef?
     /// The task being cancelled, while its reason is asked for.
@@ -1006,6 +1015,14 @@ enum Page: String, Hashable {
     case updates
     /// A week's review, the note or its preview (`WeeklyReviewPage`).
     case weeklyReview
+    /// The day's logs (`TrackersView`).
+    case trackers
+    /// What expires and what comes each year (`DatesAheadView`).
+    case datesAhead = "dates-ahead"
+    /// The shopping list (`ShoppingListView`).
+    case shopping
+    /// Review Late Tasks: one at a time, then the week ahead (`GuidedReviewView`).
+    case lateReview = "review-late"
 
     /// The page a place opens, when it is a page.
     init?(_ destination: Destination) {
@@ -1021,6 +1038,9 @@ enum Page: String, Hashable {
         case .epics: self = .epics
         case .jobSearch: self = .jobs
         case .reviewCards: self = .drill
+        case .trackers: self = .trackers
+        case .datesAhead: self = .datesAhead
+        case .shopping: self = .shopping
         default: return nil
         }
     }
@@ -1060,6 +1080,10 @@ enum Page: String, Hashable {
         case .review: "Review"
         case .updates: "Updates"
         case .weeklyReview: "Weekly Review"
+        case .trackers: "Trackers"
+        case .datesAhead: "Dates Ahead"
+        case .shopping: "Shopping List"
+        case .lateReview: "Review Late Tasks"
         }
     }
 
@@ -1078,6 +1102,10 @@ enum Page: String, Hashable {
         case .review: "rectangle.on.rectangle.angled"
         case .updates: "sparkles"
         case .weeklyReview: "calendar.badge.checkmark"
+        case .trackers: "chart.line.uptrend.xyaxis"
+        case .datesAhead: "calendar.badge.exclamationmark"
+        case .shopping: "cart"
+        case .lateReview: "hourglass"
         }
     }
 }

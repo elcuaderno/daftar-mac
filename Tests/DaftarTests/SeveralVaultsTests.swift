@@ -58,7 +58,7 @@ import Testing
         try FileManager.default.createDirectory(at: plugin, withIntermediateDirectories: true)
         try #"{"statusSettings":{"coreStatuses":[{"symbol":" ","name":"Todo","nextStatusSymbol":"x","type":"TODO"},{"symbol":"x","name":"Done","nextStatusSymbol":" ","type":"DONE"}],"customStatuses":[{"symbol":"r","name":"In Review","nextStatusSymbol":"x","type":"IN_PROGRESS"}]}}"#
             .write(to: plugin.appending(path: "data.json"), atomically: true, encoding: .utf8)
-        try "[appearance]\ntext_size = 20\n\n[files]\nhidden = [\"Private.md\"]\n".write(to: a.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
+        try "[appearance]\ntext_size = 20\n\n[files]\nhidden = [\"Private.md\"]\n\n[shopping]\nnote = \"Alpha.md\"\n\n[trackers.walk]\nnote = \"Alpha.md\"\nkind = \"check\"\nline = \"- {date:YYYY-MM-DD}\"\n".write(to: a.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
         try "# Private\n".write(to: a.appending(path: "Private.md"), atomically: true, encoding: .utf8)
         let git = Git(root: a)
         try await git.run(["init", "-q", "-b", "main"])
@@ -74,6 +74,7 @@ import Testing
             #expect(store.settings.textSize == 20 && store.settings.isFromVault("appearance.text_size"), comment)
             #expect(store.settings.hiddenNames == ["Private.md"], comment)
             #expect(store.hidden.contains("Private.md") && !store.quickOpen("private", recent: []).contains("Private.md"), comment)
+            #expect(store.settings.trackers.map(\.id) == ["walk"] && store.settings.shoppingNote == "Alpha.md", comment)
             #expect(store.readOnly, comment)
             #expect(throws: VaultEdits.Failure.readOnly, comment) { try store.write("# Alpha\nedited\n", to: "Alpha.md") }
             #expect(Vaults(config: text(config)).inUse.map { Vaults(config: "").path(of: $0) } == a.path, comment)
@@ -107,6 +108,9 @@ import Testing
         // The statuses are the defaults.
         #expect(store.index.statuses == TaskStatuses.defaults)
         #expect(store.index.statuses.type("r") != .inProgress)
+        // No tracker, date, late task or shopping list of `A`.
+        #expect(store.settings.trackers.isEmpty && store.settings.shoppingNote == nil)
+        #expect(store.trackerEntries().isEmpty && store.datesAhead().isEmpty && store.lateTasks().isEmpty)
         // The settings are the computer's.
         #expect(store.settings.textSize == 14)
         #expect(store.settings.fromVault.isEmpty)

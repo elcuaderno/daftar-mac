@@ -111,17 +111,17 @@ release-here:
 
 # the command table, copied from the sibling daftar-linux checkout's docs/specs/commands.json
 commands:
-    test -f ../daftar-linux/docs/specs/commands.json
-    cp ../daftar-linux/docs/specs/commands.json Sources/DaftarUI/Resources/commands.json
+    test -f "${DAFTAR_LINUX:-../daftar-linux}"/docs/specs/commands.json
+    cp "${DAFTAR_LINUX:-../daftar-linux}"/docs/specs/commands.json Sources/DaftarUI/Resources/commands.json
 
 # the themes, copied from the sibling daftar-linux checkout's docs/specs/palettes.json into the app and the reader's CSS
 palettes:
-    test -f ../daftar-linux/docs/specs/palettes.json
-    cp ../daftar-linux/docs/specs/palettes.json Sources/DaftarUI/Resources/palettes.json
+    test -f "${DAFTAR_LINUX:-../daftar-linux}"/docs/specs/palettes.json
+    cp "${DAFTAR_LINUX:-../daftar-linux}"/docs/specs/palettes.json Sources/DaftarUI/Resources/palettes.json
     node web/palettes.mjs Sources/DaftarUI/Resources/palettes.json
 
 # the shared test cases, copied from the sibling daftar-linux checkout's docs/specs/cases
 cases:
-    test -f ../daftar-linux/docs/specs/cases/task-read.json
+    test -f "${DAFTAR_LINUX:-../daftar-linux}"/docs/specs/cases/task-read.json
     rm -f Tests/Cases/*.json
-    cp ../daftar-linux/docs/specs/cases/*.json Tests/Cases/
+    cp "${DAFTAR_LINUX:-../daftar-linux}"/docs/specs/cases/*.json Tests/Cases/

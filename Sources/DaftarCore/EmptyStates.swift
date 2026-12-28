@@ -245,6 +245,28 @@ public enum EmptyStates {
         EmptyState(icon: "updates", title: "All read", line: "No note changed since you last read it.", action: nil)
     }
 
+    /// Trackers with no `[trackers.<id>]` section.
+    public static func trackers() -> EmptyState {
+        EmptyState(
+            icon: "trackers", title: "No trackers",
+            line: "A tracker is a `[trackers.<id>]` section: the note that keeps the log, its kind, and how a day's line looks.", action: .openDaftarToml)
+    }
+
+    /// Dates Ahead with no day marked in a note.
+    public static func datesAhead() -> EmptyState {
+        EmptyState(
+            icon: "dates", title: "No dates ahead",
+            line: "Write `[expires:: 2030-02-10 Passport]` beside a day that runs out, or `[yearly:: 1990-05-04 Sara's birthday]` for one that comes each year.",
+            action: nil)
+    }
+
+    /// The shopping list with nothing to buy; [named] is false with no `shopping.note`.
+    public static func shopping(named: Bool) -> EmptyState {
+        named
+            ? EmptyState(icon: "shopping", title: "Nothing to buy", line: "Type an item above to add it.", action: nil)
+            : EmptyState(icon: "shopping", title: "No shopping list", line: "`shopping.note` names the note whose tasks are the list.", action: .openDaftarToml)
+    }
+
     /// A list the focus on [area] leaves empty, which would not be empty
     /// without it; [icon] is the place's own.
     public static func narrowed(_ area: String, icon: String) -> EmptyState {

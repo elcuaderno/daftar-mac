@@ -334,6 +334,8 @@ struct TaskListCard: View {
     /// The tasks kept back after [tasks], which `Show all N` (calling [showAll]) brings: Do today's.
     var hidden = 0
     var showAll: (() -> Void)?
+    /// A button at the end of its header: Slipped's Review.
+    var action: CardAction?
     private var cardID: String { card ?? title }
     @Environment(VaultStore.self) private var store
     /// The project heading under the pointer, which shows its New Task button.
@@ -345,7 +347,7 @@ struct TaskListCard: View {
             let headed = TodayFolds.isHeaded(count: tasks.count, sections: sections.count)
             // The folds are the store's, kept for the vault: this view goes each time a note is opened.
             let kept = store.todayFolds.folds
-            Card(title: title, symbol: symbol, color: color, count: tasks.count + hidden) {
+            Card(title: title, symbol: symbol, color: color, count: tasks.count + hidden, action: action) {
                 if let note { Text(note).font(.caption).subdued() }
                 // Lazy: only the rows on screen are made. Two hundred overdue
                 // tasks made the page 135 MB the first time it showed.

@@ -576,6 +576,8 @@ li.task-list-item.is-checked > .task-line, li.task-list-item.is-checked > p > .t
 .task-progress.is-complete { color: var(--spring-green); border-color: color-mix(in oklch, var(--spring-green) 45%, transparent); }
 /* A task's reason and who it waits for, after its text: muted, never struck through. */
 .task-reason, .task-waiting { color: var(--text-muted); font-size: 0.9em; display: inline-block; text-decoration: none; }
+/* A day marked as expiring or coming each year: the mark alone, its words in the tooltip. */
+.date-field { font-size: 0.9em; display: inline-block; text-decoration: none; cursor: default; }
 /* Its epic, a small muted chip, on the page's ground: on a callout's tint
    the chip's grey took its link under 4.5:1. */
 .task-epic { color: var(--muted-on-tint); font-size: 0.8em; display: inline-block; text-decoration: none; padding: 0 0.5em; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 14%, var(--background)); }

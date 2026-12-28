@@ -66,6 +66,8 @@ struct FileCommands: Commands {
                     .disabled(window == nil || store.root == nil || readOnly)
                 TableCommand(id: "file.plan-day") { window?.planDay = true }
                     .disabled(window == nil || store.root == nil || readOnly)
+                TableCommand(id: "file.review-late") { window?.reviewLate(store: store) }
+                    .disabled(window == nil || store.root == nil || readOnly)
                 TableCommand(id: "file.new-folder") { window?.fileAction = .newFolder(parent: window?.currentFolder ?? "") }
                     .disabled(window == nil || readOnly)
                 TableCommand(id: "file.capture") { QuickCaptureController.shared.show() }
@@ -293,6 +295,12 @@ struct GoCommands: Commands {
                 go("go.epics", to: .epics)
                 go("go.weekly-review", to: .weeklyReview)
                 go("go.review-cards", to: .reviewCards)
+            }
+            Divider()
+            Group {
+                go("go.trackers", to: .trackers)
+                go("go.dates-ahead", to: .datesAhead)
+                if store.settings.shoppingNote != nil { go("go.shopping-list", to: .shopping) }
             }
             // The focus, in a vault with areas (`docs/specs/redesign.md`, 6.1).
             if !store.areas.isEmpty {

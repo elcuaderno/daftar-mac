@@ -38,6 +38,8 @@ enum CommandSymbols {
         "go.upcoming": "calendar", "go.tasks": "checkmark.seal", "go.job-search": "briefcase", "go.review": "rectangle.on.rectangle.angled",
         "go.ready": "checkmark.seal", "go.waiting": "person.crop.circle.badge.clock", "go.board": "checklist", "go.epics": "flag.2.crossed",
         "go.weekly-review": "calendar.badge.checkmark", "go.review-cards": "rectangle.on.rectangle.angled", "go.focus": "scope",
+        "go.trackers": Page.trackers.symbol, "go.dates-ahead": Page.datesAhead.symbol, "go.shopping-list": Page.shopping.symbol,
+        "file.review-late": Page.lateReview.symbol,
         "go.clear-focus": "xmark.circle", "go.updates": "sparkles", "go.home": "house", "go.periodic-note": "calendar.day.timeline.left",
         "go.previous-period": "arrow.left", "go.next-period": "arrow.right", "go.random-note": "dice", "go.quick-open": "magnifyingglass",
         "go.command-palette": "command", "go.link-hints": "character.textbox", "go.link-hints-tab": "plus.rectangle.on.rectangle",

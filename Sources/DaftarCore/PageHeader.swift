@@ -21,6 +21,13 @@ public enum PageFacts: Sendable {
     case reviewCards(due: Int, total: Int, session: (at: Int, of: Int)?)
     case review(cards: Int, done: Int)
     case updates(notes: Int)
+    /// The trackers asked for today, and how many of them are logged.
+    case trackers(asked: Int, logged: Int)
+    case datesAhead(ahead: Int, expired: Int)
+    case shopping(toBuy: Int)
+    /// The late task shown, of how many.
+    case guidedReview(at: Int, of: Int)
+    case weekAhead(tasks: Int, meetings: Int, time: String)
 }
 
 /// The line under a work page's title: parts joined by ` · `, each a count
@@ -85,6 +92,16 @@ public enum PageHeader {
             parts = [(1, count(cards, "card") + " due"), (done, "\(done) done this week")]
         case .updates(let notes):
             parts = [(1, notes == 1 ? "1 note changed since you read it" : "\(notes) notes changed since you read them")]
+        case .trackers(let asked, let logged):
+            parts = [(1, asked == 0 ? "none asked for today" : "\(logged) of \(asked) logged today")]
+        case .datesAhead(let ahead, let expired):
+            parts = [(1, count(ahead, "date") + " ahead"), (expired, "\(expired) expired")]
+        case .shopping(let toBuy):
+            parts = [(1, count(toBuy, "item") + " to buy")]
+        case .guidedReview(let at, let of):
+            parts = [(1, "\(at) of \(of)")]
+        case .weekAhead(let tasks, let meetings, let time):
+            parts = [(1, count(tasks, "task") + " today and in the next 7 days"), (meetings, count(meetings, "meeting") + (time.isEmpty ? "" : ", \(time)"))]
         }
         return parts.enumerated().filter { $0.offset == 0 || $0.element.0 > 0 }.map(\.element.1).joined(separator: " · ")
     }

@@ -67,8 +67,8 @@ struct TodayQuickAdd: View {
             focused = true
         }
         // A key typed here reaches the page's handler first (`TodayView`), which must let it be typed.
-        .onChange(of: focused, initial: true) { model.todayTyping = focused }
-        .onDisappear { model.todayTyping = false }
+        .onChange(of: focused, initial: true) { model.typing(focused, in: "quick add") }
+        .onDisappear { model.typing(false, in: "quick add") }
     }
 
     private func submit() {

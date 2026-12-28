@@ -42,6 +42,9 @@ public struct ResolvedSettings: Sendable, Equatable {
         case target
         /// `calendar.place`: a place the app knows, or empty for none.
         case place
+        /// A key whose own reader says what it must be, and takes the whole
+        /// section away when it is not: a tracker's (`Tracker.read`).
+        case any
     }
 
     /// The keys a vault may set. The ranges are those of the app's own controls.
@@ -134,15 +137,19 @@ public struct ResolvedSettings: Sendable, Equatable {
         "tonight.exclude": .strings,
         "tonight.min_words": .int(0...TonightsRead.mostWords),
         "tonight.max_words": .int(1...TonightsRead.mostWords),
+        // `docs/specs/dates-ahead.md` and `docs/specs/shopping-list.md`.
+        "ahead.months": .int(DatesAhead.monthsRange),
+        "shopping.note": .path,
     ]
 
     /// The kind of [key] when a vault may set it on every platform: a key
     /// on `allowed`, or a key of a notification rule
     /// (`notifications.rules.<id>.note` and the others,
-    /// `NotificationRule.kinds`), whose ids no list can name ahead.
+    /// `NotificationRule.kinds`) or of a tracker, whose ids no list can name ahead.
     static func shared(_ key: String) -> Kind? {
         if let kind = allowed[key] { return kind }
         if let (_, name) = NotificationRule.split(key) { return NotificationRule.kinds[name] }
+        if let (_, name) = Tracker.split(key) { return Tracker.keys.contains(name) ? .any : nil }
         // A status's section, `[tasks.statuses.<id>]`.
         if key.hasPrefix("tasks.statuses."), let dot = key.lastIndex(of: "."), ["symbol", "name", "next", "type", "category"].contains(String(key[key.index(after: dot)...])) {
             let id = key[key.index(key.startIndex, offsetBy: "tasks.statuses.".count)..<dot]
@@ -305,6 +312,7 @@ public struct ResolvedSettings: Sendable, Equatable {
     static func accepts(_ value: ConfigFile.Value, as kind: Kind, root: URL?) -> Bool {
         func line(_ text: String) -> Bool { !text.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }
         switch (kind, value) {
+        case (.any, _): return true
         case (.bool, .bool): return true
         case (.onlyFalse, .bool(let flag)): return !flag
         case (.int(let range), .int(let number)): return range.contains(number)

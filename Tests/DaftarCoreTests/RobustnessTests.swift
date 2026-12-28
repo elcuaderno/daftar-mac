@@ -159,6 +159,29 @@ import Testing
         }
     }
 
+    /// The life specs' writers: what they add is read back, and an answer of the guided review leaves a task.
+    @Test func trackersListsAndAnswersFromAnyText() throws {
+        let day = Day(year: 2026, month: 12, day: 27)
+        let settings = "[trackers.a]\nnote = \"L.md\"\nkind = \"check\"\nline = \"- {date:YYYY-MM-DD}\"\n\n[trackers.b]\nnote = \"L.md\"\nkind = \"number\"\nline = \"| {date:YYYY-MM-DD} | {value} | x |\"\n"
+        let trackers = Tracker.all(.resolved(vault: settings, computer: ""))
+        #expect(trackers.count == 2)
+        var random = Seeded(state: 41)
+        for text in Self.samples(150, seed: 40) + ["", "\r\n", "\n", "```", "---\na: b\n---"] {
+            for tracker in trackers {
+                guard let logged = try? tracker.logging("7.5", on: day, in: text) else { continue }
+                #expect(tracker.entry(in: logged, on: day) != nil, "\(text.debugDescription)")
+                #expect(try tracker.logging("7.5", on: day, in: logged) == logged)
+            }
+            if case .written(let added) = ShoppingList.adding("Eggs", to: text, today: day, statuses: .defaults) {
+                #expect(NoteParser.parse(added).tasks.contains { $0.text == "Eggs" }, "\(text.debugDescription)")
+            }
+            let line = "- [ ] " + Self.text(&random, pieces: 12)
+            for changed in [GuidedReview.moved(line, to: day), GuidedReview.someday(line), GuidedReview.chosen(line, true), GuidedReview.chosen(line, false)] {
+                if let changed { #expect(TaskLine.fields(changed) != nil, "\(line.debugDescription)") }
+            }
+        }
+    }
+
     @Test func reasonsAndStatusesFromAnyText() {
         var random = Seeded(state: 21)
         let raw = "- [ ] Task 📅 2026-10-26 ^abc"

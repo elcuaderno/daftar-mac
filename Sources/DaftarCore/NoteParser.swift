@@ -16,10 +16,12 @@ public struct ParsedNote: Sendable, Equatable {
     /// no `type`. A note named `index.md` or `log.md` is never one, which
     /// the index says (`VaultIndex.concept(of:)`), since a text has no name.
     public var concept: OKF.Concept? = nil
+    /// The days it marks as expiring or coming each year (`DatesAhead`).
+    public var dates: [MarkedDate] = []
 
     public static func == (a: ParsedNote, b: ParsedNote) -> Bool {
         a.concept == b.concept && a.aliases == b.aliases && a.tags == b.tags && a.headings == b.headings && a.links == b.links
-            && a.tasks == b.tasks && a.plain == b.plain && a.rtl == b.rtl
+            && a.tasks == b.tasks && a.dates == b.dates && a.plain == b.plain && a.rtl == b.rtl
             && a.properties.map(\.key) == b.properties.map(\.key) && a.properties.map(\.values) == b.properties.map(\.values)
     }
 }
@@ -145,6 +147,8 @@ public enum NoteParser {
             note.concept = OKF.concept(frontMatter: lines[1..<(front.lineCount - 1)].joined(separator: "\n"))
         }
 
+        note.dates = MarkedDate.properties(front)
+
         // A link in a property, `up: "[[Parent]]"`, is a link as Obsidian counts them.
         for index in 1..<max(1, front.lineCount - 1) where lines[index].hasMark("[[") {
             for match in lines[index].matches(of: wikilink) {
@@ -183,6 +187,9 @@ public enum NoteParser {
             }
             let line = Comments.strip(raw, open: &inComment)
             if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+
+            // Before a heading on this line is the section: a label is never the line's own text.
+            note.dates += MarkedDate.fields(in: line, at: index, heading: section)
 
             if let (level, text) = heading(line) {
                 note.headings.append(Heading(level: level, text: text, line: index))

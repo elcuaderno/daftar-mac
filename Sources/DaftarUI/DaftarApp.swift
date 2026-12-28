@@ -100,7 +100,7 @@ final class VaultFollower {
         guard let store else { return }
         withObservationTracking {
             _ = (store.revision, store.loading, store.root, store.settings.dockBadge, store.settings.spotlight, store.settings.notificationRules,
-                store.settings.tonight, store.tonight.asked)
+                store.settings.tonight, store.tonight.asked, store.settings.trackers)
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.observe()
@@ -123,9 +123,10 @@ final class VaultFollower {
             guard !Task.isCancelled, store.root != nil, !store.loading else { return }
             updateBadge(store)
             await plan(store)
-            // A tonight rule names another note each night, with no change of
-            // the vault to say so; a minute late, so an alert at four has rung.
-            while store.settings.notificationRules.contains(where: { $0.kind == .tonight }) {
+            // A tonight rule names another note each night, and a tracker or a
+            // date is due on another day, with no change of the vault to say
+            // so; a minute late, so an alert at four has rung.
+            while store.settings.notificationRules.contains(where: \.turnsDaily) {
                 try? await Task.sleep(for: .seconds(TonightsRead.turn(after: Date()).timeIntervalSinceNow + 60))
                 guard !Task.isCancelled, store.root != nil, !store.loading else { return }
                 await plan(store)

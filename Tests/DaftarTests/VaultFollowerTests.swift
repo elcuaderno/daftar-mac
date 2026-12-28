@@ -57,6 +57,17 @@ import Testing
         #expect(seen.spotlight > spotlight)
     }
 
+    /// A tracker that is new in the settings: a rule that names it has to be planned.
+    @Test func aNewTrackerPlansTheAlertsAgain() async throws {
+        let seen = Seen()
+        let follower = follower(seen)
+        follower.follow(store)
+        for _ in 0..<100 where seen.plans < 1 { try await Task.sleep(for: .milliseconds(50)) }
+        store.settings.follow(vault: "[trackers.walk]\nnote = \"Log.md\"\nkind = \"check\"\nline = \"- {date:YYYY-MM-DD}\"\n", root: root)
+        for _ in 0..<100 where seen.plans < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(seen.plans == 2)
+    }
+
     /// Another note asked for tonight: the alert of a tonight rule has to name it too.
     @Test func anotherReadPlansTheAlertsAgain() async throws {
         let seen = Seen()
