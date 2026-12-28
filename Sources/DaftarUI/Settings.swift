@@ -124,6 +124,12 @@ final class AppSettings {
     private(set) var folderRules = FolderRules()
     /// `[tonight]`: where the note to read tonight comes from, and how long it may be.
     private(set) var tonight = TonightsRead()
+    /// `[trackers.<id>]`: the logs the app asks a value for.
+    private(set) var trackers: [Tracker] = []
+    /// `ahead.months`: how far Dates Ahead looks.
+    private(set) var aheadMonths = DatesAhead.months
+    /// `shopping.note`: the shopping list's note; nil for no list.
+    private(set) var shoppingNote: String?
     var shell: String { didSet { write("terminal.shell", .string(shell)) } }
     var vimMode: Bool { didSet { write("editor.vim_mode", .bool(vimMode)) } }
     var livePreview: Bool { didSet { write("editor.live_preview", .bool(livePreview)) } }
@@ -424,6 +430,12 @@ final class AppSettings {
         if folders != folderRules { folderRules = folders }
         let tonight = TonightsRead(settings: resolved)
         if tonight != self.tonight { self.tonight = tonight }
+        let trackers = Tracker.all(resolved, root: vaultRoot)
+        if trackers != self.trackers { self.trackers = trackers }
+        let months = DatesAhead.months(resolved)
+        if months != aheadMonths { aheadMonths = months }
+        let shopping = ShoppingList.note(resolved)
+        if shopping != shoppingNote { shoppingNote = shopping }
         shell = resolved.string("terminal.shell") ?? ""
         vimMode = resolved.bool("editor.vim_mode") ?? false
         livePreview = resolved.bool("editor.live_preview") ?? true

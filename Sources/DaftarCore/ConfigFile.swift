@@ -390,7 +390,10 @@ public struct ConfigFile: Sendable, Equatable {
         # rings when the Tasks query has open tasks, and `quiet_days = 14` when
         # the note has not changed for that many days. `days = ["mon", "fri"]`
         # keeps a rule to those days of the week. `tonight = true`, with no note,
-        # rings with the note to read tonight ([tonight] below).
+        # rings with the note to read tonight ([tonight] below); `tracker =
+        # "weight"` when nothing is logged for that tracker on a day it is asked
+        # for; and `ahead = ["60", "14", "1"]` that many days before a date
+        # written as [expires:: 2030-02-10 Passport] or [yearly:: 1990-05-04 …].
 
         [tasks]
         # A new task's ⏳ scheduled date, in days after today; 0 adds none.
@@ -475,6 +478,32 @@ public struct ConfigFile: Sendable, Equatable {
         exclude = []
         min_words = 600
         max_words = 3000
+
+        [ahead]
+        # How many months ahead Dates Ahead lists what expires and what comes
+        # each year, 1 to 120.
+        months = 12
+
+        [shopping]
+        # The note Go to Shopping List shows: its open tasks are what to buy, its
+        # done ones what was bought before. A path in the vault; empty is no list.
+        note = ""
+
+        # A tracker, in the vault's .daftar.toml: a log in a note, one line a day,
+        # that Today and Go to Trackers ask a value for. line is how a day's line
+        # looks, with the day in a moment.js format; one that starts with | is a
+        # table's row. kind is "check" (the line is there or not, and has no
+        # {value}), "number" or "text", whose options are offered as buttons.
+        # heading, unit, options, days and order may be left out.
+        # [trackers.weight]
+        # name = "Weight"
+        # note = "Diet/Weight.md"
+        # heading = "2026"
+        # kind = "number"
+        # unit = "Kg"
+        # line = "- {date:D MMM YYYY}: {value} Kg"
+        # days = ["wed"]
+        # order = 1
 
         [terminal]
         # Empty is the login shell in $SHELL.

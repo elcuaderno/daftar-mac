@@ -291,6 +291,40 @@
           "Sources/DaftarUI/Notifier.swift#tonightsNotes"
         ]
       },
+      "guided-review": {
+        "state": "unreleased",
+        "note": "File › Review Late Tasks…, with keys",
+        "evidence": [
+          "Sources/DaftarCore/GuidedReview.swift#GuidedReview",
+          "Sources/DaftarUI/LateReview.swift#LateReview",
+          "Sources/DaftarUI/GuidedReviewView.swift#GuidedReviewPage"
+        ]
+      },
+      "trackers": {
+        "state": "unreleased",
+        "note": "a card on Today, and a page",
+        "evidence": [
+          "Sources/DaftarCore/Trackers.swift#Tracker",
+          "Sources/DaftarUI/TrackersView.swift#TrackersCard"
+        ]
+      },
+      "dates-ahead": {
+        "state": "unreleased",
+        "note": "a page, a line on Today and the reader's mark",
+        "evidence": [
+          "Sources/DaftarCore/DatesAhead.swift#DatesAhead",
+          "Sources/DaftarUI/DatesAheadView.swift#DatesAheadPage",
+          "web/src/render.js#dateField"
+        ]
+      },
+      "shopping-list": {
+        "state": "unreleased",
+        "note": "a page, with a field that adds an item",
+        "evidence": [
+          "Sources/DaftarCore/ShoppingList.swift#ShoppingList",
+          "Sources/DaftarUI/ShoppingListView.swift#ShoppingListPage"
+        ]
+      },
       "agent-scope": {
         "state": "not planned"
       },

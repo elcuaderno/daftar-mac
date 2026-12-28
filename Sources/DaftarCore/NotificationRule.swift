@@ -15,7 +15,9 @@ import Foundation
 /// Two more kinds ring on other conditions (`docs/specs/more-vault-settings.md`,
 /// section 5): `query`, a Tasks query that has open tasks, and `quiet_days`,
 /// a note that has not changed for that many days. A fourth, `tonight = true`
-/// (`docs/specs/tonights-read.md`), rings with the note to read tonight.
+/// (`docs/specs/tonights-read.md`), rings with the note to read tonight; a
+/// fifth, `tracker`, when nothing is logged (`docs/specs/trackers.md`); and
+/// a sixth, `ahead`, some days before a date (`docs/specs/dates-ahead.md`).
 /// `days` keeps any rule to some days of the week.
 public struct NotificationRule: Sendable, Equatable {
     /// The section every rule is under, with its id after the dot.
@@ -25,6 +27,7 @@ public struct NotificationRule: Sendable, Equatable {
     static let kinds: [String: ResolvedSettings.Kind] = [
         "note": .path, "heading": .text, "at": .clock, "title": .text, "message": .text,
         "days": .strings, "query": .strings, "quiet_days": .int(1...3650), "tonight": .bool,
+        "tracker": .name, "ahead": .strings,
     ]
 
     /// What makes a rule ring.
@@ -37,13 +40,17 @@ public struct NotificationRule: Sendable, Equatable {
         case quiet(Int)
         /// There is a note to read tonight.
         case tonight
+        /// Nothing is logged for the tracker of this id, on a day it is asked for.
+        case tracker(String)
+        /// A date marked in a note is one of these numbers of days away.
+        case ahead([Int])
     }
 
     /// The names of the days in `days`, Monday first.
     static let dayNames = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
     public var id: String
-    /// The note's path in the vault; empty for a query and a tonight rule, which name none.
+    /// The note's path in the vault; empty for a rule of a kind that names none.
     public var note: String
     /// A moment.js format of the day's heading.
     public var heading: String
@@ -83,15 +90,13 @@ public struct NotificationRule: Sendable, Equatable {
         func said(_ name: String) -> String? { key(name).flatMap { !$0.trimmingCharacters(in: .whitespaces).isEmpty && oneLine($0) ? $0 : nil } }
         let name = { (key: String) in "\(section).\(id).\(key)" }
         guard let at = key("at").flatMap(minutes) else { return nil }
-        // Exactly one of `heading`, `query`, `quiet_days` and `tonight`.
-        let present = ["heading", "query", "quiet_days", "tonight"].filter { settings[name($0)] != nil }
+        // Exactly one of what makes it ring.
+        let present = ["heading", "query", "quiet_days", "tonight", "tracker", "ahead"].filter { settings[name($0)] != nil }
         guard present.count == 1 else { return nil }
         var days: Set<Int>?
         if settings[name("days")] != nil {
-            guard let words = settings.strings(name("days")), !words.isEmpty else { return nil }
-            let found = words.compactMap { dayNames.firstIndex(of: $0.lowercased()) }
-            guard found.count == words.count else { return nil }
-            days = Set(found)
+            guard let named = settings.strings(name("days")).flatMap(weekdays) else { return nil }
+            days = named
         }
         let note = said("note")?.trimmingCharacters(in: .whitespaces)
         let title = said("title"), message = said("message")
@@ -102,6 +107,13 @@ public struct NotificationRule: Sendable, Equatable {
         case "tonight":
             guard settings.bool(name("tonight")) == true else { return nil }
             return NotificationRule(id: id, note: "", heading: "", at: at, title: title, message: message, kind: .tonight, days: days)
+        case "tracker":
+            guard let tracker = said("tracker")?.trimmingCharacters(in: .whitespaces) else { return nil }
+            return NotificationRule(id: id, note: "", heading: "", at: at, title: title, message: message, kind: .tracker(tracker), days: days)
+        case "ahead":
+            let words = settings.strings(name("ahead")) ?? [], ahead = words.compactMap(daysAhead)
+            guard !ahead.isEmpty, ahead.count == words.count else { return nil }
+            return NotificationRule(id: id, note: "", heading: "", at: at, title: title, message: message, kind: .ahead(ahead), days: days)
         case "quiet_days":
             guard let note, Vault.holds(note, in: root), let count = settings.int(name("quiet_days")), (1...3650).contains(count) else { return nil }
             return NotificationRule(id: id, note: note, heading: "", at: at, title: title, message: message, kind: .quiet(count), days: days)
@@ -111,10 +123,23 @@ public struct NotificationRule: Sendable, Equatable {
         }
     }
 
-    /// The rule's id and the key's name in [key], `notifications.rules.<id>.<name>`;
-    /// nil for any other key and for an id with a character other than a
-    /// letter, a digit, `_` or `-`.
-    static func split(_ key: String) -> (id: String, name: String)? {
+    /// The days [words] name, 0 for Monday; nil when there is none, or one is no day.
+    static func weekdays(_ words: [String]) -> Set<Int>? {
+        let found = words.compactMap { dayNames.firstIndex(of: $0.lowercased()) }
+        return found.isEmpty || found.count != words.count ? nil : Set(found)
+    }
+
+    /// One text of `ahead`: a whole number of days, 0 to 3650.
+    private static func daysAhead(_ word: String) -> Int? {
+        let word = word.trimmingCharacters(in: .whitespaces)
+        guard word.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }), let days = Int(word), days <= 3650 else { return nil }
+        return days
+    }
+
+    /// The id and the key's name in [key], `<section>.<id>.<name>`: a rule's,
+    /// or a tracker's; nil for any other key and for an id with a character
+    /// other than a letter, a digit, `_` or `-`.
+    static func split(_ key: String, section: String = Self.section) -> (id: String, name: String)? {
         guard key.hasPrefix(section + ".") else { return nil }
         let rest = key.dropFirst(section.count + 1)
         guard let dot = rest.lastIndex(of: ".") else { return nil }
@@ -152,6 +177,7 @@ public struct NotificationRule: Sendable, Equatable {
         if let title { return TaskText.plain(title) }
         if case .query = kind { return "Tasks" }
         if kind == .tonight { return "Tonight's read" }
+        if case .ahead = kind { return "Dates ahead" }
         let name = note.split(separator: "/").last.map(String.init) ?? note
         return name.hasSuffix(".md") ? String(name.dropLast(3)) : name
     }
@@ -176,6 +202,28 @@ public struct NotificationRule: Sendable, Equatable {
     /// A tonight rule's body: the title of the note to read and its minutes.
     public func body(tonight note: TonightsNote) -> String {
         message.map(TaskText.plain) ?? "\(note.title) · \(note.minutes) min"
+    }
+
+    /// Whether it says something else, or rings again, with no change of the vault: the plan is made again each day.
+    public var turnsDaily: Bool {
+        switch kind {
+        case .tonight, .tracker, .ahead: true
+        case .heading, .query, .quiet: false
+        }
+    }
+
+    /// A tracker rule's alert for [tracker] on [day], when nothing is logged
+    /// in [text], its note's; nil when it does not ring.
+    public func alert(tracker: Tracker, text: String?, day: Day) -> (title: String, body: String)? {
+        guard tracker.isAsked(on: day), tracker.entry(in: text, on: day) == nil else { return nil }
+        return (title == nil ? tracker.name : alertTitle, message.map(TaskText.plain) ?? "Nothing logged today.")
+    }
+
+    /// An ahead rule's body on [day]: the first three of [dates] (the notes
+    /// that mark a day) that are as many days away as it says; nil when none is.
+    public func body(ahead dates: [(path: String, dates: [MarkedDate])], day: Day) -> String? {
+        guard case .ahead(let days) = kind, let found = DatesAhead.alert(dates, days: days, today: day) else { return nil }
+        return message.map(TaskText.plain) ?? found
     }
 
     /// Whether the rule rings on [day]'s day of the week.

@@ -96,6 +96,14 @@ struct ReviewView: View {
                     Button(CommandTable.mac("go.weekly-review").title) { model.openWeeklyReview(store: store) }
                         .disabled(store.root == nil)
                 }
+                if !store.readOnly {
+                    let late = store.lateTasks(today: today, focus: model.focus).count
+                    Card(title: "Late tasks", symbol: Page.lateReview.symbol, color: Palette.yellow, count: late > 0 ? late : nil) {
+                        Text(late > 0 ? "One at a time, then the week ahead." : "Nothing is late: the review opens at the week ahead.").font(.callout)
+                        Button("Review") { model.reviewLate(store: store) }
+                            .help(CommandTable.mac("file.review-late").title(on: .mac))
+                    }
+                }
                 Card(title: "Review Cards", symbol: "rectangle.on.rectangle.angled", color: Palette.green, count: due > 0 ? due : nil) {
                     Text(due > 0 ? Spoken.count(due, "card") + " due" : "No cards are due.").font(.callout)
                     Button("Start") { model.page = .drill }

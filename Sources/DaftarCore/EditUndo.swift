@@ -55,6 +55,14 @@ public struct EditUndo: Equatable, Sendable {
         case planned
         /// Clear Time: the time at the start of a task's text taken away.
         case timeCleared
+        /// Someday in the guided review: the days taken off a task.
+        case someday
+        /// A task made one of the week's priorities, or no more one.
+        case priority(Bool)
+        /// A day logged in the tracker named [name].
+        case logged(name: String)
+        /// An item added to the shopping list.
+        case toBuy(String)
     }
 
     /// The receipt of an edit that took [old] to [new]: the one run of
@@ -105,7 +113,9 @@ public struct EditUndo: Equatable, Sendable {
         case .sorted(let note): return ("Sorted the tasks of \(note).", "Sort Tasks")
         case .epicMove(let epic, let status): return ("Moved \(epic) to \(status).", "Move Epic")
         case .jobMove(let company, let stage): return ("Moved \(company) to \(stage).", "Move Application")
-        case .tick, .status, .drop, .form, .planned, .timeCleared: break
+        case .logged(let name): return ("Logged \(name).", "Log \(name)")
+        case .toBuy(let item): return ("Added \(short(TaskText.plain(item))).", "Add Item")
+        case .tick, .status, .drop, .form, .planned, .timeCleared, .someday, .priority: break
         }
         let was = before.lazy.compactMap { TaskLine.fields(clean($0)) }.first
         let lines = after.compactMap { TaskLine.fields(clean($0)) }
@@ -125,6 +135,8 @@ public struct EditUndo: Equatable, Sendable {
             }
         }
         if what == .planned { return (said("Planned"), "Plan Day") }
+        if what == .someday { return (said("Someday"), "Someday") }
+        if case .priority(let chosen) = what { return (said(chosen ? "A priority" : "No priority"), "Change Priority") }
         if what == .timeCleared { return (said("Cleared the time"), "Clear Time") }
         if case .drop(let drop) = what {
             switch drop {

@@ -414,6 +414,14 @@ private struct WindowDetail: View {
                 UpdatesView(model: model)
             } else if model.page == .weeklyReview {
                 WeeklyReviewPage(model: model)
+            } else if model.page == .trackers {
+                TrackersView(model: model)
+            } else if model.page == .datesAhead {
+                DatesAheadView(model: model)
+            } else if model.page == .shopping {
+                ShoppingListView(model: model)
+            } else if model.page == .lateReview {
+                GuidedReviewView(model: model)
             } else {
                 NotePanes(model: model)
             }

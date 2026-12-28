@@ -30,6 +30,10 @@ public enum TodayLayout {
         case meetings
         case slipped, waiting, upcoming
         case jobs, review, holidays
+        /// The trackers asked for today (`docs/specs/trackers.md`).
+        case trackers
+        /// What expires soon and what comes each year (`docs/specs/dates-ahead.md`).
+        case dates
     }
 
     /// The sections that are lists of tasks: the ones the page's keys go through.
@@ -61,6 +65,9 @@ public enum TodayLayout {
         /// The vault has applications, and the focus shows the job search
         /// (`showsJobs`): the job search's part is drawn.
         public var jobs = true
+        /// The trackers asked for today, and the dates near enough to name.
+        public var trackers = 0
+        public var dates = 0
 
         public init() {}
 
@@ -84,7 +91,8 @@ public enum TodayLayout {
     /// Short (section 7.1): now (the timeline with the meetings in it, or
     /// the meetings alone in a vault with week notes and no timeline), Do
     /// today or the calm card, the job search, Slipped and waiting when
-    /// either has a task, and the links.
+    /// either has a task, and the links. The trackers of the day follow Do
+    /// today and the dates near stand over the links, each when there is one.
     ///
     /// Full: the day's shape first, then what must be done now; the list of
     /// meetings only when the timeline does not already say it, or when one
@@ -102,8 +110,10 @@ public enum TodayLayout {
                 out.append(.meetings)
             }
             out.append(counts.isCalm ? .calm : .doToday)
+            if counts.trackers > 0 { out.append(.trackers) }
             if counts.jobs { out.append(.jobs) }
             if counts.slipped + counts.waiting > 0 { out.append(.slippedWaiting) }
+            if counts.dates > 0 { out.append(.dates) }
             out.append(.links)
         case .full:
             if counts.timeline { out.append(.timeline) }
@@ -114,11 +124,13 @@ public enum TodayLayout {
                 if counts.today > 0 { out.append(.today) }
                 if counts.inProgress > 0 { out.append(.inProgress) }
             }
+            if counts.trackers > 0 { out.append(.trackers) }
             if counts.calendar, !counts.timeline || counts.joinable > 0 { out.append(.meetings) }
             if counts.slipped > 0 { out.append(.slipped) }
             if counts.waiting > 0 { out.append(.waiting) }
             if counts.upcoming > 0 { out.append(.upcoming) }
             if counts.jobs { out.append(.jobs) }
+            if counts.dates > 0 { out.append(.dates) }
             out.append(.review)
             if counts.holidays > 0 { out.append(.holidays) }
         }

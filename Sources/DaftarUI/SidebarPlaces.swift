@@ -22,6 +22,7 @@ struct SidebarPlaces: View {
         case .jobs: .place(.jobSearch)
         case .review, .drill, .weeklyReview: .place(.review)
         case .updates: .place(.updates)
+        case .trackers, .datesAhead, .shopping, .lateReview: nil
         case .ready, .waiting, .board, .epics: page.taskView.map { .view($0) }
         }
     }

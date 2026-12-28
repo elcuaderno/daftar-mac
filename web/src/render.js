@@ -183,6 +183,34 @@ export function findFields(text, keys = FIELD_KEYS) {
   return found;
 }
 
+/** The key and the day of a date field; what follows, to the `]` that closes it, is its label. */
+const DATE_FIELD = /^\[(expires|yearly)[ \t]*::[ \t]*(\d{4})-(\d\d)-(\d\d)(?=[\s\]])/i;
+/** No label is as long as this: a field that never closes is not looked for to the end of the text. */
+const DATE_LABEL = 1000;
+
+/**
+ * The date field at [start] of [text], `[expires:: 2030-02-10 Passport]` or
+ * `[yearly:: …]` (docs/specs/dates-ahead.md, 1): its kind, its day, its
+ * label and where it ends; null for one whose day is not real, which is text.
+ */
+export function dateField(text, start = 0) {
+  const match = DATE_FIELD.exec(text.slice(start, start + 64));
+  if (!match) return null;
+  const [year, month, date] = match.slice(2).map(Number);
+  const real = new Date(Date.UTC(2000, month - 1, date));
+  // A year under 100 would be one of the 1900s to Date.
+  real.setUTCFullYear(year, month - 1, date);
+  if (real.getUTCMonth() !== month - 1 || real.getUTCDate() !== date) return null;
+  const from = start + match[0].length;
+  for (let at = from, depth = 0; at < text.length && at - from < DATE_LABEL && text[at] !== "\n"; at++) {
+    if (text[at] === "[") depth++;
+    else if (text[at] === "]" && depth-- === 0) {
+      return { kind: match[1].toLowerCase(), day: match.slice(2).join("-"), label: plainText(text.slice(from, at)), end: at + 1 };
+    }
+  }
+  return null;
+}
+
 /** The first `[reason:: …]` field in a task's text: see `findFields`. */
 export function findReason(text) {
   const field = findFields(text, ["reason"])[0];
@@ -205,6 +233,10 @@ function description(content) {
 export function taskLabel(source, status, name = "") {
   let sentence = source.replace(ANY_FIELD_MARK, " ");
   for (const field of findFields(description(sentence)).reverse()) sentence = sentence.slice(0, field.start) + " " + sentence.slice(field.end);
+  for (let at = sentence.indexOf("["); at >= 0; at = sentence.indexOf("[", at + 1)) {
+    const field = dateField(sentence, at);
+    if (field) sentence = sentence.slice(0, at) + " " + sentence.slice(field.end);
+  }
   const cut = sentence.search(TASK_FIELDS);
   const text = plainText(cut >= 0 ? sentence.slice(0, cut) : sentence);
   const words = name || taskStatusWords(status);
@@ -361,6 +393,26 @@ function tags(md) {
   md.renderer.rules.tag = (tokens, idx) => {
     const tag = escapeHtml(tokens[idx].content);
     return `<a class="tag" href="#" data-tag="${tag}">#${tag}</a>`;
+  };
+}
+
+/**
+ * A date field is a small calendar, with what it marks as its tooltip and
+ * its name: `Expires 2030-02-10, Passport`. A code span is read before it.
+ */
+function dateFields(md) {
+  md.inline.ruler.before("link", "date_field", (state, silent) => {
+    if (state.src.charCodeAt(state.pos) !== 0x5b) return false;
+    const field = dateField(state.src, state.pos);
+    if (!field || field.end > state.posMax) return false;
+    if (!silent) state.push("date_field", "", 0).meta = field;
+    state.pos = field.end;
+    return true;
+  });
+  md.renderer.rules.date_field = (tokens, idx) => {
+    const { kind, day, label } = tokens[idx].meta;
+    const words = escapeHtml(`${kind === "expires" ? "Expires" : "Each year from"} ${day}${label ? `, ${label}` : ""}`);
+    return `<span class="date-field" role="img" title="${words}" aria-label="${words}">🗓️</span>`;
   };
 }
 
@@ -1037,7 +1089,7 @@ function images(md) {
 
 export function createRenderer() {
   const md = new MarkdownIt({ html: true, linkify: true, breaks: false, typographer: false });
-  md.use(rawHtml).use(images).use(footnote).use(footnoteNames).use(wikilinks).use(highlights).use(tags).use(math).use(callouts).use(tasks).use(blockIds).use(direction).use(languages).use(isolateDates).use(headings).use(sourceLines).use(wideBlocks).use(proseCells).use(fences);
+  md.use(rawHtml).use(images).use(footnote).use(footnoteNames).use(wikilinks).use(highlights).use(tags).use(dateFields).use(math).use(callouts).use(tasks).use(blockIds).use(direction).use(languages).use(isolateDates).use(headings).use(sourceLines).use(wideBlocks).use(proseCells).use(fences);
   return md;
 }
 

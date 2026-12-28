@@ -92,6 +92,8 @@ struct TodayPage: View {
         /// The groups under the window's focus.
         var groups: VaultStore.TaskGroups
         var coming: [CalendarEvents.Happening]
+        /// What expires within 30 days, and what comes each year today or tomorrow.
+        var near: [DatesAhead.Entry]
         /// "Tomorrow starts at 09:30: Standup", when tomorrow has a timed meeting.
         var tomorrow: String?
         var counts: TodayLayout.Counts
@@ -116,13 +118,16 @@ struct TodayPage: View {
         counts.free = day?.free
         counts.holidays = coming.count
         counts.cards = store.drill.counts.due
+        counts.trackers = store.settings.trackers.count { $0.isAsked(on: today) }
+        let near = store.datesAhead(today: today).near(today: today)
+        counts.dates = near.count
         var folder: ObjCBool = false
         counts.calendar = store.url(of: CalendarWeek.folder).map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &folder) && folder.boolValue } ?? false
         // The job search's part: with applications, and a focus that shows it.
         counts.jobs = !store.jobNotes.isEmpty && TodayLayout.showsJobs(focus: focus, jobsArea: store.areas.jobsArea?.id)
         let first = days.first { $0.day == today.adding(days: 1) }?.meetings.first { !$0.allDay }
         return Facts(
-            today: today, day: day, yesterday: days.first { $0.day == today.adding(days: -1) }, groups: groups, coming: coming,
+            today: today, day: day, yesterday: days.first { $0.day == today.adding(days: -1) }, groups: groups, coming: coming, near: near,
             tomorrow: first.map { "Tomorrow starts at \($0.start!.formatted(date: .omitted, time: .shortened)): \($0.title)" }, counts: counts,
             layout: store.settings.todayLayout)
     }
@@ -235,7 +240,7 @@ struct TodayPage: View {
         case .slipped:
             TaskListCard(
                 title: TodayCards.slipped.title, symbol: "hourglass", tasks: groups.slipped, color: Palette.yellow, model: model,
-                note: "Scheduled for a day that has passed, with no due date.")
+                note: "Scheduled for a day that has passed, with no due date.", action: SlippedWaitingCard.review(model: model, store: store))
         case .waiting:
             TaskListCard(
                 title: TodayCards.waiting.title, symbol: "pause.circle.fill", tasks: groups.waiting, color: Palette.muted, model: model,
@@ -244,6 +249,10 @@ struct TodayPage: View {
             TaskListCard(title: TodayCards.upcoming.title, symbol: "calendar.badge.clock", tasks: groups.upcoming, color: Palette.aqua, model: model)
         case .jobs:
             NextJobEventCard(model: model, saysNothingBooked: facts.layout == .short)
+        case .trackers:
+            TrackersCard(model: model, today: facts.today)
+        case .dates:
+            NearDates(model: model, entries: facts.near, today: facts.today)
         case .review:
             ReviewCard(model: model)
         case .holidays:
@@ -295,6 +304,8 @@ struct TodayPage: View {
         case .waiting: "Waiting"
         case .upcoming: "Next 7 days"
         case .jobs: "Next in the job search"
+        case .trackers: "Trackers"
+        case .dates: "Dates ahead"
         case .review: "Weekly review"
         case .holidays: "Holidays and feasts"
         }
@@ -421,10 +432,7 @@ struct Card<Content: View>: View {
                 header
                 Spacer(minLength: 0)
                 if let action {
-                    Button(action.title, systemImage: action.symbol, action: action.run)
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
-                        .help(action.help)
+                    CardActionButton(action: action)
                 }
             }
             content
@@ -466,6 +474,17 @@ struct CardAction {
     var symbol: String
     var help: String
     var run: () -> Void
+}
+
+struct CardActionButton: View {
+    var action: CardAction
+
+    var body: some View {
+        Button(action.title, systemImage: action.symbol, action: action.run)
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help(action.help)
+    }
 }
 
 /// A small coloured pill with an icon: the summary under the date.
@@ -917,11 +936,20 @@ struct SlippedWaitingCard: View {
         }
     }
 
+    /// The Review button of Slipped's head; none in a read-only vault.
+    @MainActor
+    static func review(model: WindowModel, store: VaultStore) -> CardAction? {
+        guard !store.readOnly else { return nil }
+        let command = CommandTable.mac("file.review-late")
+        return CardAction(title: "Review", symbol: CommandSymbols.of(command.id), help: command.title(on: .mac)) { model.reviewLate(store: store) }
+    }
+
     var body: some View {
         let waiting = groups.waitingByWho
         Card(title: "Slipped and waiting", symbol: "hourglass", color: Palette.yellow, count: groups.slipped.count + groups.waiting.count) {
             if !groups.slipped.isEmpty {
-                group("slipped", title: "Slipped", tasks: groups.slipped, color: Palette.yellow, note: "Scheduled for a day that has passed, with no due date.") { shown in
+                group("slipped", title: "Slipped", tasks: groups.slipped, color: Palette.yellow, note: "Scheduled for a day that has passed, with no due date.",
+                      action: Self.review(model: model, store: store)) { shown in
                     ForEach(shown) { row($0, color: Palette.yellow) }
                 }
             }
@@ -941,34 +969,37 @@ struct SlippedWaitingCard: View {
         }
     }
 
-    private func group<Rows: View>(_ name: String, title: String, tasks: [VaultTask], color: Color, note: String,
+    private func group<Rows: View>(_ name: String, title: String, tasks: [VaultTask], color: Color, note: String, action: CardAction? = nil,
                                    @ViewBuilder rows: @escaping ([VaultTask]) -> Rows) -> some View {
         let fold = TodayFolds.id(card: TodayCards.slippedWaiting, section: TaskLists.Section(path: name, project: "", rows: []).id)
         let open = !store.todayFolds.folds.flipped.contains(fold)
         let cut = TodayLayout.firstRows(tasks, whole: model.todayWhole.contains(name))
         return VStack(alignment: .leading, spacing: 8) {
-            Button { withMotion(.snappy) { store.todayFolds.flip(fold) } } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.caption2.weight(.bold)).subdued().frame(width: 12)
-                    Text(title).foregroundStyle(color)
-                    Text("\(tasks.count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(color.opacity(0.14), in: Capsule())
-                    Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Button { withMotion(.snappy) { store.todayFolds.flip(fold) } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: open ? "chevron.down" : "chevron.right")
+                            .font(.caption2.weight(.bold)).subdued().frame(width: 12)
+                        Text(title).foregroundStyle(color)
+                        Text("\(tasks.count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(color)
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(color.opacity(0.14), in: Capsule())
+                        Spacer(minLength: 0)
+                    }
+                    .font(.callout.weight(.medium))
+                    .contentShape(Rectangle())
                 }
-                .font(.callout.weight(.medium))
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .padding(.horizontal, TaskRow.wash).padding(.vertical, 3)
+                .background(color.opacity(model.todaySelected == fold ? 0.2 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .padding(.horizontal, -TaskRow.wash).padding(.vertical, -3)
+                .id(fold)
+                .help(note)
+                .accessibilityLabel("\(title), \(Spoken.count(tasks.count, "task"))")
+                .accessibilityValue(open ? "open" : "folded")
+                .accessibilityAddTraits(.isHeader)
+                if let action { CardActionButton(action: action) }
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, TaskRow.wash).padding(.vertical, 3)
-            .background(color.opacity(model.todaySelected == fold ? 0.2 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .padding(.horizontal, -TaskRow.wash).padding(.vertical, -3)
-            .id(fold)
-            .help(note)
-            .accessibilityLabel("\(title), \(Spoken.count(tasks.count, "task"))")
-            .accessibilityValue(open ? "open" : "folded")
-            .accessibilityAddTraits(.isHeader)
             if open {
                 rows(cut.shown)
                 if cut.hidden > 0 {

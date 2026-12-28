@@ -131,6 +131,7 @@ public enum Destination: Hashable, Sendable, CaseIterable {
     case tasks
     case ready, waiting, board, epics
     case jobSearch, review, weeklyReview, reviewCards, updates
+    case trackers, datesAhead, shopping
 
     public var id: String {
         switch self {
@@ -147,6 +148,9 @@ public enum Destination: Hashable, Sendable, CaseIterable {
         case .weeklyReview: "weekly-review"
         case .reviewCards: "review-cards"
         case .updates: "updates"
+        case .trackers: "trackers"
+        case .datesAhead: "dates-ahead"
+        case .shopping: "shopping"
         }
     }
 
@@ -183,11 +187,14 @@ public enum Destination: Hashable, Sendable, CaseIterable {
         case .weeklyReview: "Weekly Review"
         case .reviewCards: "Review Cards"
         case .updates: "Updates"
+        case .trackers: "Trackers"
+        case .datesAhead: "Dates Ahead"
+        case .shopping: "Shopping List"
         }
     }
 
     /// The command of the table that opens it.
-    public var command: String { "go." + id }
+    public var command: String { self == .shopping ? "go.shopping-list" : "go." + id }
 
     /// Whether [platform] has built its page: its command is not for later there.
     public func isBuilt(on platform: CommandTable.Platform, _ table: CommandTable) -> Bool {

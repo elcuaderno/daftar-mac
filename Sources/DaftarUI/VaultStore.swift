@@ -421,6 +421,9 @@ final class VaultStore {
         calendarMemo = nil
         taskGroupsMemo = []
         aheadMemo = nil
+        datesMemo = nil
+        lateMemo = nil
+        trackerMemo = nil
         isRepository = false
         gitWaits = []
         gitAsked = false
@@ -1534,6 +1537,169 @@ final class VaultStore {
         }
     }
 
+    // MARK: The guided review, the trackers and the shopping list
+
+    /// What the guided review writes on a task's line (`docs/specs/guided-review.md`).
+    enum ReviewEdit {
+        case done
+        case day(Day)
+        case someday
+        case dropped(reason: String)
+        case priority(Bool)
+    }
+
+    /// Writes [edit] on [task]'s line after the editors save, and tells
+    /// [written] the receipt that takes it back; nil, with the notice, when
+    /// the line no longer holds the task.
+    func review(_ task: VaultTask, _ edit: ReviewEdit, written: @escaping (Undoable?) -> Void = { _ in }) {
+        guard writable() else { return written(nil) }
+        afterEditors {
+            let receipt = self.reviewNow(task, edit)
+            written(receipt)
+            return receipt != nil
+        }
+    }
+
+    private func reviewNow(_ task: VaultTask, _ edit: ReviewEdit) -> Undoable? {
+        guard let root, url(of: task.path) != nil else { return nil }
+        let statuses = index.statuses, line = task.task.line, expected = task.task.text
+        let what: EditUndo.What = switch edit {
+        case .done: .tick
+        case .day(let day): .drop(.due(day.description))
+        case .someday: .someday
+        case .dropped: .status
+        case .priority(let chosen): .priority(chosen)
+        }
+        do {
+            let receipt = try receiptOfEdit(task.path, in: root, what: what) { text in
+                switch edit {
+                case .done:
+                    try VaultEdits.toggleTask(in: text, line: line, status: task.task.status, expected: expected, today: .today(), statuses: statuses)
+                case .day(let day):
+                    try VaultEdits.editLine(in: text, line: line, expected: expected) { GuidedReview.moved($0, to: day) }
+                case .someday:
+                    try VaultEdits.editLine(in: text, line: line, expected: expected, GuidedReview.someday)
+                case .dropped(let reason):
+                    try VaultEdits.setTaskStatus(in: text, line: line, task: task.task, to: "-", reason: reason, waiting: nil, today: .today(), statuses: statuses)
+                case .priority(let chosen):
+                    try VaultEdits.editLine(in: text, line: line, expected: expected) { GuidedReview.chosen($0, chosen) }
+                }
+            }
+            changed([task.path])
+            guard let receipt else { return nil }
+            keep(.lines(receipt))
+            requestSync()
+            return .lines(receipt)
+        } catch {
+            report("\(TaskRow.plain(expected)) changed in its note. Nothing was written.", .failure)
+            changed([task.path])
+            return nil
+        }
+    }
+
+    /// Counts the days logged, so a view that shows one is drawn at the write and not when the index follows.
+    private(set) var trackerWrites = 0
+
+    /// What each tracker, by its id, has logged in the 90 days that end on
+    /// [today], the oldest first. Read again when the vault or a tracker changes.
+    func trackerEntries(today: Day = .today()) -> [String: [Tracker.Entry]] {
+        let key = TrackerKey(generation: indexGeneration, revision: revision, writes: trackerWrites, today: today, trackers: settings.trackers)
+        if let memo = trackerMemo, memo.key == key { return memo.entries }
+        var texts: [String: String?] = [:]
+        var entries: [String: [Tracker.Entry]] = [:]
+        for tracker in settings.trackers {
+            let text = texts[tracker.note] ?? self.text(of: tracker.note)
+            texts[tracker.note] = .some(text)
+            entries[tracker.id] = tracker.entries(in: text, last: today, count: Tracker.pageDays)
+        }
+        trackerMemo = (key, entries)
+        return entries
+    }
+
+    private struct TrackerKey: Equatable {
+        var generation: Int
+        var revision: Int
+        var writes: Int
+        var today: Day
+        var trackers: [Tracker]
+    }
+
+    @ObservationIgnored private var trackerMemo: (key: TrackerKey, entries: [String: [Tracker.Entry]])?
+
+    /// Logs [value] for [tracker] on [day] in its note, read again at the
+    /// write, with Undo; [written] hears whether the day says it now. What
+    /// was wrong, a note that is not there or a value that is no number, is the notice's.
+    func log(_ tracker: Tracker, _ value: String, on day: Day = .today(), written: @escaping (Bool) -> Void = { _ in }) {
+        guard writable() else { return written(false) }
+        afterEditors {
+            let logged = self.logNow(tracker, value, on: day)
+            written(logged)
+            return logged
+        }
+    }
+
+    private func logNow(_ tracker: Tracker, _ value: String, on day: Day) -> Bool {
+        guard let root else { return false }
+        do {
+            guard text(of: tracker.note) != nil else { throw Tracker.Refusal.noNote(tracker.note) }
+            try ownEdit(tracker.note, in: root, undo: .logged(name: tracker.name)) { try tracker.logging(value, on: day, in: $0) }
+            trackerWrites += 1
+            changed([tracker.note])
+            requestSync()
+            return true
+        } catch let refusal as Tracker.Refusal {
+            report("\(refusal).", .failure)
+        } catch {
+            report("\(tracker.name) could not be logged: \(error.localizedDescription)", .failure)
+        }
+        return false
+    }
+
+    /// Adds [item] to the shopping list's note, made when it is not there;
+    /// [written] hears whether it is on the list now. One that is there already is said, and not written twice.
+    func addToShopping(_ item: String, written: @escaping (Bool) -> Void = { _ in }) {
+        guard writable() else { return written(false) }
+        afterEditors {
+            let added = self.addToShoppingNow(item)
+            written(added)
+            return added
+        }
+    }
+
+    private func addToShoppingNow(_ item: String) -> Bool {
+        guard let root, let path = settings.shoppingNote else { return false }
+        let statuses = index.statuses
+        do {
+            guard text(of: path) != nil else {
+                guard case .written(let text) = ShoppingList.adding(item, to: nil, today: .today(), statuses: statuses) else { return false }
+                let parts = path.split(separator: "/").map(String.init)
+                _ = try createNote(named: String(parts.last!.dropLast(3)), in: parts.dropLast().joined(separator: "/"), text: text)
+                return true
+            }
+            var there: String?, inCode = false
+            try ownEdit(path, in: root, undo: .toBuy(item)) { text in
+                switch ShoppingList.adding(item, to: text, today: .today(), statuses: statuses) {
+                case .written(let new): return new
+                case .there(let name): there = name
+                case .inCode: inCode = true
+                case .empty: break
+                }
+                return text
+            }
+            if inCode {
+                report("\(TaskRow.plain(item)) could not be added: a code block in \(path) is not closed.", .failure)
+                return false
+            }
+            if let there { report("\(TaskRow.plain(there)) is on the list already.", .info) }
+            changed([path])
+            requestSync()
+            return true
+        } catch {
+            report("\(TaskRow.plain(item)) could not be added: \(error.localizedDescription)", .failure)
+            return false
+        }
+    }
+
     // MARK: Work items
 
     /// The vault's work items (`docs/specs/work-items.md`): epics,
@@ -2289,6 +2455,54 @@ final class VaultStore {
     }
 
     @ObservationIgnored private var aheadMemo: (key: AheadKey, value: (upcoming: Upcoming, calm: EmptyState))?
+
+    /// What expires and what comes each year (`DatesAhead`), from the files not hidden, kept as `upcoming` is.
+    func datesAhead(today: Day = .today()) -> DatesAhead {
+        let key = DatesKey(generation: indexGeneration, hidden: hiddenRevision, today: today, months: settings.aheadMonths)
+        if let memo = datesMemo, memo.key == key { return memo.dates }
+        let excluded = excluded
+        let dates = DatesAhead(index.dates { excluded.contains($0) }, today: today, months: key.months)
+        datesMemo = (key, dates)
+        return dates
+    }
+
+    private struct DatesKey: Equatable {
+        var generation: Int
+        var hidden: Int
+        var today: Day
+        var months: Int
+    }
+
+    @ObservationIgnored private var datesMemo: (key: DatesKey, dates: DatesAhead)?
+
+    /// The late tasks of the guided review (`GuidedReview.late`), of the files not hidden, narrowed to [focus].
+    /// Kept as `upcoming` is: the Review place counts them at each drawing.
+    func lateTasks(today: Day = .today(), focus: AreaScope? = nil) -> [GuidedReview.Late] {
+        let ahead = AheadKey(generation: indexGeneration, hidden: hiddenRevision, today: today, focus: focus, areas: focus == nil ? Areas() : areas)
+        let key = LateKey(ahead: ahead, folders: settings.taskFolders, shopping: settings.shoppingNote)
+        if let memo = lateMemo, memo.key == key { return memo.late }
+        let excluded = excluded, areas = areas, jobs = focus == nil ? JobNotes() : jobNotes
+        let late = GuidedReview.late(
+            listedTasks { !excluded.contains($0) && areas.holds($0, in: focus, jobs: jobs) }, today: today, statuses: index.statuses,
+            shopping: key.shopping)
+        lateMemo = (key, late)
+        return late
+    }
+
+    private struct LateKey: Equatable {
+        var ahead: AheadKey
+        var folders: [String]
+        var shopping: String?
+    }
+
+    @ObservationIgnored private var lateMemo: (key: LateKey, late: [GuidedReview.Late])?
+
+    /// Every task of the notes [keep] keeps, less the checklist items the task lists leave out.
+    func listedTasks(_ keep: (String) -> Bool) -> [VaultTask] {
+        let folders = settings.taskFolders
+        return index.notes.values.filter { !$0.parsed.tasks.isEmpty && keep($0.path) }
+            .flatMap { note in note.parsed.tasks.lazy.map { VaultTask(path: note.path, task: $0) }.filter { !TaskLists.isChecklist($0, folders: folders) } }
+    }
 
     nonisolated static func taskGroups(_ index: VaultIndex, excluded: ExcludedFiles, today: Day, days: Int, folders: [String] = [],
                                        keep: @escaping (String) -> Bool = { _ in true }) -> TaskGroups {

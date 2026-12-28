@@ -775,6 +775,8 @@ struct TaskCancel: Identifiable {
 /// task (without a reason when it is empty), Escape leaves it as it was.
 struct CancelTaskSheet: View {
     var request: TaskCancel
+    /// What cancels the task, given the reason; nil for the status menu's own write.
+    var cancel: ((String) -> Void)?
     @Environment(VaultStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @ViewState private var reason = ""
@@ -792,7 +794,9 @@ struct CancelTaskSheet: View {
                 Spacer()
                 Button("Don't Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.glass)
                 Button("Cancel Task") {
-                    withMotion(.snappy) { _ = store.setTaskStatus(request.task, to: request.status, reason: reason) }
+                    withMotion(.snappy) {
+                        if let cancel { cancel(reason) } else { store.setTaskStatus(request.task, to: request.status, reason: reason) }
+                    }
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction).buttonStyle(.glassProminent).tint(Palette.red)

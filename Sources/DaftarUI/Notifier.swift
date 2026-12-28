@@ -157,6 +157,25 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 guard let note = tonight[rule.id], let (at, _) = rule.next(now: now, due: { _ in true }) else { continue }
                 out.append(Planned(
                     id: rule.alertId, title: rule.alertTitle, body: rule.body(tonight: note), userInfo: ["open": note.path], sound: true, at: minute(at)))
+            case .tracker(let id):
+                guard let tracker = settings.trackers.first(where: { $0.id == id }) else { continue }
+                let text = store.text(of: tracker.note)
+                var alert: (title: String, body: String)?
+                guard let (at, _) = rule.next(now: now, due: { day in
+                    alert = rule.alert(tracker: tracker, text: text, day: day)
+                    return alert != nil
+                }), let alert else { continue }
+                out.append(Planned(
+                    id: rule.alertId, title: alert.title, body: alert.body, userInfo: ["open": Destination.trackers.id], sound: true, at: minute(at)))
+            case .ahead:
+                let dates = store.index.dates { store.excluded.contains($0) }
+                var body: String?
+                guard let (at, _) = rule.next(now: now, due: { day in
+                    body = rule.body(ahead: dates, day: day)
+                    return body != nil
+                }), let body else { continue }
+                out.append(Planned(
+                    id: rule.alertId, title: rule.alertTitle, body: body, userInfo: ["open": Destination.datesAhead.id], sound: true, at: minute(at)))
             }
         }
         return out
