@@ -245,6 +245,7 @@ struct WorkListView: View {
         var day: Day
         var focus: AreaScope?
         var areas: Areas
+        var shopping: String?
     }
 
     /// The groups, kept until the vault, the day or the focus changes: worked
@@ -254,7 +255,7 @@ struct WorkListView: View {
 
     private func groups(_ work: WorkItems, today: Day) -> [ListGroup] {
         let focus = model.focus
-        return groupsMemo.value(for: GroupsKey(revision: store.revision, day: today, focus: focus, areas: store.areas)) {
+        return groupsMemo.value(for: GroupsKey(revision: store.revision, day: today, focus: focus, areas: store.areas, shopping: work.shopping)) {
             // The focus narrows the lists to its area's notes; what blocks a task is still read from every note.
             let keep = { (path: String) in store.holds(path, in: focus) }
             return switch kind {

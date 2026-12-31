@@ -1655,30 +1655,48 @@ final class VaultStore {
         return false
     }
 
-    /// Adds [item] to the shopping list's note, made when it is not there;
-    /// [written] hears whether it is on the list now. One that is there already is said, and not written twice.
-    func addToShopping(_ item: String, written: @escaping (Bool) -> Void = { _ in }) {
-        guard writable() else { return written(false) }
+    /// What adding to the shopping list came to.
+    enum ShoppingAnswer: Equatable {
+        /// On the list now, or there already.
+        case onList
+        /// The one item given is to buy under another heading, and nothing was written.
+        case elsewhere(ShoppingList.Look.Found)
+        /// Nothing was written; the notice says why.
+        case failed
+    }
+
+    /// Adds [items] to the shopping list's note in one write with one Undo,
+    /// in [section] when one is chosen, the note made when it is not there;
+    /// with [move] those to buy under another heading are brought to it.
+    /// What is there already is said, and not written twice.
+    func addToShopping(_ items: [String], section: String? = nil, move: Bool = false, written: @escaping (ShoppingAnswer) -> Void = { _ in }) {
+        guard writable() else { return written(.failed) }
         afterEditors {
-            let added = self.addToShoppingNow(item)
-            written(added)
-            return added
+            let answer = self.addToShoppingNow(items, section: section, move: move)
+            written(answer)
+            return answer != .failed
         }
     }
 
-    private func addToShoppingNow(_ item: String) -> Bool {
-        guard let root, let path = settings.shoppingNote else { return false }
-        let statuses = index.statuses
+    private func addToShoppingNow(_ items: [String], section: String?, move: Bool) -> ShoppingAnswer {
+        guard let root, let path = settings.shoppingNote else { return .failed }
+        let statuses = index.statuses, today = Day.today()
+        let named = items.count == 1 ? TaskRow.plain(items[0]) : "The items"
         do {
-            guard text(of: path) != nil else {
-                guard case .written(let text) = ShoppingList.adding(item, to: nil, today: .today(), statuses: statuses) else { return false }
+            guard let now = text(of: path) else {
+                guard case .written(let text) = ShoppingList.adding(items, to: nil, section: section, today: today, statuses: statuses) else { return .failed }
                 let parts = path.split(separator: "/").map(String.init)
                 _ = try createNote(named: String(parts.last!.dropLast(3)), in: parts.dropLast().joined(separator: "/"), text: text)
-                return true
+                return .onList
             }
+            // What will be written, which the notice counts: the rest is there already.
+            let look = ShoppingList.look(items, in: now, section: section, statuses: statuses)
+            if !move, look.new.isEmpty, look.here.isEmpty, look.elsewhere.count == 1 { return .elsewhere(look.elsewhere[0]) }
+            let new = look.new + (move ? look.elsewhere.map(\.text) : [])
             var there: String?, inCode = false
-            try ownEdit(path, in: root, undo: .toBuy(item)) { text in
-                switch ShoppingList.adding(item, to: text, today: .today(), statuses: statuses) {
+            let what = EditUndo.What.toBuy(note: Vault.title(of: path), items: new.count, first: new.first ?? "", section: section)
+            try ownEdit(path, in: root, undo: what) { text in
+                switch ShoppingList.adding(items, to: text, section: section, move: move, today: today, statuses: statuses) {
                 case .written(let new): return new
                 case .there(let name): there = name
                 case .inCode: inCode = true
@@ -1687,16 +1705,48 @@ final class VaultStore {
                 return text
             }
             if inCode {
-                report("\(TaskRow.plain(item)) could not be added: a code block in \(path) is not closed.", .failure)
-                return false
+                report("\(named) could not be added: a code block in \(path) is not closed.", .failure)
+                return .failed
             }
-            if let there { report("\(TaskRow.plain(there)) is on the list already.", .info) }
+            if let there {
+                let under = section == nil ? look.here.first?.section ?? "" : ""
+                let place = under.isEmpty ? "" : ", under \(under)"
+                report(items.count == 1 ? "\(TaskRow.plain(there)) is on the list already\(place)." : "Every item is on the list already.", .info)
+            }
             changed([path])
             requestSync()
-            return true
+            return .onList
         } catch {
-            report("\(TaskRow.plain(item)) could not be added: \(error.localizedDescription)", .failure)
-            return false
+            report("\(named) could not be added: \(error.localizedDescription)", .failure)
+            return .failed
+        }
+    }
+
+    /// Moves [item] of the shopping list, with its lines, to the end of
+    /// [section], made when it is not there. Refused when it is not to buy any more.
+    func moveInShopping(_ item: ParsedTask, to section: String) {
+        guard writable() else { return }
+        afterEditors {
+            guard let root = self.root, let path = self.settings.shoppingNote else { return false }
+            let statuses = self.index.statuses, name = TaskRow.plain(item.text)
+            var refused: String?
+            do {
+                try self.ownEdit(path, in: root, undo: .movedToBuy(item: item.text, section: section)) { text in
+                    switch ShoppingList.moving(item.text, line: item.line, in: text, to: section, statuses: statuses) {
+                    case .written(let new): return new
+                    case .there: break
+                    case .gone: refused = "\(name) is not to buy any more. Nothing was written."
+                    case .inCode: refused = "\(name) could not be moved: a code block in \(path) is not closed."
+                    }
+                    return text
+                }
+            } catch {
+                refused = "\(name) could not be moved: \(error.localizedDescription)"
+            }
+            if let refused { self.report(refused, .failure) }
+            self.changed([path])
+            if refused == nil { self.requestSync() }
+            return refused == nil
         }
     }
 
@@ -1706,10 +1756,10 @@ final class VaultStore {
     /// dependencies, who each task waits for. Worked out again only when
     /// the index or the `[work]` settings changed.
     var work: WorkItems {
-        let key = WorkKey(revision: revision, root: root, settings: settings.workSettings)
+        let key = WorkKey(revision: revision, root: root, settings: settings.workSettings, shopping: settings.shoppingNote)
         if let cached = workCache, cached.key == key { return cached.items }
         let excluded = excluded
-        let items = WorkItems(index: index, settings: settings.workSettings) { !excluded.contains($0) }
+        let items = WorkItems(index: index, settings: settings.workSettings, shopping: key.shopping) { !excluded.contains($0) }
         workCache = (key, items)
         return items
     }
@@ -1718,6 +1768,7 @@ final class VaultStore {
         var revision: Int
         var root: URL?
         var settings: WorkSettings
+        var shopping: String?
     }
 
     @ObservationIgnored private var workCache: (key: WorkKey, items: WorkItems)?
@@ -2402,10 +2453,10 @@ final class VaultStore {
     func taskGroups(today: Day = .today(), days: Int = 7, focus: AreaScope? = nil) -> TaskGroups {
         let key = TaskGroupsKey(
             generation: indexGeneration, hidden: hiddenRevision, today: today, days: days, folders: settings.taskFolders, focus: focus,
-            areas: focus == nil ? Areas() : areas)
+            areas: focus == nil ? Areas() : areas, shopping: settings.shoppingNote)
         if let memo = taskGroupsMemo.first(where: { $0.key == key }) { return memo.groups }
         let jobs = focus == nil ? JobNotes() : jobNotes, areas = areas
-        let groups = Self.taskGroups(index, excluded: excluded, today: today, days: days, folders: settings.taskFolders) {
+        let groups = Self.taskGroups(index, excluded: excluded, today: today, days: days, folders: settings.taskFolders, shopping: key.shopping) {
             areas.holds($0, in: focus, jobs: jobs)
         }
         // A few kept: a focused page asks for the whole groups too (its empty state), and the sidebar for its own.
@@ -2421,6 +2472,7 @@ final class VaultStore {
         var folders: [String]
         var focus: AreaScope?
         var areas: Areas
+        var shopping: String?
     }
 
     @ObservationIgnored private var taskGroupsMemo: [(key: TaskGroupsKey, groups: TaskGroups)] = []
@@ -2435,11 +2487,13 @@ final class VaultStore {
     func nothingDue(today: Day = .today(), focus: AreaScope? = nil) -> EmptyState { ahead(today, focus: focus).calm }
 
     private func ahead(_ today: Day, focus: AreaScope?) -> (upcoming: Upcoming, calm: EmptyState) {
-        let key = AheadKey(generation: indexGeneration, hidden: hiddenRevision, today: today, focus: focus, areas: focus == nil ? Areas() : areas)
+        let key = AheadKey(
+            generation: indexGeneration, hidden: hiddenRevision, today: today, focus: focus, areas: focus == nil ? Areas() : areas,
+            shopping: settings.shoppingNote)
         if let memo = aheadMemo, memo.key == key { return memo.value }
         let excluded = excluded, statuses = index.statuses, areas = areas, jobs = focus == nil ? JobNotes() : jobNotes
         let tasks = index.notes.values
-            .filter { !$0.parsed.tasks.isEmpty && !excluded.contains($0.path) && areas.holds($0.path, in: focus, jobs: jobs) }
+            .filter { !$0.parsed.tasks.isEmpty && $0.path != key.shopping && !excluded.contains($0.path) && areas.holds($0.path, in: focus, jobs: jobs) }
             .flatMap { note in note.parsed.tasks.map { VaultTask(path: note.path, task: $0) } }
         let value = (Upcoming(tasks, today: today, statuses: statuses), EmptyStates.doToday(tasks, today: today, statuses: statuses))
         aheadMemo = (key, value)
@@ -2452,6 +2506,7 @@ final class VaultStore {
         var today: Day
         var focus: AreaScope?
         var areas: Areas
+        var shopping: String?
     }
 
     @ObservationIgnored private var aheadMemo: (key: AheadKey, value: (upcoming: Upcoming, calm: EmptyState))?
@@ -2478,13 +2533,14 @@ final class VaultStore {
     /// The late tasks of the guided review (`GuidedReview.late`), of the files not hidden, narrowed to [focus].
     /// Kept as `upcoming` is: the Review place counts them at each drawing.
     func lateTasks(today: Day = .today(), focus: AreaScope? = nil) -> [GuidedReview.Late] {
-        let ahead = AheadKey(generation: indexGeneration, hidden: hiddenRevision, today: today, focus: focus, areas: focus == nil ? Areas() : areas)
-        let key = LateKey(ahead: ahead, folders: settings.taskFolders, shopping: settings.shoppingNote)
+        let ahead = AheadKey(
+            generation: indexGeneration, hidden: hiddenRevision, today: today, focus: focus, areas: focus == nil ? Areas() : areas,
+            shopping: settings.shoppingNote)
+        let key = LateKey(ahead: ahead, folders: settings.taskFolders)
         if let memo = lateMemo, memo.key == key { return memo.late }
         let excluded = excluded, areas = areas, jobs = focus == nil ? JobNotes() : jobNotes
         let late = GuidedReview.late(
-            listedTasks { !excluded.contains($0) && areas.holds($0, in: focus, jobs: jobs) }, today: today, statuses: index.statuses,
-            shopping: key.shopping)
+            listedTasks { !excluded.contains($0) && areas.holds($0, in: focus, jobs: jobs) }, today: today, statuses: index.statuses)
         lateMemo = (key, late)
         return late
     }
@@ -2492,22 +2548,21 @@ final class VaultStore {
     private struct LateKey: Equatable {
         var ahead: AheadKey
         var folders: [String]
-        var shopping: String?
     }
 
     @ObservationIgnored private var lateMemo: (key: LateKey, late: [GuidedReview.Late])?
 
-    /// Every task of the notes [keep] keeps, less the checklist items the task lists leave out.
+    /// Every task of the notes [keep] keeps, less what the task lists leave out: checklist items and the shopping list's.
     func listedTasks(_ keep: (String) -> Bool) -> [VaultTask] {
-        let folders = settings.taskFolders
-        return index.notes.values.filter { !$0.parsed.tasks.isEmpty && keep($0.path) }
+        let folders = settings.taskFolders, shopping = settings.shoppingNote
+        return index.notes.values.filter { !$0.parsed.tasks.isEmpty && $0.path != shopping && keep($0.path) }
             .flatMap { note in note.parsed.tasks.lazy.map { VaultTask(path: note.path, task: $0) }.filter { !TaskLists.isChecklist($0, folders: folders) } }
     }
 
     nonisolated static func taskGroups(_ index: VaultIndex, excluded: ExcludedFiles, today: Day, days: Int, folders: [String] = [],
-                                       keep: @escaping (String) -> Bool = { _ in true }) -> TaskGroups {
+                                       shopping: String? = nil, keep: @escaping (String) -> Bool = { _ in true }) -> TaskGroups {
         let tasks = index.notes.values.lazy
-            .filter { !$0.parsed.tasks.isEmpty && !excluded.contains($0.path) && keep($0.path) }
+            .filter { !$0.parsed.tasks.isEmpty && $0.path != shopping && !excluded.contains($0.path) && keep($0.path) }
             .flatMap { note in note.parsed.tasks.lazy.map { VaultTask(path: note.path, task: $0) } }
         return TaskLists.groups(tasks, today: today, days: days, statuses: index.statuses, folders: folders)
     }

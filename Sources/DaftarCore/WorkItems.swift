@@ -182,6 +182,10 @@ public struct WorkItems: Sendable {
     public let settings: WorkSettings
     /// In the vault's order: by path, then line.
     public private(set) var tasks: [VaultTask] = []
+    /// The shopping list's note (`docs/specs/shopping-list.md`, 1): its
+    /// tasks are in no list and no count here, and still resolve an ID, a
+    /// `⛔` and an epic.
+    public let shopping: String?
     /// The epics, by path.
     public private(set) var epics: [String: Epic] = [:]
     /// The epic each task belongs to, by its path.
@@ -204,10 +208,11 @@ public struct WorkItems: Sendable {
 
     /// The work of the notes of [index] that [keep] says are shown, read
     /// with the vault's [statuses] and [settings].
-    public init(index: VaultIndex, statuses: TaskStatuses? = nil, settings: WorkSettings = WorkSettings(),
+    public init(index: VaultIndex, statuses: TaskStatuses? = nil, settings: WorkSettings = WorkSettings(), shopping: String? = nil,
                 keep: (String) -> Bool = { _ in true }) {
         self.statuses = statuses ?? index.statuses
         self.settings = settings
+        self.shopping = shopping
         let paths = index.notes.keys.filter(keep).sorted()
         for path in paths {
             let properties = index.notes[path]!.parsed.properties
@@ -267,6 +272,12 @@ public struct WorkItems: Sendable {
         }
         return nil
     }
+
+    /// Whether [i] is in the lists and their counts: not an item of the shopping list.
+    private func isListed(_ i: Int) -> Bool { shopping == nil || tasks[i].path != shopping }
+
+    /// The tasks the lists and the counts are made from.
+    public var listed: [VaultTask] { shopping == nil ? tasks : tasks.filter { $0.path != shopping } }
 
     /// The task on [line] (from 0) of [path].
     public func find(_ path: String, line: Int) -> Int? { at["\(path):\(line)"] }
@@ -390,7 +401,7 @@ public struct WorkItems: Sendable {
         func due(_ day: String?) -> Bool { day.flatMap(Day.init).map { $0 <= today } ?? true }
         let picked = tasks.indices.filter { i in
             let task = tasks[i].task
-            return isOpen(i) && type(i) != .onHold && !isBlocked(i) && due(task.start) && due(task.scheduled)
+            return isListed(i) && isOpen(i) && type(i) != .onHold && !isBlocked(i) && due(task.start) && due(task.scheduled)
         }
         var groups: [ReadyGroup] = []
         var place: [String: Int] = [:]
@@ -446,7 +457,7 @@ public struct WorkItems: Sendable {
     /// The first day after [today] an open task that is not on hold starts
     /// or is scheduled on: when an empty Ready fills again.
     public func nextStart(today: Day) -> Day? {
-        tasks.indices.filter { isOpen($0) && type($0) != .onHold }
+        tasks.indices.filter { isListed($0) && isOpen($0) && type($0) != .onHold }
             .flatMap { [tasks[$0].task.start, tasks[$0].task.scheduled] }
             .compactMap { $0.flatMap(Day.init) }
             .filter { $0 > today }
@@ -458,7 +469,7 @@ public struct WorkItems: Sendable {
     /// none and last; in a group the oldest `⏳` first, then by place.
     public func waiting() -> [WaitingGroup] {
         var groups: [String: WaitingGroup] = [:]
-        for i in tasks.indices where isOpen(i) && (type(i) == .onHold || tasks[i].task.waiting != nil) {
+        for i in tasks.indices where isListed(i) && isOpen(i) && (type(i) == .onHold || tasks[i].task.waiting != nil) {
             let who = tasks[i].task.waiting.map(Self.waitingName)
             groups[who?.lowercased() ?? "\u{10FFFF}", default: WaitingGroup(who: who ?? "Someone", tasks: [])].tasks.append(i)
         }

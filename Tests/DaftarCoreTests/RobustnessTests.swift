@@ -172,9 +172,19 @@ import Testing
                 #expect(tracker.entry(in: logged, on: day) != nil, "\(text.debugDescription)")
                 #expect(try tracker.logging("7.5", on: day, in: logged) == logged)
             }
-            if case .written(let added) = ShoppingList.adding("Eggs", to: text, today: day, statuses: .defaults) {
+            if case .written(let added) = ShoppingList.adding(["Eggs"], to: text, today: day, statuses: .defaults) {
                 #expect(NoteParser.parse(added).tasks.contains { $0.text == "Eggs" }, "\(text.debugDescription)")
             }
+            if case .written(let added) = ShoppingList.adding(["Eggs", "Soap"], to: text, section: "Corner shop", today: day, statuses: .defaults) {
+                #expect(ShoppingList.look(["Eggs", "Soap"], in: added, section: "Corner shop", statuses: .defaults).here.count == 2, "\(text.debugDescription)")
+            }
+            for task in NoteParser.parse(text).tasks.prefix(3) {
+                if case .written(let moved) = ShoppingList.moving(task.text, line: task.line, in: text, to: "Corner shop", statuses: .defaults) {
+                    #expect(NoteParser.parse(moved).tasks.count == NoteParser.parse(text).tasks.count, "\(text.debugDescription)")
+                }
+            }
+            let items = SharedItems.of(text)
+            #expect(SharedItems.of(items.joined(separator: "\n")) == items, "\(text.debugDescription)")
             let line = "- [ ] " + Self.text(&random, pieces: 12)
             for changed in [GuidedReview.moved(line, to: day), GuidedReview.someday(line), GuidedReview.chosen(line, true), GuidedReview.chosen(line, false)] {
                 if let changed { #expect(TaskLine.fields(changed) != nil, "\(line.debugDescription)") }

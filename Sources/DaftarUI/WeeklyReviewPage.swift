@@ -98,9 +98,10 @@ struct WeeklyReviewPage: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: Load(day: day, written: written, revision: written == nil ? 0 : store.revision)) { await load(day, written: written) }
         // Every task of the vault is looked at: once a change or a week, off the main thread.
-        .task(id: Load(day: day, written: nil, revision: store.revision)) {
-            let tasks = store.index.tasks, statuses = store.index.statuses, revision = store.revision
-            let facts = await Task.detached(priority: .userInitiated) { WeeklyReview.facts(tasks, writtenOn: day, statuses: statuses) }.value
+        .task(id: Load(day: day, written: nil, revision: store.revision, shopping: store.settings.shoppingNote)) {
+            let tasks = store.index.tasks, statuses = store.index.statuses, revision = store.revision, shopping = store.settings.shoppingNote
+            // The shopping list's items are in no count, as in the note `daftar-cli review` writes.
+            let facts = await Task.detached(priority: .userInitiated) { WeeklyReview.facts(tasks.lazy.filter { $0.path != shopping }, writtenOn: day, statuses: statuses) }.value
             guard !Task.isCancelled else { return }
             counted = (day, revision, facts)
         }
@@ -112,6 +113,7 @@ struct WeeklyReviewPage: View {
         var day: Day
         var written: String?
         var revision: Int
+        var shopping: String?
     }
 
     /// The week switch: the week before, and the week after while it is

@@ -90,7 +90,7 @@ final class SidebarFacts {
         withObservationTracking {
             _ = (
                 store.index.files, store.excluded, store.places.reads, store.settings.scratchpadNote, store.settings.jobKeys,
-                store.settings.workSettings, store.settings.taskFolders, store.settings.areas, store.loading
+                store.settings.workSettings, store.settings.taskFolders, store.settings.areas, store.settings.shoppingNote, store.loading
             )
         } onChange: { [weak self] in
             Task { @MainActor in self?.follow() }
@@ -134,6 +134,7 @@ final class SidebarFacts {
         var updated: Int
         var areas: Areas
         var focuses: Set<AreaScope>
+        var shopping: String?
     }
 
     /// Reads the places' counts again, off the main thread, from the index as
@@ -145,7 +146,7 @@ final class SidebarFacts {
         let basis = Basis(
             revision: store.revision, root: store.root, day: day, inbox: store.scratchpadPath, folders: settings.taskFolders,
             work: settings.workSettings, jobs: settings.jobKeys, updated: updated ?? self.updated.count, areas: settings.areas,
-            focuses: focuses)
+            focuses: focuses, shopping: settings.shoppingNote)
         guard basis != self.basis else { return }
         self.basis = basis
         counting?.cancel()
@@ -161,10 +162,10 @@ final class SidebarFacts {
     static func counts(_ store: VaultStore, day: Day, updated: Int) async -> Counts {
         let index = store.index, excluded = store.excluded, root = store.root, inboxPath = Slugs.fold(store.scratchpadPath)
         let settings = store.settings, folders = settings.taskFolders, keys = settings.jobKeys, workSettings = settings.workSettings
-        let areas = settings.areas, focuses = store.sidebar.focuses
+        let areas = settings.areas, focuses = store.sidebar.focuses, shopping = settings.shoppingNote
         return await Task.detached(priority: .utility) {
-            let groups = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders)
-            let work = WorkItems(index: index, settings: workSettings) { !excluded.contains($0) }
+            let groups = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders, shopping: shopping)
+            let work = WorkItems(index: index, settings: workSettings, shopping: shopping) { !excluded.contains($0) }
             let jobs = JobSearch(index: index, keys: keys) { !excluded.contains($0) }
             let inbox = root.flatMap { root in
                 index.files.first { Slugs.fold($0) == inboxPath }.flatMap { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
@@ -174,12 +175,12 @@ final class SidebarFacts {
             var narrowed: [AreaScope: PlaceCounts] = [:]
             if !areas.isEmpty {
                 let jobNotes = JobNotes(index: index)
-                let open = areas.openCounts(work.tasks, jobs: jobNotes, statuses: work.statuses)
+                let open = areas.openCounts(work.listed, jobs: jobNotes, statuses: work.statuses)
                 places.areas = open.areas
                 places.noArea = open.none
                 for focus in focuses where areas.kept(focus.id) != nil {
                     let keep = { (path: String) in areas.holds(path, in: focus, jobs: jobNotes) }
-                    let tasks = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders, keep: keep)
+                    let tasks = VaultStore.taskGroups(index, excluded: excluded, today: day, days: 0, folders: folders, shopping: shopping, keep: keep)
                     narrowed[focus] = PlaceCounts(
                         today: tasks.overdue.count + tasks.today.count,
                         overdue: tasks.overdue.count,

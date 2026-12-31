@@ -40,6 +40,7 @@ struct BoardView: View {
         var folders: [String] = []
         /// The window's focus, which keeps its area's tasks only.
         var focus: AreaScope?
+        var shopping: String?
     }
 
     private struct FilesKey: Equatable {
@@ -47,6 +48,7 @@ struct BoardView: View {
         var folders: [String]
         var statuses: TaskStatuses
         var focus: AreaScope?
+        var shopping: String?
     }
 
     private struct ColumnsKey: Equatable {
@@ -67,9 +69,9 @@ struct BoardView: View {
         let focus = model.focus
         let shownKey = ShownKey(
             revision: store.revision, file: file, query: board.query, folders: board.checklists || file != nil ? [] : store.settings.taskFolders,
-            focus: focus)
+            focus: focus, shopping: store.settings.shoppingNote)
         let tasks = shownMemo.value(for: shownKey) {
-            Self.shown(store.index.tasks.filter { store.holds($0.path, in: focus) }, excluded: store.excluded, file: file, query: board.query,
+            Self.shown(listed.filter { store.holds($0.path, in: focus) }, excluded: store.excluded, file: file, query: board.query,
                        folders: shownKey.folders)
         }
         let statuses = store.index.statuses
@@ -201,11 +203,12 @@ struct BoardView: View {
     @ViewBuilder private func empty(file: String?, hidesChecklists: Bool) -> some View {
         let board = model.board
         // Asked only of an empty board: whether the checklist items, shown, would fill it.
-        let checklists = hidesChecklists && !Self.shown(store.index.tasks, excluded: store.excluded, file: nil, query: board.query).isEmpty
+        let listed = listed
+        let checklists = hidesChecklists && !Self.shown(listed, excluded: store.excluded, file: nil, query: board.query).isEmpty
         let statuses = store.index.statuses
         let facts = EmptyStates.BoardFacts(
             query: board.query, note: file.map(Vault.title(of:)), checklistsWouldShow: checklists, checklistsWouldMatch: checklists,
-            anyTask: !store.index.tasks.isEmpty, anyOpen: store.index.tasks.contains { $0.task.isOpen(in: statuses) })
+            anyTask: !listed.isEmpty, anyOpen: listed.contains { $0.task.isOpen(in: statuses) })
         EmptyStateView(state: EmptyStates.board(facts).writable(!store.readOnly)) { action in
             switch action {
             case .showAllNotes: model.board.file = nil
@@ -217,6 +220,12 @@ struct BoardView: View {
     }
 
     // MARK: Data
+
+    /// Every task of the vault but the shopping list's, which has a page of its own.
+    private var listed: [VaultTask] {
+        let shopping = store.settings.shoppingNote
+        return shopping == nil ? store.index.tasks : store.index.tasks.filter { $0.path != shopping }
+    }
 
     /// The note the board is filtered to: [kept] while it is among [files],
     /// the notes that hold tasks. A kept note that went, or holds no box any
@@ -245,8 +254,8 @@ struct BoardView: View {
     private var files: FileMenu {
         let statuses = store.index.statuses, folders = store.settings.taskFolders, focus = model.focus
         // Under a focus the note menu lists the area's notes only.
-        return filesMemo.value(for: FilesKey(revision: store.revision, folders: folders, statuses: statuses, focus: focus)) {
-            Self.fileMenu(store.index.tasks.filter { store.holds($0.path, in: focus) }, folders: folders, excluded: store.excluded, statuses: statuses)
+        return filesMemo.value(for: FilesKey(revision: store.revision, folders: folders, statuses: statuses, focus: focus, shopping: store.settings.shoppingNote)) {
+            Self.fileMenu(listed.filter { store.holds($0.path, in: focus) }, folders: folders, excluded: store.excluded, statuses: statuses)
         }
     }
 

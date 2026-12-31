@@ -40,17 +40,19 @@ struct NoteLines {
 
     var text: String { raw.joined(separator: "\n") }
 
-    private func isBlank(_ index: Int) -> Bool { raw[index].allSatisfy(\.isWhitespace) }
+    func isBlank(_ index: Int) -> Bool { raw[index].allSatisfy(\.isWhitespace) }
 
     /// The last line of [range] with something on it.
     func lastFilled(in range: Range<Int>) -> Int? { range.last { !isBlank($0) } }
 
     /// The last line of the list item on [index]: its indented lines are its
-    /// own, and the rest of a code block that starts in them.
-    func endOfItem(_ index: Int, before end: Int) -> Int {
+    /// own, and the rest of a code block that starts in them. For an item
+    /// under another, [indent] is how far it is indented itself, and only
+    /// what is further in is its own.
+    func endOfItem(_ index: Int, before end: Int, indent: Int = 0) -> Int {
         var last = index
         for next in (index + 1)..<max(end, index + 1) where !isBlank(next) {
-            guard raw[next].first?.isWhitespace == true || (last > index && (last...next).allSatisfy(fenced.contains)) else { break }
+            guard raw[next].prefix(while: \.isWhitespace).count > indent || (last > index && (last...next).allSatisfy(fenced.contains)) else { break }
             last = next
         }
         return last
@@ -66,14 +68,38 @@ struct NoteLines {
     /// Puts [line] right after line [index].
     mutating func insert(_ line: String, after index: Int) { insert([line], at: index + 1) }
 
+    /// Puts [lines] right after line [index].
+    mutating func insert(_ lines: [String], after index: Int) { insert(lines, at: index + 1) }
+
+    /// Takes the lines of [range] out, and one of two blank lines that come together there.
+    mutating func remove(_ range: ClosedRange<Int>) {
+        raw.removeSubrange(range)
+        let at = range.lowerBound
+        if at > 0, at < raw.count, isBlank(at - 1), isBlank(at) { raw.remove(at: at) }
+    }
+
+    /// Ends the text in one line break, whatever blank lines it ended in.
+    mutating func endOnce() {
+        while let last = raw.indices.last, isBlank(last) { raw.removeLast() }
+        closeLastLine()
+    }
+
+    /// Gives the last line a line break when it has none.
+    mutating func closeLastLine() {
+        if raw.last?.isEmpty == false { insert([""], at: raw.count) }
+    }
+
     /// Puts [line] at the end of [range], a section or the whole note,
     /// after one blank line and before one when more of the note follows.
-    mutating func append(_ line: String, endOf range: Range<Int>) {
+    mutating func append(_ line: String, endOf range: Range<Int>) { append([line], endOf: range) }
+
+    /// Puts [lines] at the end of [range], as one line is put.
+    mutating func append(_ lines: [String], endOf range: Range<Int>) {
         let at = (lastFilled(in: range) ?? range.lowerBound - 1) + 1
         raw.removeSubrange(at..<range.upperBound)
         // The empty last element is the line ending of the line before it.
-        insert((at > 0 ? ["", line] : [line]) + (at < raw.count ? [""] : []), at: at)
-        if raw.last?.isEmpty == false { insert([""], at: raw.count) }
+        insert((at > 0 ? [""] : []) + lines + (at < raw.count ? [""] : []), at: at)
+        closeLastLine()
     }
 
     /// Puts [text] in the place of line [index].
@@ -85,7 +111,7 @@ struct NoteLines {
         guard crlf else { return raw.insert(contentsOf: block, at: at) }
         // The last line has no line ending: the one before a new last line gets it.
         if at == raw.count {
-            if at > 0 { raw[at - 1] += "\r" }
+            if at > 0, !raw[at - 1].hasSuffix("\r") { raw[at - 1] += "\r" }
             raw += block.dropLast().map { $0 + "\r" } + block.suffix(1)
         } else {
             raw.insert(contentsOf: block.map { $0 + "\r" }, at: at)

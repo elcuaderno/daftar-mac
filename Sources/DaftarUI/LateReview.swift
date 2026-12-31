@@ -105,8 +105,9 @@ final class LateReview {
 
     /// The day This week moves a task to, whatever the focus is.
     func lightestDay(_ store: VaultStore) -> Day {
-        let excluded = store.excluded, folders = store.settings.taskFolders
-        let written = fresh.flatMap { path, tasks in tasks.map { VaultTask(path: path, task: $0) } }.filter { !TaskLists.isChecklist($0, folders: folders) }
+        let excluded = store.excluded, folders = store.settings.taskFolders, shopping = store.settings.shoppingNote
+        let written = fresh.flatMap { path, tasks in path == shopping ? [] : tasks.map { VaultTask(path: path, task: $0) } }
+            .filter { !TaskLists.isChecklist($0, folders: folders) }
         return GuidedReview.lightestDay(
             store.listedTasks { !excluded.contains($0) && fresh[$0] == nil } + written, today: day, statuses: store.index.statuses)
     }

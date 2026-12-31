@@ -61,8 +61,11 @@ public struct EditUndo: Equatable, Sendable {
         case priority(Bool)
         /// A day logged in the tracker named [name].
         case logged(name: String)
-        /// An item added to the shopping list.
-        case toBuy(String)
+        /// [items] items put on the shopping list titled [note], [first] the
+        /// first of them, in [section] when one was chosen.
+        case toBuy(note: String, items: Int, first: String, section: String?)
+        /// [item] of the shopping list moved to [section].
+        case movedToBuy(item: String, section: String)
     }
 
     /// The receipt of an edit that took [old] to [new]: the one run of
@@ -114,7 +117,9 @@ public struct EditUndo: Equatable, Sendable {
         case .epicMove(let epic, let status): return ("Moved \(epic) to \(status).", "Move Epic")
         case .jobMove(let company, let stage): return ("Moved \(company) to \(stage).", "Move Application")
         case .logged(let name): return ("Logged \(name).", "Log \(name)")
-        case .toBuy(let item): return ("Added \(short(TaskText.plain(item))).", "Add Item")
+        case .toBuy(let note, let items, let first, let section):
+            return ("Added \(items == 1 ? short(TaskText.plain(first)) : "\(items) items") to \(section ?? note).", items == 1 ? "Add Item" : "Add Items")
+        case .movedToBuy(let item, let section): return ("Moved \(short(TaskText.plain(item))) to \(section).", "Move Item")
         case .tick, .status, .drop, .form, .planned, .timeCleared, .someday, .priority: break
         }
         let was = before.lazy.compactMap { TaskLine.fields(clean($0)) }.first

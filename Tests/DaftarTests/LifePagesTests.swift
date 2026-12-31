@@ -134,10 +134,10 @@ import Testing
     @Test func anItemIsAddedOnceAndTheNoteIsMade() throws {
         let (root, store) = try vault(["A.md": ""], config: "[shopping]\nnote = \"Lists/Shop.md\"\n\n[tasks]\ndefault_scheduled = 3\n")
         defer { try? FileManager.default.removeItem(at: root) }
-        store.addToShopping("Eggs")
+        store.addToShopping(["Eggs"])
         #expect(store.text(of: "Lists/Shop.md") == "- [ ] Eggs ➕ \(today)\n")
-        store.addToShopping("Milk")
-        store.addToShopping(" eggs ")
+        store.addToShopping(["Milk"])
+        store.addToShopping([" eggs "])
         #expect(store.text(of: "Lists/Shop.md") == "- [ ] Eggs ➕ \(today)\n- [ ] Milk ➕ \(today)\n")
         #expect(store.notice == "Eggs is on the list already.")
         #expect(store.undoLastEdit())

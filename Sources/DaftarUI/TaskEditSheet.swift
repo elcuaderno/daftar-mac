@@ -170,9 +170,10 @@ struct TaskEditSheet: View {
     private var noteSuggestions: [String] {
         let typed = Slugs.fold(notePath.trimmingCharacters(in: .whitespaces))
         guard !typed.isEmpty, !noteExists else { return [] }
-        let excluded = store.excluded
+        // The shopping list has a page of its own to add to.
+        let excluded = store.excluded, shopping = store.settings.shoppingNote
         return store.index.notes.values
-            .filter { !excluded.contains($0.path) && Slugs.fold($0.path).contains(typed) }
+            .filter { $0.path != shopping && !excluded.contains($0.path) && Slugs.fold($0.path).contains(typed) }
             .sorted { ($0.parsed.tasks.isEmpty ? 1 : 0, $0.path) < ($1.parsed.tasks.isEmpty ? 1 : 0, $1.path) }
             .prefix(10).map(\.path)
     }

@@ -323,9 +323,16 @@
       "shopping-list": {
         "state": "released",
         "version": "0.44.0",
-        "note": "a page, with a field that adds an item",
+        "note": "a page, with a field that adds an item or a pasted list",
+        "parts": [
+          {
+            "what": "the rules of 2026-12-31",
+            "version": null
+          }
+        ],
         "evidence": [
           "Sources/DaftarCore/ShoppingList.swift#ShoppingList",
+          "Sources/DaftarCore/SharedItems.swift#SharedItems",
           "Sources/DaftarUI/ShoppingListView.swift#ShoppingListPage"
         ]
       },
