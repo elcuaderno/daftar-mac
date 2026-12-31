@@ -122,8 +122,9 @@ public enum ShoppingList {
         guard let said = section.map(spaced) else { return nil }
         /// The name a heading made of [written] is read back with.
         func read(_ written: String) -> Shop? {
-            let name = NoteParser.heading("## " + written).map { name(ofHeading: $0.text) } ?? ""
-            return name.isEmpty ? nil : Shop(written: written, name: name)
+            // Not called `name`: Xcode 26's compiler reads the function in the closure as the constant.
+            let title = NoteParser.heading("## " + written).map { name(ofHeading: $0.text) } ?? ""
+            return title.isEmpty ? nil : Shop(written: written, name: title)
         }
         if let chosen = read(said), headings.contains(where: { name(ofHeading: $0.text) == chosen.name }) { return chosen }
         return read(spaced(String(said.drop { $0 == "#" })))
