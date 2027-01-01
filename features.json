@@ -290,9 +290,16 @@
       "tonights-read": {
         "state": "released",
         "version": "0.43.0",
+        "parts": [
+          {
+            "what": "the card and its chip on the Today page",
+            "version": null
+          }
+        ],
         "evidence": [
           "Sources/DaftarCore/TonightsRead.swift#TonightsRead",
           "Sources/DaftarUI/HomeView.swift#TonightCard",
+          "Sources/DaftarUI/HomeView.swift#TonightTodayCard",
           "Sources/DaftarUI/Notifier.swift#tonightsNotes"
         ]
       },

@@ -658,7 +658,7 @@ enum SettingsFooters {
         case (.files, "Search by meaning"):
             "“By meaning” under the search and “Related notes” in the inspector, with daftar-cli's model on this Mac. The model (531 MB) is downloaded once, when you ask."
         case (.home, "Home page"):
-            "The picture fills the page a window or a pane shows with no note open. PNG, JPEG, HEIC or WebP. A picture in the vault is kept as its path in the vault. Tonight's read is a card with one note a night, from the folders of [tonight] in the vault's .daftar.toml."
+            "The picture fills the page a window or a pane shows with no note open. PNG, JPEG, HEIC or WebP. A picture in the vault is kept as its path in the vault. Tonight's read is a card with one note a night, here and on Today, from the folders of [tonight] in the vault's .daftar.toml."
         case (.home, "Sidebar"): "A row can be hidden, never moved. A hidden area keeps its place in the focus's menu and the palette."
         case (.concepts, "Concepts"):
             "A note with a type in its properties is a concept, as the Open Knowledge Format has it: the inspector shows who confirmed it and whether it is stale, and Mark as Verified adds your name and the time."

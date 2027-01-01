@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 /// Tonight's read of the open vault (`TonightsRead`, core), for every
-/// window's home page and for the alert of a rule with `tonight = true`.
+/// window's home and Today pages and for the alert of a rule with `tonight = true`.
 /// How often another note was asked for is kept for the one night in
 /// `tonight-<hash>.json` in the state folder, as the Today page's folds are;
 /// never in the vault, so another device still names the night's first note.
@@ -16,7 +16,7 @@ final class TonightBook {
         var count = 0
     }
 
-    /// What the note on the home page follows from, the night apart.
+    /// What the note on the two pages follows from, the night apart.
     struct Key: Equatable {
         var root: URL?
         var loading: Bool
@@ -75,7 +75,7 @@ final class TonightBook {
         try? data.write(to: file, options: .atomic)
     }
 
-    /// Finds the note the home page shows again, when what it follows from changed.
+    /// Finds the note the two pages show again, when what it follows from changed.
     func refresh(_ store: VaultStore, now: Date = Date()) async {
         let key = Key(store), night = TonightsRead.night(now)
         guard !key.loading, found.map({ $0.key != key || $0.night != night }) ?? true else { return }

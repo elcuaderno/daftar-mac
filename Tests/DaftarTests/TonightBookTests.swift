@@ -6,8 +6,8 @@ import Testing
 
 @testable import DaftarUI
 
-/// Tonight's note of a made-up vault: the home page's card, another one in
-/// its place, and the alert of a rule with `tonight = true`.
+/// Tonight's note of a made-up vault: the card of the home page and of Today,
+/// another one in its place, and the alert of a rule with `tonight = true`.
 @MainActor
 @Suite(.serialized) struct TonightBookTests {
     let root: URL
@@ -148,13 +148,15 @@ import Testing
         return out
     }
 
-    @Test func theCardOpensTheNoteAndNamesAnother() async throws {
+    @Test(arguments: [false, true]) func theCardOpensTheNoteAndNamesAnother(today: Bool) async throws {
         _ = NSApplication.shared
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         let model = WindowModel()
         let window = TestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: HomeView(model: model, pane: model.focused).environment(store))
+        let host = NSHostingView(rootView: Group {
+            if today { TodayView(model: model) } else { HomeView(model: model, pane: model.focused) }
+        }.environment(store))
         window.contentView = host
         window.orderBack(nil)
         defer { window.orderOut(nil) }
@@ -163,7 +165,7 @@ import Testing
             let name = note.map { "Tonight's read: \($0.title), in Learning, \($0.minutes) minutes to read" }
             for _ in 0..<100 {
                 host.layoutSubtreeIfNeeded()
-                let found = named(host).first { $0.name.hasPrefix("Tonight's read") }
+                let found = named(host).first { $0.name.hasPrefix("Tonight's read: ") }
                 if found?.name == name { return found }
                 try await Task.sleep(for: .milliseconds(50))
             }

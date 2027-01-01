@@ -34,6 +34,8 @@ public enum TodayLayout {
         case trackers
         /// What expires soon and what comes each year (`docs/specs/dates-ahead.md`).
         case dates
+        /// The note to read tonight (`docs/specs/tonights-read.md`, 4.1).
+        case tonight
     }
 
     /// The sections that are lists of tasks: the ones the page's keys go through.
@@ -68,6 +70,8 @@ public enum TodayLayout {
         /// The trackers asked for today, and the dates near enough to name.
         public var trackers = 0
         public var dates = 0
+        /// The minutes tonight's read takes; nil when the page names no note.
+        public var tonight: Int?
 
         public init() {}
 
@@ -92,7 +96,8 @@ public enum TodayLayout {
     /// the meetings alone in a vault with week notes and no timeline), Do
     /// today or the calm card, the job search, Slipped and waiting when
     /// either has a task, and the links. The trackers of the day follow Do
-    /// today and the dates near stand over the links, each when there is one.
+    /// today; tonight's read and the dates near stand over the links, each
+    /// when there is one.
     ///
     /// Full: the day's shape first, then what must be done now; the list of
     /// meetings only when the timeline does not already say it, or when one
@@ -113,6 +118,7 @@ public enum TodayLayout {
             if counts.trackers > 0 { out.append(.trackers) }
             if counts.jobs { out.append(.jobs) }
             if counts.slipped + counts.waiting > 0 { out.append(.slippedWaiting) }
+            if counts.tonight != nil { out.append(.tonight) }
             if counts.dates > 0 { out.append(.dates) }
             out.append(.links)
         case .full:
@@ -130,6 +136,7 @@ public enum TodayLayout {
             if counts.waiting > 0 { out.append(.waiting) }
             if counts.upcoming > 0 { out.append(.upcoming) }
             if counts.jobs { out.append(.jobs) }
+            if counts.tonight != nil { out.append(.tonight) }
             if counts.dates > 0 { out.append(.dates) }
             out.append(.review)
             if counts.holidays > 0 { out.append(.holidays) }
@@ -140,7 +147,7 @@ public enum TodayLayout {
     /// One chip under the date.
     public struct Chip: Sendable, Equatable, Identifiable {
         public enum Kind: String, Sendable {
-            case meetings, free, due, nothingDue, overdue, slipped, inProgress, done, cards, waiting
+            case meetings, free, due, nothingDue, overdue, slipped, inProgress, done, cards, waiting, tonight
         }
 
         public var kind: Kind
@@ -152,15 +159,21 @@ public enum TodayLayout {
 
     /// The chips under the summary of the short layout (section 7.4),
     /// each left out at 0: what is under way and not overdue or due
-    /// ([inProgress]), what slipped, what waits, the cards due; today's
-    /// holidays follow them, drawn by the page.
-    public static func chips(inProgress: Int, slipped: Int, waiting: Int, cards: Int) -> [Chip] {
+    /// ([inProgress]), what slipped, what waits, the cards due, and the
+    /// minutes of tonight's read; today's holidays follow them, drawn by the page.
+    public static func chips(inProgress: Int, slipped: Int, waiting: Int, cards: Int, tonight: Int? = nil) -> [Chip] {
         var out: [Chip] = []
         if inProgress > 0 { out.append(Chip(kind: .inProgress, text: "\(inProgress) in progress", target: .doToday)) }
         if slipped > 0 { out.append(Chip(kind: .slipped, text: "\(slipped) slipped", target: .slippedWaiting)) }
         if waiting > 0 { out.append(Chip(kind: .waiting, text: "\(waiting) waiting", target: .slippedWaiting)) }
         if cards > 0 { out.append(Chip(kind: .cards, text: Spoken.count(cards, "card") + " due")) }
+        if let tonight { out.append(tonightChip(tonight)) }
         return out
+    }
+
+    /// The chip that goes to tonight's read, which takes [minutes].
+    private static func tonightChip(_ minutes: Int) -> Chip {
+        Chip(kind: .tonight, text: "Tonight's read · \(minutes) min", target: .tonight)
     }
 
     /// The chips under the date of the full layout. A count of none is left
@@ -179,6 +192,7 @@ public enum TodayLayout {
         if counts.inProgress > 0 { out.append(Chip(kind: .inProgress, text: "\(counts.inProgress) in progress", target: .inProgress)) }
         if counts.doneThisWeek > 0 { out.append(Chip(kind: .done, text: "\(counts.doneThisWeek) done this week")) }
         if counts.cards > 0 { out.append(Chip(kind: .cards, text: Spoken.count(counts.cards, "card") + " due")) }
+        if let tonight = counts.tonight { out.append(tonightChip(tonight)) }
         return out
     }
 

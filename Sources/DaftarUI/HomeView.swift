@@ -69,13 +69,7 @@ struct HomeView: View {
             store.refreshBeautitab()
             quote = store.beautitab.quotes.randomElement()
         }
-        // Again when the vault, `[tonight]` or the count of others asked for changes, and when the night turns.
-        .task(id: TonightBook.Key(store)) {
-            while !Task.isCancelled {
-                await store.tonight.refresh(store)
-                try? await Task.sleep(for: .seconds(TonightsRead.turn(after: Date()).timeIntervalSinceNow))
-            }
-        }
+        .followsTonight(store)
     }
 
     /// The page's own colour, thin at the top and thick at the bottom, so
@@ -326,7 +320,7 @@ private struct TonightCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(note.title).font(.title3).lineLimit(2)
-                    Text(note.folder.isEmpty ? "\(note.minutes) min" : "\(note.folder) · \(note.minutes) min")
+                    Text(note.line)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -338,12 +332,63 @@ private struct TonightCard: View {
             }
             .buttonStyle(.plain)
             .help(note.path)
-            .accessibilityLabel("Tonight's read: \(note.title)\(note.folder.isEmpty ? "" : ", in \(note.folder)"), \(note.minutes) minutes to read")
+            .accessibilityLabel(note.spoken)
             Button("Another one", action: another)
                 .help("Name another note for tonight")
         }
         .padding(10)
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    }
+}
+
+/// Tonight's read on the Today page, which a person sees with a note open
+/// in another tab, when no home page is there.
+struct TonightTodayCard: View {
+    static let symbol = "book"
+
+    var model: WindowModel
+    var note: TonightsNote
+    @Environment(VaultStore.self) private var store
+
+    var body: some View {
+        Card(title: "Tonight's read", symbol: Self.symbol, color: Palette.aqua, action: CardAction(
+            title: "Another one", symbol: "arrow.clockwise", help: "Name another note for tonight") { store.tonight.another() }) {
+            Button { model.open(note.path, store: store) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(note.title).font(.title3).lineLimit(2)
+                    Text(note.line).font(.callout).subdued().lineLimit(1)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .hoverHighlight()
+                // The title starts under the header's icon; only the highlight reaches past it.
+                .padding(.horizontal, -8)
+            }
+            .buttonStyle(.plain)
+            .help(note.path)
+            .accessibilityLabel(note.spoken)
+        }
+    }
+}
+
+extension TonightsNote {
+    /// The folder and the minutes, under the title.
+    fileprivate var line: String { folder.isEmpty ? "\(minutes) min" : "\(folder) · \(minutes) min" }
+    /// The card as VoiceOver says it.
+    fileprivate var spoken: String { "Tonight's read: \(title)\(folder.isEmpty ? "" : ", in \(folder)"), \(minutes) minutes to read" }
+}
+
+extension View {
+    /// Keeps tonight's note right while the page is shown: found again when the
+    /// vault, `[tonight]` or the count of others asked for changes, and when the night turns.
+    func followsTonight(_ store: VaultStore) -> some View {
+        task(id: TonightBook.Key(store)) {
+            while !Task.isCancelled {
+                await store.tonight.refresh(store)
+                try? await Task.sleep(for: .seconds(TonightsRead.turn(after: Date()).timeIntervalSinceNow))
+            }
+        }
     }
 }
 

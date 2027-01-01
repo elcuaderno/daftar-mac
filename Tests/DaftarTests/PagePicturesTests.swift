@@ -37,7 +37,12 @@ import Testing
             .write(to: root.appending(path: "House.md"), atomically: true, encoding: .utf8)
         try "## Food\n\n- [ ] Bread\n- [ ] نان\n- [x] Milk ✅ \(today.adding(days: -9))\n\n## House\n\n- [ ] Lamp\n"
             .write(to: root.appending(path: "Tasks/Shopping.md"), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: root.appending(path: "Learning/Databases"), withIntermediateDirectories: true)
+        try String(repeating: "word ", count: 1500).write(to: root.appending(path: "Learning/Databases/Write-Ahead Log.md"), atomically: true, encoding: .utf8)
         try """
+            [tonight]
+            folders = ["Learning"]
+
             [shopping]
             note = "Tasks/Shopping.md"
 
@@ -59,6 +64,7 @@ import Testing
             """.write(to: root.appending(path: ".daftar.toml"), atomically: true, encoding: .utf8)
         let store = VaultStore(settings: AppSettings(url: root.appending(path: "config/config.toml")), openVault: false)
         store.openSynchronously(root)
+        await store.tonight.refresh(store)
         let model = WindowModel()
         func column<V: View>(_ view: V) -> some View {
             view.padding(32).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

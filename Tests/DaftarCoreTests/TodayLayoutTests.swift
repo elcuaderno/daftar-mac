@@ -81,6 +81,22 @@ import Testing
         #expect(TodayLayout.chipsBesideSummary(TodayLayout.Counts()).map(\.text) == ["Nothing due"])
     }
 
+    /// `tonights-read.md`, test 9.
+    @Test func tonightOnToday() {
+        var counts = TodayLayout.Counts()
+        counts.slipped = 1
+        counts.dates = 1
+        #expect(!TodayLayout.sections(counts).contains(.tonight) && !TodayLayout.sections(counts, layout: .full).contains(.tonight))
+        #expect(!TodayLayout.chips(counts).contains { $0.kind == .tonight })
+        #expect(TodayLayout.chips(inProgress: 0, slipped: 0, waiting: 0, cards: 0).isEmpty)
+        counts.tonight = 11
+        #expect(TodayLayout.sections(counts) == [.meetings, .calm, .jobs, .slippedWaiting, .tonight, .dates, .links])
+        #expect(TodayLayout.sections(counts, layout: .full) == [.calm, .meetings, .slipped, .jobs, .tonight, .dates, .review])
+        let chip = TodayLayout.Chip(kind: .tonight, text: "Tonight's read · 11 min", target: .tonight)
+        #expect(TodayLayout.chips(counts).last == chip && TodayLayout.chipsBesideSummary(counts).last == chip)
+        #expect(TodayLayout.chips(inProgress: 0, slipped: 0, waiting: 0, cards: 2, tonight: 11).last == chip)
+    }
+
     @Test func onlyOverdueTasksLeaveTheDueChipOut() {
         var counts = TodayLayout.Counts()
         counts.overdue = 2

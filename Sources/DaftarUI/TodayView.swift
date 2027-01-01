@@ -45,6 +45,7 @@ struct TodayView: View {
                 if let selected { withMotion(.snappy) { proxy.scrollTo(selected) } }
             }
             .onAppear(perform: takeKeys)
+            .followsTonight(store)
             .onChange(of: model.isShown) { takeKeys() }
             // Escape in quick add's field.
             .onChange(of: model.todayKeysBack) { takeKeys() }
@@ -119,6 +120,8 @@ struct TodayPage: View {
         counts.holidays = coming.count
         counts.cards = store.drill.counts.due
         counts.trackers = store.settings.trackers.count { $0.isAsked(on: today) }
+        // Under a focus the page is one area's work, and the note is of none.
+        counts.tonight = focus == nil ? store.tonight.note?.minutes : nil
         let near = store.datesAhead(today: today).near(today: today)
         counts.dates = near.count
         var folder: ObjCBool = false
@@ -178,7 +181,7 @@ struct TodayPage: View {
         guard facts.layout == .short else { return TodayLayout.chipsBesideSummary(facts.counts) }
         return TodayLayout.chips(
             inProgress: facts.groups.inProgressOnly.count, slipped: facts.groups.slipped.count, waiting: facts.groups.waiting.count,
-            cards: facts.counts.cards)
+            cards: facts.counts.cards, tonight: facts.counts.tonight)
     }
 
     @ViewBuilder
@@ -253,6 +256,8 @@ struct TodayPage: View {
             TrackersCard(model: model, today: facts.today)
         case .dates:
             NearDates(model: model, entries: facts.near, today: facts.today)
+        case .tonight:
+            if let note = store.tonight.note { TonightTodayCard(model: model, note: note) }
         case .review:
             ReviewCard(model: model)
         case .holidays:
@@ -286,6 +291,7 @@ struct TodayPage: View {
         case .inProgress: ("circle.lefthalf.filled", Palette.purple)
         case .done: ("checkmark.circle.fill", Palette.green)
         case .cards: ("rectangle.on.rectangle.angled", Palette.green)
+        case .tonight: (TonightTodayCard.symbol, Palette.aqua)
         }
     }
 
@@ -306,6 +312,7 @@ struct TodayPage: View {
         case .jobs: "Next in the job search"
         case .trackers: "Trackers"
         case .dates: "Dates ahead"
+        case .tonight: "Tonight's read"
         case .review: "Weekly review"
         case .holidays: "Holidays and feasts"
         }
