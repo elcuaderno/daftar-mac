@@ -293,7 +293,7 @@
         "parts": [
           {
             "what": "the card and its chip on the Today page",
-            "version": null
+            "version": "0.47.0"
           }
         ],
         "evidence": [
