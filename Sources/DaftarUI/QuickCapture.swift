@@ -100,6 +100,7 @@ final class QuickCaptureController {
         }
         model.error = nil
         model.target = store.map(Self.describeTarget) ?? "No vault is open."
+        model.areas = store?.quickAddAreas ?? []
         panel.setContentSize(panel.contentView?.fittingSize ?? NSSize(width: 560, height: 110))
         // On the screen with the pointer, a third of the way down.
         let mouse = NSEvent.mouseLocation
@@ -118,21 +119,28 @@ final class QuickCaptureController {
     /// Adds the typed line; the panel closes when it is written and shows
     /// what went wrong when it is not.
     func add(task: Bool) {
-        guard let line = QuickCapture.line(model.draft, task: task) else { return }
+        guard let plain = QuickCapture.line(model.draft, task: task) else { return }
         guard let store else {
             model.error = "No vault is open."
             return
         }
+        let read = task ? QuickAdd.captured(model.draft, kept: model.kept, today: .today(), areas: store.quickAddAreas, scheduled: store.settings.defaultScheduled) : nil
         // Cleared at once, so a second Return adds nothing twice.
-        let draft = model.draft
+        let draft = model.draft, kept = model.kept
         model.draft = ""
+        model.kept = QuickAdd.Kept()
         Task {
             do {
-                try await store.capture(line)
+                if let read, let path = read.path {
+                    try await store.capture(read.line, toEndOf: path)
+                } else {
+                    try await store.capture(read?.line ?? plain)
+                }
                 model.asTask = false
                 hide()
             } catch {
                 model.draft = draft
+                model.kept = kept
                 model.error = (error as? VaultMoves.Failure)?.description ?? error.localizedDescription
             }
         }
@@ -153,6 +161,10 @@ final class CaptureModel {
     var draft = ""
     var asTask = false
     var target = ""
+    /// The areas an `@word` of a task can name.
+    var areas: [QuickAdd.Target] = []
+    /// The chips turned off, whose words stay text.
+    var kept = QuickAdd.Kept()
     var error: String?
     /// Counts the times the panel opened, so the field takes the keys each time.
     var shown = 0
@@ -199,7 +211,22 @@ struct CaptureView: View {
     var close: () -> Void
     @FocusState private var focused: Bool
 
+    /// What the draft says when it is added as a task.
+    private var draftPieces: [QuickAdd.Piece] {
+        guard !QuickAdd.isTask(model.draft) else { return [] }
+        let read = QuickAdd.read(model.draft, today: .today(), areas: model.areas, kept: model.kept.ranges(in: model.draft))
+        return read.text.isEmpty ? [] : read.pieces
+    }
+
+    /// Where Return puts the draft: an area's note, when a task names one.
+    private func destination(_ pieces: [QuickAdd.Piece]) -> String {
+        let area = model.asTask ? pieces.first { $0.kind == .area }?.value : nil
+        return area.flatMap { id in model.areas.first { $0.id == id }?.path } ?? model.target
+    }
+
     var body: some View {
+        let pieces = draftPieces
+        let target = destination(pieces)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: model.asTask ? "checkmark.square" : "square.and.pencil")
@@ -212,7 +239,7 @@ struct CaptureView: View {
                     .font(.title2)
                     .focused($focused)
                     .accessibilityLabel(model.asTask ? "Add a task" : "Capture a thought")
-                    .accessibilityHint("Return adds it to \(model.target), Command-Return adds it as a task, Escape closes")
+                    .accessibilityHint("Return adds it to \(target), Command-Return adds it as a task, Escape closes")
                     .onSubmit { add(model.asTask) }
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.contains(.command) else { return .ignored }
@@ -221,10 +248,17 @@ struct CaptureView: View {
                     }
                     .onKeyPress(.escape) { close(); return .handled }
             }
+            if !pieces.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // ⌘↩ adds a task with the box off too, so what it would read is said either way.
+                    if !model.asTask { Text("As a task:").font(.callout).foregroundStyle(.secondary) }
+                    QuickAddChips(pieces: pieces, areas: model.areas) { model.kept.keep($0, in: model.draft) }
+                }
+            }
             HStack(spacing: 8) {
                 Toggle("Task", isOn: $model.asTask).toggleStyle(.checkbox)
-                Text("→ \(model.target)").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                    .accessibilityLabel("Adds to \(model.target)")
+                Text("→ \(target)").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    .accessibilityLabel("Adds to \(target)")
                 Spacer()
                 // ⌘↩ in the field adds a task whatever the box says.
                 Button("Add as Task ⌘↩") { add(true) }
@@ -294,6 +328,16 @@ extension VaultStore {
         let heading = captureHeading(on: day)
         try write(QuickCapture.append(line, to: text, heading: heading.isEmpty ? nil : heading), to: path)
         return path
+    }
+
+    /// Adds [line], a task that names an area, at the end of that area's
+    /// note [path], after the editors save.
+    func capture(_ line: String, toEndOf path: String) async throws {
+        guard root != nil else { throw CaptureFailure.noVault }
+        guard !loading else { throw CaptureFailure.loading }
+        await flushEditors()
+        guard text(of: path) != nil else { throw CaptureFailure.unreadable(path) }
+        try addTask(line: line, to: path, heading: "")
     }
 }
 

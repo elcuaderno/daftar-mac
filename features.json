@@ -66,8 +66,12 @@
         ]
       },
       "quick-add": {
-        "state": "missing",
-        "note": "Today's field adds a task for today and reads no words"
+        "state": "unreleased",
+        "note": "New Task and quick capture; Today's field adds a task for today and reads no words",
+        "evidence": [
+          "Sources/DaftarCore/QuickAdd.swift",
+          "Sources/DaftarUI/QuickAddChips.swift"
+        ]
       },
       "cli-json": {
         "state": "released",

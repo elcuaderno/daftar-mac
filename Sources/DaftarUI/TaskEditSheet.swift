@@ -22,7 +22,9 @@ struct NewTask: Identifiable, Equatable {
 /// priority, the dates and the repeat rule, each in its colour. The line is
 /// read again before it is written, and the edit is refused when it changed.
 /// With a `NewTask` it makes a task instead: the same form, with the note
-/// and the section it goes in, and today as its created date.
+/// and the section it goes in, and today as its created date. A new task's
+/// text is read as it is typed (`QuickAdd`): `tomorrow`, `p2`, `every week`
+/// and `@area` fill the form's fields, each with a chip under the text.
 struct TaskEditSheet: View {
     var task: TaskRef?
     var new: NewTask?
@@ -66,6 +68,10 @@ struct TaskEditSheet: View {
     /// The blockers picked here that had no ID, by the ID each is given at
     /// Save, before the task: a form that is cancelled writes nothing.
     @ViewState private var newBlockerIDs: [String: VaultTask] = [:]
+    /// What a new task's line has put in the form.
+    @ViewState private var quick = QuickAdd.Form()
+    /// The text of the task Add Another added last.
+    @ViewState private var added: String?
 
     /// Each status's look by its type; a status of the vault's own is drawn
     /// as the default of its type, with its name. The board's cards draw their boxes by it.
@@ -123,9 +129,21 @@ struct TaskEditSheet: View {
                 }
             }
             HStack {
+                if let added {
+                    Label("Added “\(TaskRow.plain(added))”", systemImage: "checkmark")
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.glass)
-                Button(new == nil ? "Save" : "Add Task") { save() }
+                if new != nil {
+                    Button("Add Another") { save(another: true) }.buttonStyle(.glass)
+                        .help("Add this task and type the next one (⇧↩ in the text)")
+                        .disabled(!canSave)
+                }
+                Button(new == nil ? "Save" : "Add Task") {
+                    // The default button can take ⇧↩ before the text does.
+                    save(another: new != nil && NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+                }
                     // Return in a date field sets the date typed there, and does not save.
                     .keyboardShortcut(typing.isEmpty ? .defaultAction : nil).buttonStyle(.glassProminent).tint(Palette.accent)
                     .disabled(!canSave)
@@ -133,7 +151,7 @@ struct TaskEditSheet: View {
         }
         // ⌘Return saves from any field, the task's own text and a date field too.
         .background {
-            Button("Save", action: save).keyboardShortcut(.return, modifiers: .command)
+            Button("Save") { save() }.keyboardShortcut(.return, modifiers: .command)
                 .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
         .padding(24)
@@ -141,6 +159,7 @@ struct TaskEditSheet: View {
         .onAppear(perform: load)
         // Another note's headings are not this one's.
         .onChange(of: notePath) { _, path in if path != new?.path { headingLine = nil } }
+        .onChange(of: fields) { settle() }
     }
 
     private var subtitle: String {
@@ -157,7 +176,25 @@ struct TaskEditSheet: View {
 
     private var canSave: Bool {
         guard before != nil, !fields.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return new == nil ? fields != before : noteExists
+        guard new != nil else { return fields != before }
+        return noteExists && quick.task(fields, today: .today(), areas: store.quickAddAreas) != nil
+    }
+
+    /// Brings a new task's fields and note in step with its line.
+    private func settle() {
+        guard new != nil, before != nil else { return }
+        quick.settle(&fields, path: &notePath, headingLine: &headingLine, today: .today(), areas: store.quickAddAreas)
+    }
+
+    /// The chips of a new task's line. One whose field was set by hand says what is there now.
+    private func chips(_ areas: [QuickAdd.Target]) -> [QuickAdd.Piece] {
+        quick.read(fields.text, today: .today(), areas: areas).pieces.compactMap { piece in
+            guard let key = QuickAdd.Form.field(piece.kind) else { return piece }
+            guard let value = fields[keyPath: key] else { return nil }
+            var shown = piece
+            shown.value = value
+            return shown
+        }
     }
 
     /// The headings of a new task's note, for its section.
@@ -212,10 +249,27 @@ struct TaskEditSheet: View {
     }
 
     @ViewBuilder private var form: some View {
-        TextField("What to do", text: $fields.text, axis: .vertical)
+        TextField(new == nil ? "What to do" : "Call Sara tomorrow p2 every week", text: $fields.text, axis: .vertical)
             .textFieldStyle(.roundedBorder).font(.title3).lineLimit(1...3)
             .focused($focused)
+            .onKeyPress(keys: [.return], phases: .down) { press in
+                // Return that ends a word still being composed is the input method's.
+                guard new != nil, (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+                guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+                save(another: press.modifiers.contains(.shift))
+                return .handled
+            }
             .accessibilityLabel("Task")
+        if new != nil {
+            let areas = store.quickAddAreas
+            let pieces = chips(areas)
+            if !pieces.isEmpty {
+                QuickAddChips(pieces: pieces, areas: areas) { piece in
+                    quick.keep(piece, in: fields.text)
+                    settle()
+                }
+            }
+        }
         // A time at the start of the text puts the task on the timeline; Clear Time takes it away (day-planning.md, 3.7).
         if let time = TaskTime.parse(fields.text), let rest = TaskTime.removed(from: fields.text) {
             HStack(spacing: 8) {
@@ -515,6 +569,8 @@ struct TaskEditSheet: View {
             before = empty
             empty.text = new.text
             fields = empty
+            quick = QuickAdd.Form(fields: empty, path: new.path, headingLine: new.headingLine)
+            settle()
             focused = true
             return
         }
@@ -546,7 +602,8 @@ struct TaskEditSheet: View {
         focused = true
     }
 
-    private func save() {
+    /// Writes the task and closes the form; with [another], clears it for the next task.
+    private func save(another: Bool = false) {
         // Words still in a date field (⌘Return saves from it) are its date, or the save waits.
         if !typing.isEmpty {
             var taken = fields
@@ -562,16 +619,25 @@ struct TaskEditSheet: View {
             fields = taken
             typing = [:]
         }
+        settle()
         guard let before, canSave else { return }
         // The blockers picked here get their IDs in the same pass as the task's write.
         let blockers = newBlockerIDs
         if new != nil {
             // A heading that went from the note while the form was open: the end of the note.
             let line = headings.contains { $0.line == headingLine } ? headingLine : nil
-            switch store.saveTaskForm(fields, blockers: blockers, add: (notePath, line)) {
+            let today = Day.today(), areas = store.quickAddAreas
+            guard let task = quick.task(fields, today: today, areas: areas) else { return }
+            switch store.saveTaskForm(task, blockers: blockers, add: (notePath, line)) {
             case .saved:
                 store.notice = "Added the task to \(Vault.title(of: notePath))."
-                dismiss()
+                guard another else { return dismiss() }
+                quick.next(&fields, path: &notePath, headingLine: &headingLine, today: today, areas: areas)
+                newBlockerIDs = [:]
+                added = task.text
+                error = nil
+                focused = true
+                announce("Added \(TaskRow.plain(task.text))")
             case .blockerChanged(let name): refuseBlocker(name)
             case .refused: error = "The task could not be added to that note."
             }
