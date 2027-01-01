@@ -66,7 +66,8 @@
         ]
       },
       "quick-add": {
-        "state": "unreleased",
+        "state": "released",
+        "version": "0.46.0",
         "note": "New Task and quick capture; Today's field adds a task for today and reads no words",
         "evidence": [
           "Sources/DaftarCore/QuickAdd.swift",
